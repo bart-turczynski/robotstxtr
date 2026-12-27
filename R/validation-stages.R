@@ -530,6 +530,7 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("own_notes", own_group_notes(doc))
+  later("yandex_empty", yandex_empty_wins_note(groups$rules))
   later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
   later("rsl", validation_rsl_rows(doc))
   later("rsl_row", {
@@ -823,6 +824,7 @@ report_empty_rule <- function(loop, at) {
     loop$log$add(at$line, "info", "allow_all_disallow", at$type, paste0(
       "An empty Disallow value adds no restriction; the group's other ",
       "rules still apply.",
+      loop$yandex_empty,
       if (loop$rule_in_named_group[[at$line]] && !identical(note, "")) {
         paste0(" The crawlers this group names follow it, merged with ",
                "any other group naming them",
@@ -898,7 +900,8 @@ report_rule_value <- function(loop, at) {
   # warnings; the placeholder is read on the value as written.
   percent <- rule_invalid_percent_escape_diagnostic(written, nul_cut)
   if (!is.null(percent)) {
-    add(percent$code, percent$message)
+    add(percent$code, paste0(percent$message,
+                             rule_index_allow_note(at$type, at$value)))
   }
   report_lowercase_escapes(loop, at)
 }
@@ -913,6 +916,9 @@ report_value_findings <- function(loop, at, findings, full_url = NULL) {
     if (!is.null(full_url) &&
           identical(found$code, "rule_missing_leading_slash")) {
       message <- full_url
+    }
+    if (found$code %in% rule_index_allow_codes) {
+      message <- paste0(message, rule_index_allow_note(at$type, at$value))
     }
     severity <- if (is.null(found$severity)) "warning" else found$severity
     loop$log$add(at$line, severity, found$code, at$type, message)
@@ -953,7 +959,9 @@ report_rule_characters <- function(loop, at) {
                                loop$doc$parsed$missing_colon[[at$i]])
   trailing <- rule_trailing_invisible_diagnostic(raw_value, at$type)
   if (!is.null(trailing)) {
-    loop$log$add(at$line, "warning", trailing$code, at$type, trailing$message)
+    loop$log$add(at$line, "warning", trailing$code, at$type,
+                 paste0(trailing$message,
+                        rule_index_allow_note(at$type, at$value)))
   }
   for (found in rule_unicode_advisories(raw_value, trailing$from)) {
     loop$advisory_count <- loop$advisory_count + 1L

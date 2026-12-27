@@ -94,6 +94,40 @@ test_that("batch adapter matches row matcher on valid grid inputs", {
   ))
 })
 
+test_that("rows that share a body's lines answer as a read of their own", {
+  # Random files whose groups name, repeat, nest and interrupt one another: a
+  # crawler reads only the lines picked for its name (#149).
+  set.seed(149)
+  lines <- c(
+    paste("User-agent:", c("foo", "FOO/2.1", "bar", "foobar", "*", "* x", "*x",
+                           "", "!", "foo bar", "1foo")),
+    "Disallow: /", "Disallow: /a", "Disallow:", "Allow: /a/b", "Allow: /a",
+    "Allow: /a/index.html", "Disallow: /*b$", "Allow: /*", "Allow:",
+    "Disallow: *a", "Crawl-delay: 1", "Sitemap: https://example.com/a", "", "#"
+  )
+  urls <- paste0("https://example.com", c("/", "/a", "/a/", "/a/b", "/c?a=b"))
+  rows <- expand.grid(url = urls, agent = c("foo", "bar", "baz", "FOO"),
+                      parent = c("", "bar"), ignore = c(FALSE, TRUE),
+                      stringsAsFactors = FALSE)
+  for (i in seq_len(150L)) {
+    body <- paste(sample(lines, sample(12L, 1L), replace = TRUE),
+                  collapse = "\n")
+    out <- robotstxtr_google_eval_batch_(body, list(
+      ids = rep(1L, nrow(rows)), agents = rows$agent,
+      urls = lapply(rows$url, charToRaw), parents = rows$parent,
+      ignore_global = rows$ignore
+    ))
+    own <- Map(function(url, agent, parent, ignore) {
+      robotstxtr_crawler_row_(body, url, agent, parent, ignore)
+    }, rows$url, rows$agent, rows$parent, rows$ignore)
+    for (field in c("allowed", "matching_line", "group")) {
+      expect_identical(out[[field]],
+                       unlist(lapply(own, `[[`, field), use.names = FALSE),
+                       label = body)
+    }
+  }
+})
+
 # --- Batch error & shape contracts (literal expectations, no same-path) -----
 
 test_that("empty batch returns the exact zero-row frame prototype", {

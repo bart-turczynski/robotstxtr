@@ -108,13 +108,13 @@ OBJECTS = \
 	bing_version.o
 
 # Explicit rules for the three Bing objects whose basename collides with a
-# Yandex object. Recipe = verbatim copy of R's built-in .cpp.o rule (Makeconf),
-# so the compile matches the implicit VPATH rule byte-for-byte.
+# Yandex object. Recipe = R's built-in .cpp.o rule (Makeconf) with the file
+# names written out: POSIX make defines $< only in inference rules.
 bing_directive_lexer.o: vendor/robotstxtbing/src/directive_lexer.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c vendor/robotstxtbing/src/directive_lexer.cpp -o bing_directive_lexer.o
 
 bing_policy.o: vendor/robotstxtbing/src/policy.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c vendor/robotstxtbing/src/policy.cpp -o bing_policy.o
 
 bing_version.o: vendor/robotstxtbing/src/version.cpp
-	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
+	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c vendor/robotstxtbing/src/version.cpp -o bing_version.o

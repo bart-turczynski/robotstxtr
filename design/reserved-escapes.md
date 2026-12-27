@@ -218,7 +218,7 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
 
 | Reader | Matcher | Documents | Code | Live |
 |---|---|---|---|---|
-| `google` | google | Google robots.txt specification: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Googlebot: Figure 6 and lone % pending. Google has no robots.txt tester; Search Console URL Inspection: not checked. |
+| `google` | google | Google robots.txt specification: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Googlebot: Figure 6 and lone % pending. Search Console's live test (Google Inspection Tool smartphone): OBSERVED, one host, 2026-12-26, a lone `%` is a plain `%` ("A lone `%`", below); other reserved octets there: not tested. |
 | `bing` | bing | Bing documentation: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Bing Webmaster robots.txt Tester: OBSERVED (tester, submitted), bingbot and adidxbot, 2026-07-20 and 2026-07-22: `/mp-%$` disallows `/mp-%` and not `/mp-%25`, and `/ez-%2A$` disallows `/ez-%2A` and not `/ez-anything`. Other reserved octets there: not tested. URL Inspection: not tested. bingbot: Figure 6 and lone % pending. |
 | `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Lone `%`, 2026-07-14, one date: the rule `/p19/literal/%$` leaves `/p19/literal/%25` allowed; for a target with a raw lone `%` the analyzer shows no answer. Any reserved octet other than `/`, and the served file: not tested. YandexBot: Figure 6 and lone % pending. |
 | `claude` | google | Anthropic documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`, `strip_trailing_slash` and `encode_query_slash`. TESTED only in the matrix's rows: h1 to h4 and s4, x1 to x5, x6 to x8. This file's test does not run it. | Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`; `%2B` inconclusive. Any other reserved octet: not tested. ClaudeBot: not tested. |
@@ -253,8 +253,12 @@ or any reserved octet in the query.
     on two dates (robotstxt-cpp-bing, `corpus/observations/bingbot-special-v1/REPORT.md` and its
     replication), and Yandex's leaves `/p19/literal/%25` allowed under `/p19/literal/%$`, on one
     (robotstxtyandex, `docs/GOOGLE_YANDEX_PERCENT_DIFFERENTIAL_2026-07-14.md`). GoogleOther fetched
-    `/d/%25` past the rule `/d/%$` on 2026-12-13, but its host is not proven readable. So no engine
-    seen so far reads a lone `%` as `%25`; Google's and Bing's crawlers are still to answer. Since
+    `/d/%25` past the rule `/d/%$` on 2026-12-13, but its host is not proven readable. Search
+    Console's live test agrees (Google Inspection Tool smartphone, one host, 2026-12-26): under
+    `Disallow: /d/%$` it fetched `/d/%25` and called `/d/%` blocked by robots.txt, and under
+    `Disallow: /e/%25$` it called `/e/%25` blocked; a control under a plain `Disallow: /p/` was
+    blocked too. That is one date and one tool, not Googlebot. So no engine seen so far reads a
+    lone `%` as `%25`; Google's and Bing's crawlers are still to answer. Since
     2026-12-26 the matcher agrees: the `%` stays as written, and `%25` is the other reading of the
     point `lone_percent` (#126).
 

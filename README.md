@@ -157,9 +157,9 @@ check remote sitemap resources.
 
 Multi-engine integrations should use the versioned facade,
 `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()`, which
-selects the engine policy and the matcher (Google, Yandex or Bing)
-explicitly and returns explicit non-decisions instead of falling back to
-Google. The “Engine-aware contract” vignette walks through it.
+selects the engine policy and the matcher (Google, Yandex, Bing or RFC
+9309) explicitly and returns explicit non-decisions instead of falling
+back to Google. The “Engine-aware contract” vignette walks through it.
 
 ## Citation
 

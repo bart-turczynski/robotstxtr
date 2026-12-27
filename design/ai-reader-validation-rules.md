@@ -350,15 +350,17 @@ whatever its measured frequency.
     such as `Google-Extended`) and not the others; the row lists each sibling
     it leaves out and that sibling's observed behavior, or "untested". This
     is the validator half of ROBO-temlykwj. Since #42 the families are those
-    of the registry (design/ai-vendor-tokens.md), retired names included, and
+    of the registry (design/ai-vendor-tokens.md); a name that is not current
+    there is never one left out (#157), and
     a line names a crawler only when its whole value is the name, as in
-    `robots_vendor_coverage_v1()`. Each name left out has its role, its
+    `robots_ai_crawlers_v1()`. Each name left out has its role, its
     status and its own evidence; evidence on one crawler is never put to
     another. The row says that it is no advice to add a name. Since ROBO-vawdllds the
     `Google-Extended` sibling's behavior also says that Gemini's user
     fetcher, GoogleAgent-URLContext, obeys a `Google-Extended` group, else
     `*` (the rule inferred from cases observed 2026-11-20, 2026-12-08 and
-    2026-12-09, agent-view-research rendering/google.md). GoogleAgent-URLContext gets no row of its own: a
+    2026-12-09, agent-view-research rendering/google.md). GoogleAgent-URLContext is on the registry
+    since #157, but is never one left out: a
     group naming it was measured not to bind it, so asking a file that names
     Googlebot and Google-Extended to name it too would mislead.
   - R7, `body_over_reader_limit`: warning, not info.

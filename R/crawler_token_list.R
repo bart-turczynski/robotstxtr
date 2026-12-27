@@ -5,7 +5,7 @@
 # The shipped list, with the caller's own tokens added. One row per token:
 #   token     as the source spells it
 #   operator  who runs the crawler
-#   status    "current" or "retired"
+#   status    "current", "retired" or "unconfirmed" (ai_vendor_tokens())
 #   role      "target": a misspelling of it is worth reporting. "silent": a
 #             real name that is never itself a misspelling, and that nothing
 #             is compared with
@@ -126,8 +126,10 @@ crawler_token_check <- function(rows, what) {
   shaped <- crawler_token_shaped(rows$token)
   spaced <- grepl("^(?=.*[A-Za-z])[A-Za-z0-9._-]+( [A-Za-z0-9._-]+)*\\z",
                   rows$token, perl = TRUE, useBytes = TRUE)
-  crawler_token_refuse(!rows$status %in% c("current", "retired"), rows$token,
-                       what, "has a status other than current or retired")
+  crawler_token_refuse(!rows$status %in% ai_vendor_token_statuses(),
+                       rows$token, what,
+                       paste("has a status other than",
+                             toString(ai_vendor_token_statuses())))
   crawler_token_refuse(!rows$role %in% c("target", "silent"), rows$token,
                        what, "has a role other than target or silent")
   crawler_token_refuse(!(shaped | (rows$role == "silent" & spaced)),

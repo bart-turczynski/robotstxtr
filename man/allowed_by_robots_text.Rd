@@ -65,7 +65,9 @@ crawler no group names (RFC 9309 section 2.2.1). The token is matched as
 given and alone: no parent-token fallback (\code{Googlebot-Image} never reads a
 \code{Googlebot} group) and no exemption from \code{*} (\code{AdsBot-Google} obeys it),
 unlike the \code{google} ruleset of \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}
-(\code{design/engine-profiles.md} section 5a). \code{\link[=robots_validate_text]{robots_validate_text()}}
+(\code{design/engine-profiles.md} section 5a; the \code{design} folder is in the
+source repository, \url{https://gitlab.com/bart-turczynski/robotstxtr}).
+\code{\link[=robots_validate_text]{robots_validate_text()}}
 reports a named group that lacks \verb{User-agent: *} rules
 (\code{wildcard_rules_not_inherited}, or the warnings
 \code{wildcard_disallows_not_inherited} for lost Disallows that block a path
@@ -77,18 +79,26 @@ AI-training policy token \verb{__usage_ai-training}, which \code{*} never covers
 A \code{user_agent} that is not an RFC 9309 \code{identifier} (ASCII
 letters, \verb{_} and \code{-}), such as \code{"Googlebot/2.1"} or a full HTTP
 \code{User-Agent} string, is matched as given and can never equal a file's
-cut \code{User-agent} value, so it silently reads \verb{User-agent: *}; the v1
-facades refuse such a token on the \code{google} and \code{rfc9309} backends
-instead.
+cut \code{User-agent} value, so it silently reads \verb{User-agent: *};
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuse such a
+token on every backend instead.
+
+\verb{Disallow: /*} beats \verb{Allow: /} here, because Google's open-source matcher
+counts the trailing \code{*} in the length of the rule. Google's page on
+robots.txt says that a trailing wildcard is ignored and that the least
+restrictive of two equal rules wins, which would allow the URL.
 
 Match metadata is fully populated on the text path. \code{matched_line} carries
-the upstream one-based matching line (or \code{NA} when no rule matched). For a
+the number of the matching line, counted from 1. It is \code{NA} when no rule
+matched, and also when the rule that matched is an empty \verb{Allow:} or
+\verb{Disallow:}. For a
 matched row, \code{matched_rule_type} and \code{matched_rule_value} are correlated from
-the parse callbacks: the type (\code{"allow"}/\code{"disallow"}) and the canonical rule
-value the matcher actually used, i.e. the value after upstream
-\code{MaybeEscapePattern} canonicalization (non-ASCII bytes percent-escaped,
-existing \verb{\%xx} escapes upper-cased). R does not reconstruct a pre-escape
-form. A non-UTF-8 callback value is returned with \code{Encoding = "bytes"}.
+the parse callbacks: the type (\code{"allow"}/\code{"disallow"}) and the rule's value
+as Google's parser hands it to the matcher (non-ASCII bytes
+percent-escaped, existing \verb{\%xx} escapes upper-cased). R does not
+reconstruct a pre-escape form. An \code{Allow} whose value ends in
+\verb{/index.html} (or \verb{/index.htm}) also matches its folder: for the URL \verb{/d/}
+the value is \verb{/d/index.html}, although the pattern that matched is \verb{/d/$}.
 Rows where no rule matched keep \code{matched_rule_value = NA} and a
 decision-derived
 \code{matched_rule_type} (\code{"none"} for \code{default_allow}, \code{"unknown"} for

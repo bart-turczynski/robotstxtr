@@ -23,7 +23,7 @@ registry_file <- function(..., again = NULL) {
 
 test_that("the shipped registry holds the approved names, roles and statuses", {
   rows <- ai_vendor_tokens()
-  expect_identical(unique(rows$revision), "2026-12-25.1")
+  expect_identical(unique(rows$revision), "2026-12-27.1")
   expect_identical(
     paste(rows$vendor, rows$token, rows$role, rows$status),
     c(
@@ -34,16 +34,37 @@ test_that("the shipped registry holds the approved names, roles and statuses", {
       "Anthropic Claude-SearchBot search current",
       "Anthropic Claude-User user-triggered current",
       "Anthropic Claude-Agent user-triggered current",
+      "Anthropic anthropic-ai unknown retired",
+      "Anthropic Claude-Web unknown retired",
       "Google Googlebot search current",
       "Google Google-Extended control current",
       "Google Google-Agent user-triggered current",
       "Google Google-GeminiNotebook user-triggered current",
-      "Google Google-NotebookLM user-triggered retired",
+      "Google GoogleAgent-URLContext user-triggered current",
+      "Microsoft bingbot search current",
       "Perplexity PerplexityBot search current",
       "Perplexity Perplexity-User user-triggered current",
       "Meta meta-externalagent training current",
       "Meta meta-webindexer search current",
       "Meta meta-externalfetcher user-triggered current",
+      "Apple Applebot search|training current",
+      "Apple Applebot-Extended control current",
+      "Amazon Amazonbot training current",
+      "Amazon Amzn-SearchBot search current",
+      "Amazon Amzn-User user-triggered current",
+      "ByteDance Bytespider search current",
+      "Mistral AI MistralAI-Training training current",
+      "Mistral AI MistralAI-Index search current",
+      "Mistral AI MistralAI-User user-triggered current",
+      "Cohere cohere-ai unknown unconfirmed",
+      "Cohere cohere-training-data-crawler training unconfirmed",
+      "Cohere Coherebot training unconfirmed",
+      "Exa ExaSearchBot search current",
+      "Exa ExaUser user-triggered current",
+      "DuckDuckGo DuckAssistBot user-triggered current",
+      "You.com YouBot search current",
+      "Parallel Web Systems ShapBot search current",
+      "Parallel Web Systems Shap-User user-triggered current",
       "Common Crawl CCBot training current"
     )
   )
@@ -51,8 +72,13 @@ test_that("the shipped registry holds the approved names, roles and statuses", {
 
 test_that("only pages that show no date carry the day they were saved", {
   rows <- ai_vendor_tokens()
-  undated <- c("PerplexityBot", "Perplexity-User", "meta-externalagent",
-               "meta-webindexer", "meta-externalfetcher")
+  undated <- c(
+    "GoogleAgent-URLContext", "PerplexityBot", "Perplexity-User",
+    "meta-externalagent", "meta-webindexer", "meta-externalfetcher",
+    "Bytespider", "MistralAI-Training", "MistralAI-Index", "MistralAI-User",
+    "cohere-ai", "cohere-training-data-crawler", "Coherebot", "DuckAssistBot",
+    "YouBot"
+  )
   saved <- function(assertion) {
     rows$token[rows[[paste0(assertion, "_date_basis")]] == "saved"]
   }
@@ -64,11 +90,15 @@ test_that("only pages that show no date carry the day they were saved", {
 test_that("a user-triggered name has the company's word on robots.txt", {
   rows <- ai_vendor_tokens()
   asked <- rows$role == "user-triggered"
-  told <- grepl("may not apply|ignores? robots.txt|bypass robots.txt",
+  told <- grepl(paste0("may not apply|ignores? robots.txt|bypass robots.txt|",
+                       "may not follow all robots.txt|not to be managed"),
                 rows$note)
-  # Anthropic's page says that Claude-User follows robots.txt, and the page on
-  # Claude-Agent names no robots.txt token.
-  expect_identical(rows$token[asked & !told], c("Claude-User", "Claude-Agent"))
+  # The pages on Claude-User, MistralAI-User and DuckAssistBot say that they
+  # follow robots.txt. Those on Claude-Agent and GoogleAgent-URLContext name no
+  # robots.txt token.
+  expect_identical(rows$token[asked & !told],
+                   c("Claude-User", "Claude-Agent", "GoogleAgent-URLContext",
+                     "MistralAI-User", "DuckAssistBot"))
   expect_false(any(told & !asked))
 })
 
@@ -80,13 +110,13 @@ test_that("the registry agrees with the crawler token list", {
   expect_identical(listed$operator[at], rows$vendor)
   expect_identical(listed$status[at], rows$status)
   # The list has not read Meta's page: it says so in a note.
-  read <- listed$purpose[at] != "unknown"
-  expect_identical(unique(rows$vendor[!read]), "Meta")
+  read <- rows$vendor != "Meta"
+  expect_identical(unique(listed$purpose[at][!read]), "unknown")
   expect_identical(listed$purpose[at][read], rows$role[read])
 })
 
-test_that("every name selects its own groups, else `*`, under Google", {
-  # vendor_coverage_groups() reads the groups that way. A name on Google's
+test_that("every name selects one set of groups, else `*`, under Google", {
+  # ai_crawlers_groups() reads the groups that way. A name on Google's
   # table of crawlers with a parent token would need that step there first.
   special <- google_crawler_tokens_v1()$crawler_token
   expect_identical(
@@ -99,8 +129,12 @@ test_that("a good registry file loads as written", {
   rows <- ai_vendor_token_read(registry_file(role = "training|search"))
   expect_named(rows, ai_vendor_token_columns())
   expect_identical(rows$role, "training|search")
-  retired <- ai_vendor_token_read(registry_file(status = "retired"))
-  expect_identical(retired$status, "retired")
+  for (status in c("retired", "unconfirmed")) {
+    rows <- ai_vendor_token_read(registry_file(status = status))
+    expect_identical(rows$status, status)
+  }
+  rows <- ai_vendor_token_read(registry_file(role = "unknown"))
+  expect_identical(rows$role, "unknown")
 })
 
 test_that("a bad row stops the load and is named", {
@@ -117,7 +151,8 @@ test_that("a bad row stops the load and is named", {
     refused("is not a robots.txt product token", token = token)
   }
   refused("has no vendor", vendor = " ")
-  for (role in c("", "seo", "training|training", "training|", "Training")) {
+  for (role in c("", "seo", "training|training", "training|", "Training",
+                 "training|unknown")) {
     refused("has an unknown role", role = role)
   }
   refused("has a status other than", status = "former")

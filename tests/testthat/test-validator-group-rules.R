@@ -696,13 +696,13 @@ test_that("a file that names one crawler of a vendor hears of the others", {
   expect_identical(one$line, 1L)
   expect_identical(one$severity, "info")
   expect_identical(one$message, paste(
-    "This file names `GPTBot` and not `OAI-SearchBot` or `ChatGPT-User`, the",
-    "other names of OpenAI on this package's list of AI crawler names. What",
+    "This file names `GPTBot` and not `OAI-SearchBot` or `ChatGPT-User`,",
+    "current names of OpenAI on this package's list of AI crawler names. What",
     "the evidence records for each one left out: `OAI-SearchBot` (search,",
     "current): untested; `ChatGPT-User` (user-triggered, current): obeys only",
     "a group naming `OAI-SearchBot`, never its own or `*` (observed). This is",
     "what the file covers, not advice to add a name;",
-    "`robots_vendor_coverage_v1()` gives what OpenAI documents about each."
+    "`robots_ai_crawlers_v1()` gives what OpenAI documents about each."
   ))
   # A complete family, one with a single name, and no family at all.
   expect_identical(nrow(rows(
@@ -718,7 +718,7 @@ test_that("a file that names one crawler of a vendor hears of the others", {
   expect_identical(many$line, c(5L, 7L))
   expect_match(many$message[[1L]], paste(
     "names `meta-webindexer` and not `meta-externalagent` or",
-    "`meta-externalfetcher`, the other names of Meta"
+    "`meta-externalfetcher`, current names of Meta"
   ), fixed = TRUE)
   expect_match(many$message[[1L]],
                "`meta-externalagent` (training, current): untested",
@@ -744,21 +744,40 @@ test_that("lines that name no crawler do not move the family row", {
                fixed = TRUE)
 })
 
-test_that("a retired name counts in its family and is no advice to add it", {
-  rows <- function(token) {
-    body <- paste0("User-agent: ", token, "\nDisallow: /")
+test_that("only a current name that can be obeyed is called left out", {
+  rows <- function(...) {
+    body <- paste(c(paste0("User-agent: ", c(...)), "Disallow: /"),
+                  collapse = "\n")
     out <- robots_validate_text(body)$diagnostics
     out$message[out$code == "agent_family_partial"]
   }
-  old <- rows("Google-NotebookLM")
-  expect_match(old, "names `Google-NotebookLM` and not `Googlebot`, ",
-               fixed = TRUE)
-  expect_match(old, "`Google-GeminiNotebook` (user-triggered, current): unt",
-               fixed = TRUE)
-  expect_match(rows("Googlebot"), paste(
-    "`Google-NotebookLM` (user-triggered, retired): untested. This is what",
-    "the file covers, not advice to add a name"
+  # A retired name still makes the file one that names the company.
+  expect_match(rows("anthropic-ai"), paste(
+    "names `anthropic-ai` and not `ClaudeBot`, `Claude-SearchBot`,",
+    "`Claude-User` or `Claude-Agent`, current names of Anthropic"
   ), fixed = TRUE)
+  current <- rows("ClaudeBot")
+  expect_false(grepl("anthropic-ai|Claude-Web", current))
+  expect_identical(
+    rows("ClaudeBot", "Claude-SearchBot", "Claude-User", "Claude-Agent"),
+    character()
+  )
+  # A group naming GoogleAgent-URLContext does not bind it.
+  google <- rows("Googlebot", "Google-Extended", "Google-Agent")
+  expect_match(google, "not `Google-GeminiNotebook`, a current name of Google",
+               fixed = TRUE)
+  # Cohere confirms no name, so none is missing.
+  expect_identical(rows("cohere-ai"), character())
+  # No message calls a name left out that is not current.
+  names <- ai_vendor_tokens()
+  silent <- c(names$token[names$status != "current"], "GoogleAgent-URLContext")
+  for (vendor in unique(names$vendor)) {
+    first <- names$token[names$vendor == vendor][1]
+    left <- sub("^.* and not ", "", rows(first))
+    for (token in silent) {
+      expect_false(any(grepl(paste0("`", token, "` ("), left, fixed = TRUE)))
+    }
+  }
 })
 
 test_that("only a User-agent value that is the name counts as naming it", {
@@ -787,7 +806,7 @@ test_that("only a User-agent value that is the name counts as naming it", {
   ), fixed = TRUE)
   # The report and the validator call the same names named.
   body <- c("User-agent: GPTBot/2", "User-agent: Claude-User", "Disallow: /")
-  report <- robots_vendor_coverage_v1(paste(body, collapse = "\n"))$coverage
+  report <- robots_ai_crawlers_v1(paste(body, collapse = "\n"))$coverage
   expect_identical(report$token[report$named], "Claude-User")
   found <- robots_validate_text(paste(body, collapse = "\n"))$diagnostics
   expect_identical(found$line[found$code == "agent_family_partial"], 2L)
@@ -1797,7 +1816,7 @@ test_that("a full block beside an empty Disallow names who blocks", {
   expect_identical(vg_decide(lines, "google", "a")[[2L]], "disallow")
   expect_identical(vg_decide(lines, "bing", "a")[[2L]], "allow")
   expect_identical(vg_text(lines, code), paste(
-    "On Google, `Disallow: /` (line 3) blocks every path for a, and the empty",
+    "On Google, `Disallow: /` (line 3) covers every path for a, and the empty",
     "`Disallow:` on line 2 is in the same group. Google ignores an empty",
     "`Disallow:` and blocks every path.", vg_apart
   ))
@@ -1806,7 +1825,7 @@ test_that("a full block beside an empty Disallow names who blocks", {
   expect_identical(vg_decide(blocks, "yandex", "a")[[2L]], "disallow")
   # Every reader has one group here, so the row does not say otherwise.
   expect_identical(vg_text(blocks, code), paste(
-    "`Disallow: /` (line 3) blocks every path for a, and the empty",
+    "`Disallow: /` (line 3) covers every path for a, and the empty",
     "`Disallow:` on line 2 is in the same group. Google and Bing ignore an",
     "empty `Disallow:` and block every path."
   ))

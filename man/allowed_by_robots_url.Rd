@@ -81,7 +81,7 @@ Any other value is a call-level error, raised before any request.}
 Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
 follow at least and Google documents following; \code{0} follows none. Every
 hop is checked by the guard, whatever the limit. Above five the fetch can
-reach a file Google never reads: see "Redirect limit" in
+reach a file Google may never read: see "Redirect limit" in
 \code{\link[=robots_fetch]{robots_fetch()}}.}
 
 \item{connect_timeout}{\code{NULL} or a single positive, finite number of
@@ -162,35 +162,64 @@ never causes an HTTP request and its \code{source_id}, \code{robots_url}, and
 valid URL but invalid user agent stays detached even when a valid sibling
 row causes the same origin to be fetched.
 
-Per-row decisions follow the fetch outcome: a \code{200}-class body is matched
-(\code{rule_disallow}/\code{rule_allow}/\code{default_allow}; an empty body is valid and
-yields \code{default_allow}); a \code{404}/\code{410} yields \code{missing_allow}/\code{TRUE}; any
-fetch failure yields \code{fetch_unknown}/\code{NA}. For matched rows, \code{matched_line},
+Per-row decisions follow the fetch outcome; the section "What each HTTP
+status gives" below lists them. For matched rows, \code{matched_line},
 \code{matched_rule_type}, and \code{matched_rule_value} are correlated from the parse
-callbacks of the same source body (the canonical value the matcher used,
-after upstream \code{MaybeEscapePattern} canonicalization).
+callbacks of the same source body, as in \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}.
 
 The user agent selects its group as in \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}: no
 parent-token fallback and no exemption from \code{*}, unlike the \code{google}
 ruleset of \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}}. A user agent that is not an
 RFC 9309 \code{identifier} (ASCII letters, \verb{_} and \code{-}), such as
 \code{"Googlebot/2.1"}, is fetched for and matched as given, so it silently
-reads \verb{User-agent: *}, where \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuses it on the
-\code{google} and \code{rfc9309} backends before any fetch.
+reads \verb{User-agent: *}, where \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuses it on
+every backend before any fetch.
 
 A robots.txt over 512,000 bytes (Google's documented 500 KiB limit) is read
 differently by each Google entry point (\code{design/engine-profiles.md}
-section 7). This function stores the first \code{max_bytes} bytes of a 2xx body,
-512,000 by default, and matches its complete lines: a rule after the cut,
-or a line the cut splits, is not read, and neither is a line that ends at
-byte 512,000 when its line break is byte 512,001, since that break is not
-stored. \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} with the
-Google backend match the complete lines of the first 512,000 bytes too, but
-look one byte past them, so they keep that last line.
-\code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} has no window: it reads the whole supplied body,
-as Google's open-source engine does. Google does not document how it reads
-a split line; dropping it is this package's choice.
+section 7, in the source repository,
+\url{https://gitlab.com/bart-turczynski/robotstxtr}). This function stores the
+first \code{max_bytes} bytes of a 2xx body, 512,000 by default, and matches its
+complete lines: a rule after the cut, or a line the cut splits, is not read,
+and neither is a line that ends at byte 512,000 when its line break is byte
+512,001, since that break is not stored. \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} with the Google backend match the complete lines
+of the first 512,000 bytes too, but look one byte past them, so they keep
+that last line. \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} has no window: it reads the whole
+supplied body, as Google's open-source engine does. Google does not document
+how it reads a split line; dropping it is this package's choice.
 }
+\section{What each HTTP status gives}{
+
+
+The status is that of the final response, after redirects.
+\itemize{
+\item 200 to 299, except 206: \code{fetched}. The file's rules decide
+(\code{rule_allow}, \code{rule_disallow} or \code{default_allow}).
+\item 404 and 410: \code{missing}. \code{allowed} is \code{TRUE}, with \code{missing_allow}.
+}
+
+Every other outcome gives \code{allowed = NA} with \code{fetch_unknown}:
+\itemize{
+\item 206: \code{partial_response}.
+\item Any other 4xx (401, 403 and 429 among them) and every 5xx: \code{http_error}.
+\item A redirect that was not, or could not be, followed: \code{redirect_error}.
+\item A failed TLS connection: \code{tls_error}.
+\item A DNS, connection or other network failure: \code{network_error}.
+\item Out of time: \code{timeout}.
+\item A body over \code{max_bytes} whose status is not 2xx, 4xx or 5xx:
+\code{body_too_large}.
+\item An address that the network guard refuses: \code{ssrf_blocked}.
+}
+
+An empty 2xx body is valid and allows everything (\code{default_allow}).
+
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} differs: under its \code{google} ruleset every 4xx
+except 429 allows everything, as Google documents.
+\code{\link[=as_legacy_robots_decisions_v1]{as_legacy_robots_decisions_v1()}} turns that \code{allow} into \code{NA}, except for
+a 404 or 410.
+}
+
 \examples{
 # A refused origin is decided before any request, so this runs offline: a
 # loopback address is never fetched, and its decision is unknown (NA).

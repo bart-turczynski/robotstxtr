@@ -50,11 +50,17 @@ They are never chosen when \code{source_id} is \code{NULL}.
 When \code{raw = FALSE}, the selected body's bytes are rendered to a character
 string. Robots.txt bodies may be arbitrary bytes (for example non-UTF-8 or a
 value carrying \code{Encoding = "bytes"}); rendering never errors on invalid
-encoding. A body whose bytes form valid UTF-8 is returned as a UTF-8 string;
-otherwise the result carries \code{Encoding = "bytes"} so R does not attempt to
-reinterpret it. \code{n} limits the preview to the first \code{n} bytes of the body;
+encoding. When the bytes shown form valid UTF-8, the result is a UTF-8
+string; otherwise it carries \code{Encoding = "bytes"} so R does not attempt to
+reinterpret it. \code{n} limits the preview to the first \code{n} bytes of the body,
+and a cut inside a character gives a \code{"bytes"} string too.
 \code{n = Inf} returns the full body. \code{n} is ignored when \code{raw = TRUE}, which
 always returns the complete stored raw vector unchanged.
+
+An R string cannot hold a NUL byte, so a string leaves out every NUL of the
+body without a warning. Google's matcher ends a line at its first NUL, so
+the string can show a rule that the matcher never read. Use \code{raw = TRUE}
+for the bytes as they are.
 }
 \examples{
 x <- allowed_by_robots_text("user-agent: *\ndisallow: /x", "http://x/x", "b")

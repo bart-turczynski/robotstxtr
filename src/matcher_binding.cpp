@@ -30,6 +30,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <cpp11.hpp>
@@ -196,77 +197,121 @@ cpp11::writable::list robotstxtr_crawler_row_(std::string body,
 namespace {
 
 // One row's matcher. It overrides nothing: it only makes public the parse
-// callbacks and InitUserAgentsAndPath() that RobotsMatcher keeps protected, so
-// the fan-out handler below can drive many matchers from one parse. Each
-// callback runs RobotsMatcher's own code on this row's path and agent, as
-// AllowedByRobots() would on its own parse of the same body.
+// callbacks, InitUserAgentsAndPath() and seen_any_agent() that RobotsMatcher
+// keeps protected, so that one parse can answer many rows. Each callback runs
+// RobotsMatcher's own code on this row's path and agent, as AllowedByRobots()
+// would on its own parse of the same body.
 class RowMatcher : public googlebot::RobotsMatcher {
  public:
   using googlebot::RobotsMatcher::InitUserAgentsAndPath;
   using googlebot::RobotsMatcher::HandleRobotsStart;
-  using googlebot::RobotsMatcher::HandleRobotsEnd;
   using googlebot::RobotsMatcher::HandleUserAgent;
   using googlebot::RobotsMatcher::HandleAllow;
   using googlebot::RobotsMatcher::HandleDisallow;
-  using googlebot::RobotsMatcher::HandleSitemap;
-  using googlebot::RobotsMatcher::HandleUnknownAction;
-  using googlebot::RobotsMatcher::ReportLineMetadata;
+  using googlebot::RobotsMatcher::seen_any_agent;
 };
 
-// Forwards every parse callback, unchanged and in order, to each row matcher.
-// The string_views are the parser's own (NUL-terminated, which
-// RobotsMatcher::ExtractUserAgent relies on), passed through as they are.
-// `path_sizes` is the length of each matcher's path: with a rule's length it
-// says what the match costs, so that a caller can stop in between (#137). The
-// rules that are left are then passed over, and Rethrow() raises R's error.
-class FanOutHandler : public googlebot::RobotsParseHandler {
+// One line that a RobotsMatcher acts on. It ignores the parser's other calls.
+struct RecordedLine {
+  enum Type { kUserAgent, kAllow, kDisallow } type;
+  int number;
+  // Its data() ends in a NUL, which RobotsMatcher::ExtractUserAgent relies on.
+  std::string value;
+};
+
+// Keeps the lines of one parse, in order.
+class LineRecorder : public googlebot::RobotsParseHandler {
  public:
-  FanOutHandler(const std::vector<RowMatcher*>& matchers,
-                const std::vector<std::size_t>& path_sizes)
-      : matchers_(matchers), path_sizes_(path_sizes) {}
+  const std::vector<RecordedLine>& lines() const { return lines_; }
 
-  void Rethrow() const { check_.Rethrow(); }
-
-  void HandleRobotsStart() override {
-    for (RowMatcher* m : matchers_) m->HandleRobotsStart();
-  }
-  void HandleRobotsEnd() override {
-    for (RowMatcher* m : matchers_) m->HandleRobotsEnd();
-  }
+  void HandleRobotsStart() override {}
+  void HandleRobotsEnd() override {}
   void HandleUserAgent(int line_num, std::string_view value) override {
-    for (RowMatcher* m : matchers_) m->HandleUserAgent(line_num, value);
+    lines_.push_back({RecordedLine::kUserAgent, line_num, std::string(value)});
   }
   void HandleAllow(int line_num, std::string_view value) override {
-    for (std::size_t j = 0; j < matchers_.size(); ++j) {
-      if (!check_.Go(path_sizes_[j] * value.size())) return;
-      matchers_[j]->HandleAllow(line_num, value);
-    }
+    lines_.push_back({RecordedLine::kAllow, line_num, std::string(value)});
   }
   void HandleDisallow(int line_num, std::string_view value) override {
-    for (std::size_t j = 0; j < matchers_.size(); ++j) {
-      if (!check_.Go(path_sizes_[j] * value.size())) return;
-      matchers_[j]->HandleDisallow(line_num, value);
-    }
+    lines_.push_back({RecordedLine::kDisallow, line_num, std::string(value)});
   }
-  void HandleSitemap(int line_num, std::string_view value) override {
-    for (RowMatcher* m : matchers_) m->HandleSitemap(line_num, value);
-  }
-  void HandleUnknownAction(int line_num, std::string_view action,
-                           std::string_view value) override {
-    for (RowMatcher* m : matchers_) {
-      m->HandleUnknownAction(line_num, action, value);
-    }
-  }
-  void ReportLineMetadata(int line_num,
-                          const LineMetadata& metadata) override {
-    for (RowMatcher* m : matchers_) m->ReportLineMetadata(line_num, metadata);
-  }
+  void HandleSitemap(int, std::string_view) override {}
+  void HandleUnknownAction(int, std::string_view, std::string_view) override {}
 
  private:
-  const std::vector<RowMatcher*>& matchers_;
-  const std::vector<std::size_t>& path_sizes_;
-  robotstxtr_binding::InterruptCheck check_;
+  std::vector<RecordedLine> lines_;
 };
+
+// The lines that can change what a matcher for `agents` (one product token)
+// answers, whatever the path (#149). Google's own code reads each User-agent
+// line. A rule before which no agent was seen changes nothing, nor does a
+// User-agent line with no agent seen before or after it. Where a line names the
+// token, no answer reads the `*` rules, so `nobody` stands in for each `*`
+// line: it ends the group before it, as that line does, and names no crawler.
+std::vector<const RecordedLine*> lines_for_agent(
+    const std::vector<RecordedLine>& lines,
+    const std::vector<std::string>& agents, const RecordedLine& nobody,
+    robotstxtr_binding::InterruptCheck* check) {
+  RowMatcher one;
+  one.InitUserAgentsAndPath(&agents, "/");
+  const auto names = [&](const RecordedLine& line) {
+    one.HandleRobotsStart();
+    one.HandleUserAgent(line.number, line.value);
+    return one.ever_seen_specific_agent();
+  };
+  std::vector<const RecordedLine*> out;
+  bool named = false;
+  for (const RecordedLine& line : lines) {
+    if (!check->Go(line.value.size() + 1)) return out;
+    if (line.type == RecordedLine::kUserAgent && names(line)) {
+      // `nobody` would name an empty token.
+      named = !agents[0].empty();
+      break;
+    }
+  }
+  RowMatcher matcher;
+  matcher.InitUserAgentsAndPath(&agents, "/");
+  for (const RecordedLine& line : lines) {
+    if (!check->Go(line.value.size() + 1)) return out;
+    const bool before = matcher.seen_any_agent();
+    if (line.type != RecordedLine::kUserAgent) {
+      if (before) {
+        // The shortest rule: this matcher only follows the groups.
+        matcher.HandleDisallow(line.number, "");
+        out.push_back(&line);
+      }
+      continue;
+    }
+    const RecordedLine* read = &line;
+    if (named && !names(line) && one.seen_any_agent()) read = &nobody;
+    matcher.HandleUserAgent(read->number, read->value);
+    if (before || matcher.seen_any_agent()) out.push_back(read);
+  }
+  return out;
+}
+
+// Puts `lines` to `matcher`, whose path has `path_size` bytes: with a rule's
+// length that says what the match costs, so that a caller can stop in between
+// (#137). The rules that are left are then passed over.
+void read_lines(const std::vector<const RecordedLine*>& lines,
+                std::size_t path_size, RowMatcher* matcher,
+                robotstxtr_binding::InterruptCheck* check) {
+  matcher->HandleRobotsStart();
+  for (const RecordedLine* line : lines) {
+    if (!check->Go(path_size * line->value.size())) return;
+    switch (line->type) {
+      case RecordedLine::kUserAgent:
+        matcher->HandleUserAgent(line->number, line->value);
+        break;
+      case RecordedLine::kAllow:
+        matcher->HandleAllow(line->number, line->value);
+        break;
+      case RecordedLine::kDisallow:
+        matcher->HandleDisallow(line->number, line->value);
+        break;
+    }
+  }
+}
 
 }  // namespace
 
@@ -295,14 +340,14 @@ cpp11::writable::strings robotstxtr_google_request_target_(
 // `ids` is the 1-based body per row; `agents` the product token per row;
 // `urls` the full URL per row as raw bytes (raw(0) for none), from which
 // the matcher's own GetPathParamsQuery() takes the path. Each row gets its own
-// RobotsMatcher, set up as AllowedByRobots() sets it up, and one
-// ParseRobotsTxt() per body drives all of that body's matchers through the
-// fan-out handler.
+// RobotsMatcher, set up as AllowedByRobots() sets it up. One ParseRobotsTxt()
+// per body records its lines; each product token's lines are picked once
+// (lines_for_agent()), and that token's matchers read only those (#149).
 //
 // The crawler-token layer (ROBO-fbbmvbob): `parents` is the parent token per
 // row ("" for none) and `ignore_global` whether the row's crawler ignores
 // `*`. A row with a parent gets a second matcher, for the parent token, on
-// the same parse, so a body is still parsed once; decide_crawler_row()
+// the same lines, so a body is still parsed once; decide_crawler_row()
 // above picks between them as the row function does. A row with neither
 // decides as AllowedByRobots() would. Returns, per row, `allowed`,
 // `matching_line` (0 when no directive matched or none is reported) and
@@ -342,54 +387,52 @@ cpp11::writable::list robotstxtr_google_eval_batch_(cpp11::strings bodies,
   cpp11::writable::integers matching_line(n);
   cpp11::writable::integers group(n);
   int n_parse_calls = 0;
+  const RecordedLine nobody = {RecordedLine::kUserAgent, 0, "!"};
+  robotstxtr_binding::InterruptCheck check;
 
   for (R_xlen_t b = 0; b < n_bodies; ++b) {
     const std::vector<R_xlen_t>& rows =
         rows_by_body[static_cast<std::size_t>(b)];
     const std::size_t k = rows.size();
 
-    // Sized up front and never resized: each matcher keeps pointers into its
-    // row's path and agent vectors for the whole parse.
+    // Sized up front and never resized: `by_agent` holds the matchers of each
+    // product token with a pointer to their row's path.
     std::vector<std::string> paths(k);
-    std::vector<std::vector<std::string>> row_agents(k);
-    std::vector<std::vector<std::string>> parent_agents(k);
     std::vector<std::unique_ptr<RowMatcher>> owned(k);
     std::vector<std::unique_ptr<RowMatcher>> parent_owned(k);
-    std::vector<RowMatcher*> matchers;
-    std::vector<std::size_t> path_sizes;
-    matchers.reserve(2 * k);
-    path_sizes.reserve(2 * k);
+    std::unordered_map<std::string,
+                       std::vector<std::pair<RowMatcher*, const std::string*>>>
+        by_agent;
     for (std::size_t j = 0; j < k; ++j) {
       const R_xlen_t i = rows[j];
       const std::string url =
           robotstxtr_binding::raw_sexp_to_bytes(urls[i]);
       paths[j] = googlebot::GetPathParamsQuery(url);
-      row_agents[j].push_back(std::string(agents[i]));
       owned[j] = std::make_unique<RowMatcher>();
-      matchers.push_back(owned[j].get());
-      path_sizes.push_back(paths[j].size());
+      by_agent[std::string(agents[i])].push_back({owned[j].get(), &paths[j]});
       const std::string parent(parents[i]);
       if (!parent.empty()) {
-        parent_agents[j].push_back(parent);
         parent_owned[j] = std::make_unique<RowMatcher>();
-        matchers.push_back(parent_owned[j].get());
-        path_sizes.push_back(paths[j].size());
-      }
-    }
-    for (std::size_t j = 0; j < k; ++j) {
-      owned[j]->InitUserAgentsAndPath(&row_agents[j], paths[j].c_str());
-      if (parent_owned[j]) {
-        parent_owned[j]->InitUserAgentsAndPath(&parent_agents[j],
-                                               paths[j].c_str());
+        by_agent[parent].push_back({parent_owned[j].get(), &paths[j]});
       }
     }
 
     const std::string body(bodies[b]);
     cpp11::check_user_interrupt();
-    FanOutHandler handler(matchers, path_sizes);
-    googlebot::ParseRobotsTxt(std::string_view(body), &handler);
-    handler.Rethrow();
+    LineRecorder recorder;
+    googlebot::ParseRobotsTxt(std::string_view(body), &recorder);
     ++n_parse_calls;
+    for (const auto& entry : by_agent) {
+      const std::vector<std::string> agent(1, entry.first);
+      const std::vector<const RecordedLine*> lines =
+          lines_for_agent(recorder.lines(), agent, nobody, &check);
+      check.Rethrow();
+      for (const auto& reader : entry.second) {
+        reader.first->InitUserAgentsAndPath(&agent, reader.second->c_str());
+        read_lines(lines, reader.second->size(), reader.first, &check);
+        check.Rethrow();
+      }
+    }
 
     for (std::size_t j = 0; j < k; ++j) {
       const R_xlen_t i = rows[j];

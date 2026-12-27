@@ -25,7 +25,7 @@ test_that("the shipped list loads with every column filled", {
   expect_named(rows, crawler_token_columns())
   expect_gt(nrow(rows), 150L)
   expect_false(anyNA(rows))
-  expect_setequal(rows$status, c("current", "retired"))
+  expect_setequal(rows$status, c("current", "retired", "unconfirmed"))
   expect_setequal(rows$role, c("target", "silent"))
   retired <- rows$token[rows$status == "retired"]
   expect_true(all(c("Claude-Web", "anthropic-ai", "msnbot") %in% retired))
@@ -91,7 +91,8 @@ test_that("a list file with a bad row is refused", {
   refused("\"ExampleBot\" has no https source", source = "http://example.com")
   refused("\"ExampleBot\" has no read date", read = "")
   refused("\"ExampleBot\" has no read date", read = "2026-02-30")
-  refused("has a status other than current or retired", status = "old")
+  refused("has a status other than current, retired, unconfirmed",
+          status = "old")
   refused("has a role other than target or silent", role = "other")
   refused("\"Example Bot\" is not a crawler token", token = "Example Bot")
   refused("must have the columns token, operator", extra = "x")

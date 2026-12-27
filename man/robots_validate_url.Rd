@@ -86,11 +86,11 @@ error. A name already listed, in any ASCII case, changes nothing.
 Alternatively supply a data frame with one \code{token} per row. Duplicate
 names within the table or against the shipped list are errors, ignoring
 ASCII case. Optional columns are \code{operator}, \code{source} (a reference),
-\code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, or
-\code{retired}), \code{role} (\code{target} by default, or \code{silent} to suppress spelling
-suggestions) and \code{purpose} (\code{unknown} by default, or distinct values
-separated by \code{|} from \code{search}, \code{training}, \code{user-triggered}, \code{control},
-\code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
+\code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, \code{retired}
+or \code{unconfirmed}), \code{role} (\code{target} by default, or \code{silent} to suppress
+spelling suggestions) and \code{purpose} (\code{unknown} by default, or distinct
+values separated by \code{|} from \code{search}, \code{training}, \code{user-triggered},
+\code{control}, \code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
 Silent tokens may contain single spaces.
 Missing values take the defaults. Inspection reports these annotations
 offline. Near-miss messages include the suggested name's known purposes.}
@@ -100,7 +100,7 @@ offline. Near-miss messages include the suggested name's known purposes.}
 Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
 follow at least and Google documents following; \code{0} follows none. Every
 hop is checked by the guard, whatever the limit. Above five the fetch can
-reach a file Google never reads: see "Redirect limit" in
+reach a file Google may never read: see "Redirect limit" in
 \code{\link[=robots_fetch]{robots_fetch()}}.}
 
 \item{connect_timeout}{\code{NULL} or a single positive, finite number of

@@ -2595,7 +2595,8 @@ engine_policy_table_v1 <- function() {
 #' `2026-11-28.3`,
 #' `readers` (which replaces the `agent_presets` of `2026-11-28.1`)
 #' publishes the values those facades accept for `reader`
-#' (`design/reader-token-model.md`):
+#' (`design/reader-token-model.md` in the source repository,
+#' <https://gitlab.com/bart-turczynski/robotstxtr>):
 #' `readers`, one row per reader with its ruleset, backend, default and
 #' measured token, whether it takes `catch_all = TRUE`, URL steps, body
 #' limit and its source (`"google"`,
@@ -2645,7 +2646,7 @@ engine_policy_table_v1 <- function() {
 #' # The token/semantics boundary each backend is authoritative for.
 #' contract$matcher_capability$yandex$token_policy
 #'
-#' # Which selectors a bounded backend accepts, and how each one selects a
+#' # The recorded crawlers of a bounded backend, and how each one selects a
 #' # group. `YandexBot` (alias `Yandex`) falls back to `User-agent: *`;
 #' # `YandexAdditionalBot` never does, so the two are not interchangeable.
 #' contract$matcher_capability$yandex$supported_profiles
@@ -2702,7 +2703,7 @@ robots_engine_contract_v1 <- function() {
       policy_table = engine_policy_table_v1(),
       redirect_limits = engine_redirect_limits_v1(),
       sibling_versions = c(
-        sitemapr = ">= 0.0.0.9000, < 0.1.0",
+        sitemapr = ">= 0.0.0.9000, < 0.2.0",
         `sitemap-validator` = ">= 1.0.0, < 2.0.0"
       )
     ),
@@ -2720,9 +2721,9 @@ robots_engine_contract_v1 <- function() {
 #' identity fields for both the Yandex and Bing backends
 #' (`matcher_identity$bing`, with library/payload/contract/parser/profile/
 #' manifest components). It reads the same shared matcher registry as the v1
-#' accessor, so the Bing backend reports `available` here and there alike; the
-#' v1 accessor's own `contract_id` and `schema_revision` stay unchanged. It does
-#' no fetch or matching.
+#' accessor, so the Bing backend reports `available` here and there alike. The
+#' v1 accessor keeps its own `contract_id`; both report the same
+#' `schema_revision`. It does no fetch or matching.
 #'
 #' @return A named list of contract metadata with class
 #'   `robots_engine_contract_v2`.
@@ -2730,7 +2731,7 @@ robots_engine_contract_v1 <- function() {
 #' v2 <- robots_engine_contract_v2()
 #' v1 <- robots_engine_contract_v1()
 #'
-#' # v2 publishes its own identifiers; the v1 accessor keeps its own.
+#' # v2 publishes its own contract id; the schema revision is shared.
 #' c(v1 = v1$contract_id, v2 = v2$contract_id)
 #' c(v1 = v1$schema_revision, v2 = v2$schema_revision)
 #'
@@ -2772,7 +2773,7 @@ robots_engine_contract_v2 <- function() {
       policy_table = engine_policy_table_v1(),
       redirect_limits = engine_redirect_limits_v1(),
       sibling_versions = c(
-        sitemapr = ">= 0.0.0.9000, < 0.1.0",
+        sitemapr = ">= 0.0.0.9000, < 0.2.0",
         `sitemap-validator` = ">= 1.0.0, < 2.0.0"
       )
     ),
@@ -4443,8 +4444,10 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' crawler the token names. The `group_token` column says whose group
 #' decided a Google row: the token as given, its parent token, `"*"` when no
 #' group names it (the `*` rules, if any), or `NA` for a `*`-ignoring
-#' crawler with no group of its own, a row of another backend, or a row no
-#' matcher decided. Under an agent reader (`"chatgpt"`, `"claude"` or
+#' crawler with no group of its own. On the other backends it is the token
+#' as given when a group names it, `"*"` when the `*` groups decided, and
+#' `NA` when no group applies. It is `NA` on every row no matcher decided.
+#' Under an agent reader (`"chatgpt"`, `"claude"` or
 #' `"gemini"`) a recorded token's group is named as the contract spells its
 #' matcher token (`"OAI-SearchBot"` for ChatGPT-User, `"Google-Extended"`
 #' for GoogleAgent-URLContext, `"Claude-User"` for a caller's
@@ -4525,9 +4528,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the input and `matcher_url` the URL the matcher read.
 #' `url_preprocessing_note` is `NA` under `"none"`, and under `"rfc3986"`
 #' when the input is a valid RFC 3986 URI with an authority and the
-#' preprocessing changed nothing. Otherwise it says why the input is not a
-#' valid URI, that it has no authority, and which rule changed it (or why
-#' its dot segments were left in place), joined by `"; "`.
+#' preprocessing changed nothing. Otherwise it says which of the faults
+#' above it found, that the input has no authority, and which rule changed it
+#' (or why its dot segments were left in place), joined by `"; "`. It is no
+#' full check of the URI: it stays `NA` for `https://a.test/a?x[]=1` and
+#' `https://a.test:x`, which are not valid either.
 #' [allowed_by_robots_text()] and [allowed_by_robots_url()] read the URL as
 #' given.
 #'
@@ -4689,7 +4694,9 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' naming `OAI-SearchBot` (`group_token` `"OAI-SearchBot"`), never a
 #' `User-agent: ChatGPT-User` group or `*`, so a file with no
 #' `OAI-SearchBot` group allows it, with `group_token` `NA`, and every
-#' ChatGPT-User row says so in `group_note`; it puts the
+#' ChatGPT-User row says so in `group_note`. OpenAI itself says of it:
+#' "Because these actions are initiated by a user, robots.txt rules may not
+#' apply" (<https://developers.openai.com/api/docs/bots>). It puts the
 #' hex digits of every `%HH` escape in the URL in upper case, which was
 #' seen in the request but, before matching, is inferred from one verdict;
 #' and it keeps a `/` in the
@@ -4919,6 +4926,45 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   names. See the section "A crawler that no group names" of
 #'   [robots_evaluate_text_v1()].
 #'
+#' @section A trailing wildcard:
+#' With `Allow: /` and `Disallow: /*`, the `google` and `bing` backends block
+#' every URL, and the `yandex` and `rfc9309` backends allow it. Google's
+#' open-source matcher counts the trailing `*` in the length of the rule.
+#' Google's page on robots.txt says that a trailing wildcard is ignored and
+#' that the least restrictive of two equal rules wins, so by the page nothing
+#' is blocked.
+#'
+#' @section Other columns:
+#' `results` also repeats what the decision rests on:
+#'
+#' * `input_id`: the position of the URL in `url`.
+#' * `policy_ruleset_revision` and `matcher_backend_revision`: the versions of
+#'   the ruleset and of the matcher.
+#' * `policy_provenance` and `policy_source`: what the policy answer rests
+#'   on, and where that is written down.
+#' * `http_user_agent`, `acquisition_timeout_seconds`,
+#'   `acquisition_connect_timeout_seconds` and `acquisition_max_bytes`: the
+#'   header and the limits of the fetch, `NA` for a supplied body.
+#' * `https_downgrade_guard`: whether the fetch refused a redirect from
+#'   `https` to `http`.
+#'
+#' `evidence` has one row per source, with these columns among others:
+#'
+#' * `requested_url` and `location_header`: the URL asked for, and the
+#'   `Location` of a redirect at which the fetch ended.
+#' * `body_present`, `observed_bytes` and `stored_bytes`: whether a body was
+#'   stored, how many bytes were seen and how many were kept.
+#' * `legacy_fetch_outcome` and `legacy_http_status`: the `fetch_outcome` and
+#'   status that [allowed_by_robots_url()] gives, such as `fetched`,
+#'   `http_error` or `tls_error`, or `supplied` for a body you gave.
+#'
+#' `write.csv()` stops at a list column. Leave `matched_rule_value_raw` out of
+#' `results`, and `fetch_allow_ranges`, `redirect_hops` and `body` out of
+#' `evidence`.
+#'
+#' Files named `design/...` here and in the results are in the source
+#' repository, <https://gitlab.com/bart-turczynski/robotstxtr>.
+#'
 #' @section A crawler that no group names:
 #' The catch-all group of a robots.txt file is `User-agent: *`.
 #' `catch_all = TRUE` (since schema revision `2026-12-25.2`) asks what a
@@ -5013,7 +5059,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' every other byte below `0x80`, an existing escape and its case, the
 #' scheme, the host and the fragment as given. A `"latin1"`-marked URL is
 #' escaped as its UTF-8 twin, the bytes the matcher reads. It is not
-#' Google's default: no Google crawler has been observed on a URL form.
+#' this package's default for Google, although Google's page on robots.txt has
+#' said since 23 October 2026 that its crawlers "compare rules against URLs
+#' using their percent-encoded forms". So by default a rule with a raw letter
+#' outside ASCII does not match the same raw letter in a URL. Escape the URL,
+#' or use this step or `url_normalization = "whatwg"`.
 #'
 #' Without `url_steps`, or with the reader's own list (`remove_dot_segments`
 #' for the call without a reader and the engine readers, the reader's
@@ -5210,12 +5260,13 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' reading and raw string split apart (a raw `\` before the query; a tab,
 #' LF or CR; a `;` in the authority; an authority RFC 3986 reads apart or
 #' refuses), or one with an empty host such as `https:///@good.com/private`
-#' (RFC 9110 section 4.2.1), is invalid input (`reason = "input_invalid"`, no
-#' request) when the matcher reads the raw string, but under `"whatwg"` (or
-#' `url_steps = "whatwg_serialize"`) the matcher reads the WHATWG
-#' serialization, which splits nothing and keeps the WHATWG slash folding, so
-#' the row keys that serialization's origin (`good.com` for the URL above)
-#' and is fetched and matched. Every row carries
+#' (RFC 9110 section 4.2.1), or one without `//` after the scheme, such as
+#' `http:127.0.0.1/private`, or with a space before it, is invalid input
+#' (`reason = "input_invalid"`, no request) when the matcher reads the raw
+#' string, but under `"whatwg"` (or `url_steps = "whatwg_serialize"`) the
+#' matcher reads the WHATWG serialization, which splits nothing and keeps the
+#' WHATWG slash folding, so the row keys that serialization's origin (`good.com`
+#' for the URL above) and is fetched and matched. Every row carries
 #' `preprocessing_disagreement` and `disagreement_clients`, as there. The
 #' experimental `url_steps` replaces the reader's URL steps as there (its
 #' section "Experimental URL steps"); apart from `"whatwg_serialize"`, as
@@ -5443,15 +5494,17 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 #' The `reader`, `group_selection`, `group_selection_provenance`,
 #' `group_selection_source` and `group_note` columns (schema revision
 #' `2026-11-28.3`) are not carried over either. Rows built under
-#' `reader = "chatgpt"` or `"claude"` are `google` / `google` rows and
-#' convert; rows of the `bing`, `yandex` and `rfc9309` readers are refused,
-#' as every other ruleset or backend is.
+#' `reader = "google"`, `"chatgpt"`, `"claude"` or `"gemini"` are `google` /
+#' `google` rows and convert; rows of the `bing`, `yandex` and `rfc9309` readers
+#' are refused, as every other ruleset or backend is.
 #'
-#' Its decisions are the v1 result's, so they follow the `url_normalization`
-#' the result was built with: under the default `"rfc3986"`,
-#' `https://example.com/a/../b` is decided as `https://example.com/b`, where
-#' [allowed_by_robots_text()] reads it as given. The `matcher_url`,
-#' `url_preprocessing_note`, `preprocessing_disagreement` and
+#' For a file that was read, the decisions are the v1 result's. An `allow`
+#' that comes from a failed fetch, such as a 403 under the `google` ruleset,
+#' converts to `allowed = NA`, as [allowed_by_robots_url()] gives. The
+#' decisions follow the `url_normalization` the result was built with: under the
+#' default `"rfc3986"`, `https://example.com/a/../b` is decided as
+#' `https://example.com/b`, where [allowed_by_robots_text()] reads it as given.
+#' The `matcher_url`, `url_preprocessing_note`, `preprocessing_disagreement` and
 #' `disagreement_clients` columns are not carried over.
 #'
 #' A reader status cell left as `documentation_gap` converts to

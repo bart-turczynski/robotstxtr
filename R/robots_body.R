@@ -21,11 +21,17 @@
 #' When `raw = FALSE`, the selected body's bytes are rendered to a character
 #' string. Robots.txt bodies may be arbitrary bytes (for example non-UTF-8 or a
 #' value carrying `Encoding = "bytes"`); rendering never errors on invalid
-#' encoding. A body whose bytes form valid UTF-8 is returned as a UTF-8 string;
-#' otherwise the result carries `Encoding = "bytes"` so R does not attempt to
-#' reinterpret it. `n` limits the preview to the first `n` bytes of the body;
+#' encoding. When the bytes shown form valid UTF-8, the result is a UTF-8
+#' string; otherwise it carries `Encoding = "bytes"` so R does not attempt to
+#' reinterpret it. `n` limits the preview to the first `n` bytes of the body,
+#' and a cut inside a character gives a `"bytes"` string too.
 #' `n = Inf` returns the full body. `n` is ignored when `raw = TRUE`, which
 #' always returns the complete stored raw vector unchanged.
+#'
+#' An R string cannot hold a NUL byte, so a string leaves out every NUL of the
+#' body without a warning. Google's matcher ends a line at its first NUL, so
+#' the string can show a rule that the matcher never read. Use `raw = TRUE`
+#' for the bytes as they are.
 #'
 #' @param x A `robots_decisions` object.
 #' @param source_id A single non-empty character string naming the source to

@@ -42,7 +42,8 @@ accept for \code{url_steps}, in the order the steps run. Since schema revision
 \code{2026-11-28.3},
 \code{readers} (which replaces the \code{agent_presets} of \code{2026-11-28.1})
 publishes the values those facades accept for \code{reader}
-(\code{design/reader-token-model.md}):
+(\code{design/reader-token-model.md} in the source repository,
+\url{https://gitlab.com/bart-turczynski/robotstxtr}):
 \code{readers}, one row per reader with its ruleset, backend, default and
 measured token, whether it takes \code{catch_all = TRUE}, URL steps, body
 limit and its source (\code{"google"},
@@ -90,7 +91,7 @@ contract$matcher_availability
 # The token/semantics boundary each backend is authoritative for.
 contract$matcher_capability$yandex$token_policy
 
-# Which selectors a bounded backend accepts, and how each one selects a
+# The recorded crawlers of a bounded backend, and how each one selects a
 # group. `YandexBot` (alias `Yandex`) falls back to `User-agent: *`;
 # `YandexAdditionalBot` never does, so the two are not interchangeable.
 contract$matcher_capability$yandex$supported_profiles

@@ -127,7 +127,7 @@ when it is given. See the section "Experimental URL steps" of
 Defaults to \code{5L}, the number RFC 9309 section 2.3.1.2 asks crawlers to
 follow at least and Google documents following; \code{0} follows none. Every
 hop is checked by the guard, whatever the limit. Above five the fetch can
-reach a file Google never reads: see "Redirect limit" in
+reach a file Google may never read: see "Redirect limit" in
 \code{\link[=robots_fetch]{robots_fetch()}}.}
 
 \item{connect_timeout}{\code{NULL} or a single positive, finite number of
@@ -197,12 +197,13 @@ origin only for a URL that reading refuses or folds: a URL whose WHATWG
 reading and raw string split apart (a raw \verb{\\} before the query; a tab,
 LF or CR; a \verb{;} in the authority; an authority RFC 3986 reads apart or
 refuses), or one with an empty host such as \verb{https:///@good.com/private}
-(RFC 9110 section 4.2.1), is invalid input (\code{reason = "input_invalid"}, no
-request) when the matcher reads the raw string, but under \code{"whatwg"} (or
-\code{url_steps = "whatwg_serialize"}) the matcher reads the WHATWG
-serialization, which splits nothing and keeps the WHATWG slash folding, so
-the row keys that serialization's origin (\code{good.com} for the URL above)
-and is fetched and matched. Every row carries
+(RFC 9110 section 4.2.1), or one without \verb{//} after the scheme, such as
+\verb{http:127.0.0.1/private}, or with a space before it, is invalid input
+(\code{reason = "input_invalid"}, no request) when the matcher reads the raw
+string, but under \code{"whatwg"} (or \code{url_steps = "whatwg_serialize"}) the
+matcher reads the WHATWG serialization, which splits nothing and keeps the
+WHATWG slash folding, so the row keys that serialization's origin (\code{good.com}
+for the URL above) and is fetched and matched. Every row carries
 \code{preprocessing_disagreement} and \code{disagreement_clients}, as there. The
 experimental \code{url_steps} replaces the reader's URL steps as there (its
 section "Experimental URL steps"); apart from \code{"whatwg_serialize"}, as

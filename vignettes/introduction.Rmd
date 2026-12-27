@@ -22,7 +22,7 @@ library(robotstxtr)
 
 `robotstxtr` decides whether a URL may be crawled according to a site's
 `robots.txt` rules. It answers one question — *"is this URL allowed for this
-crawler?"* — and answers it exactly the way Google's own crawler would, because
+crawler?"* — and answers it as Google's open-source matcher does, because
 the matching engine is a vendored, upstream-test-validated snapshot of Google's
 open-source C++ `robots.txt` parser and matcher.
 
@@ -109,9 +109,10 @@ allowed_by_robots_text(
 ### Rich match metadata
 
 For a matched row the object also records which rule won: the one-based
-`matched_line`, the `matched_rule_type` (`allow`/`disallow`), and the canonical
-`matched_rule_value` — the exact directive value the matcher used, after
-upstream escaping canonicalization.
+`matched_line`, the `matched_rule_type` (`allow`/`disallow`), and the
+`matched_rule_value` — the rule's value as Google's parser hands it to the
+matcher, with bytes outside ASCII percent-escaped. An `Allow: /d/index.html`
+also matches the folder `/d/`; the value is then still `/d/index.html`.
 
 ```{r}
 m <- allowed_by_robots_text(
@@ -253,14 +254,16 @@ once per file it adds that Claude-User strips the trailing `/` before
 matching, a warning when a group names Claude-User. A
 warning, `named_group_not_obeyed`, flags a `ChatGPT-User` group that names no
 `OAI-SearchBot`, since ChatGPT's page fetches follow only a group naming
-`OAI-SearchBot`; `wildcard_group_not_obeyed` says the same of a restricting
+`OAI-SearchBot` (OpenAI itself says that robots.txt rules may not apply to
+them); `wildcard_group_not_obeyed` says the same of a restricting
 `User-agent: *` group in a file with no such group (a warning for
 `Disallow: /`, else info). An info, `agent_family_partial`, notes a file that
-names some of a vendor's AI crawlers, such as `GPTBot`, and not the others,
-with what each one left out was observed to do;
-`robots_vendor_coverage_v1()` reports what the file says to each of them. A versioned `ClaudeBot/1.0` makes
-`user_agent_cut` a warning where ClaudeBot, which compares the whole value,
-gets more access from the group it falls back to. An
+names some of a company's AI crawlers, such as `GPTBot`, and not its other
+current ones, with what each one left out was observed to do;
+`robots_ai_crawlers_v1()` reports what the file says to each AI crawler name of
+16 companies. A versioned `ClaudeBot/1.0` makes
+`user_agent_cut` a warning, since ClaudeBot compares the whole value and the
+line does not name it. An
 info, `rule_end_anchor_query`, notes a Disallow such as `/x/edit$` that blocks
 `/x/edit` but not `/x/edit?x=1`, since the final `$` ends the match at the end
 of the path and query together. Its counterpart for Allows,
@@ -305,8 +308,8 @@ disagree is reported as an acquisition limit failure with
 `validation_status = "not_validated"`. A 4xx
 or 5xx keeps its status outcome and gets a code for its class:
 `acquisition_missing` for a 404 or 410, `acquisition_http_4xx` for another
-4xx, `acquisition_http_429` and `acquisition_http_5xx`; a 1xx or
-out-of-range status gets `acquisition_http_protocol`. Its message names the
+4xx, `acquisition_http_429` and `acquisition_http_5xx`; a status outside
+the known ranges gets `acquisition_http_protocol`. Its message names the
 status and what Google, Yandex and Bing may do with it, as
 `robots_engine_contract_v1()` records. A 2xx other than 200, such as 203 or 204,
 keeps its body, which is still validated, and gets `acquisition_http_other_2xx`,

@@ -1,11 +1,9 @@
 #' Fetch robots.txt documents for URLs under the deterministic fetch policy
 #'
 #' Performs the grouped robots.txt fetch stage for one or more target URLs and
-#' returns a `robots_fetches` object. No matching is performed (that is the
-#' `allowed_by_robots_url()` path, a later slice); this function only computes
-#' each URL's
-#' fetch-origin, fetches each distinct `/robots.txt` once, and classifies the
-#' HTTP outcome.
+#' returns a `robots_fetches` object. It matches nothing (that is what
+#' [allowed_by_robots_url()] does): it only computes each URL's fetch-origin,
+#' fetches each distinct `/robots.txt` once, and classifies the HTTP outcome.
 #'
 #' For every input URL the fetch-origin grouping key
 #' `scheme://host[:port]/robots.txt` is built from the URL alone. The URL must
@@ -44,7 +42,8 @@
 #' `https://evil.com\@good.com/` is never fetched), a tab or newline, a `;`
 #' in the authority (where Google's matcher starts the path), or an authority
 #' a strict RFC 3986 reading puts on another host or refuses
-#' (`http://a@b@c.example/`).
+#' (`http://a@b@c.example/`). A URL with bytes that are not valid UTF-8 is
+#' invalid input too.
 #'
 #' A URL whose fetch-origin cannot be constructed (missing, empty, malformed,
 #' non-HTTP(S), or with an empty host, as in `https:///x`) is invalid: it never
@@ -58,7 +57,8 @@
 #' `redirect_limit` redirects, five by default; redirects allowed only to
 #' `http`/`https`; HTTP-to-HTTPS upgrades allowed; every HTTPS-to-HTTP
 #' downgrade rejected as `redirect_error` under `safety_level = "strict"` and
-#' followed as an ordinary hop under `"crawler"`; no URL userinfo,
+#' followed as an ordinary hop under `"crawler"`; a redirect whose target
+#' holds userinfo refused; no URL userinfo of the input,
 #' authorization, cookies, or caller session state forwarded; a package fetch
 #' user agent (`robotstxtr/<version>`) unless
 #' the caller supplies one; and no automatic retries.
@@ -106,7 +106,8 @@
 #'
 #' The fetch asks for `gzip` and no other coding. A body in another one, such as
 #' `deflate` or `br`, packed in two layers that `Content-Encoding` names, or in
-#' `gzip` that is damaged or cut off, cannot be unpacked. Unless its status is a
+#' `gzip` that is damaged, cut off, made of several members or followed by
+#' other bytes, cannot be unpacked. Unless its status is a
 #' 4xx or 5xx, it ends as a `network_error`; a redirect with such a body is not
 #' followed either. A transfer that breaks off or runs out of time is a
 #' `network_error` or a `timeout` whatever its status.
@@ -136,8 +137,9 @@
 #' retries: honoring the delay is the caller's choice.
 #'
 #' Each source row also keeps the final response's `Content-Type` field value
-#' as `content_type`, exactly as received (`NA` when absent or when there is
-#' no final response; see "Header values" below), and a heuristic
+#' as `content_type`, exactly as received (`NA` when absent, when there is
+#' no final response, or for a 4xx or 5xx whose body is over `max_bytes` or
+#' cannot be unpacked; see "Header values" below), and a heuristic
 #' `content_flag` read from the first
 #' 4096 bytes of a stored body: `"binary"` (a NUL byte, or at least 8 bytes,
 #' and more than 10% of them, not valid UTF-8), `"html"` (a line starting
@@ -153,8 +155,8 @@
 #' nothing: the body is matched as it is either way.
 #'
 #' Each source row also keeps the final response's `Content-Encoding` field
-#' value as `content_encoding`, exactly as received (`NA` when absent or when
-#' there is no final response). \pkg{ssrfr} unpacks one layer of `gzip`, so
+#' value as `content_encoding`, exactly as received (`NA` in the same cases
+#' as `content_type`). \pkg{ssrfr} unpacks one layer of `gzip`, so
 #' `content_encoding = "gzip"` does not mean the stored body is
 #' compressed: `body` holds the decoded bytes. A body still compressed, as when
 #' a server serves gzip bytes with no `Content-Encoding` (a `.gz` file as the
@@ -270,7 +272,7 @@
 #'   Defaults to `5L`, the number RFC 9309 section 2.3.1.2 asks crawlers to
 #'   follow at least and Google documents following; `0` follows none. Every
 #'   hop is checked by the guard, whatever the limit. Above five the fetch can
-#'   reach a file Google never reads: see "Redirect limit" in
+#'   reach a file Google may never read: see "Redirect limit" in
 #'   [robots_fetch()].
 #' @param connect_timeout `NULL` or a single positive, finite number of
 #'   seconds, rounded up to whole seconds: the most each connection attempt

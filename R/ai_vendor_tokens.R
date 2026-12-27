@@ -11,12 +11,14 @@
 #   revision  the registry's revision, the same on every row
 #   vendor    the company that documents the name
 #   token     the name, spelled as the company spells it
-#   role      one or more documented uses separated by |
-#   status    "current" or "retired"
+#   role      one or more documented uses separated by |, or "unknown" alone
+#   status    "current", "retired" (the company says, with a date, that the name
+#             is no longer in use) or "unconfirmed" (its page confirms no
+#             crawler of that name)
 #   note      what the other columns do not say, "" for none
 # and for each of the assertions "identity" (the name is the company's),
 # "role" and "status":
-#   <assertion>_source_url      the company's page
+#   <assertion>_source_url      the company's page, or an article that quotes it
 #   <assertion>_source_date     the date of that page
 #   <assertion>_date_basis      "stated": the page or entry shows that date;
 #                               "saved": it shows none, so the date is the day
@@ -34,7 +36,11 @@ ai_vendor_token_assertions <- function() {
 }
 
 ai_vendor_token_roles <- function() {
-  c("training", "search", "user-triggered", "control")
+  c("training", "search", "user-triggered", "control", "unknown")
+}
+
+ai_vendor_token_statuses <- function() {
+  c("current", "retired", "unconfirmed")
 }
 
 ai_vendor_token_columns <- function() {
@@ -90,13 +96,13 @@ ai_vendor_token_check_identity <- function(rows, what) {
   refuse(!nzchar(trimws(rows$vendor)), "has no vendor")
   known <- vapply(strsplit(rows$role, "|", fixed = TRUE), function(roles) {
     length(roles) > 0L && all(roles %in% ai_vendor_token_roles()) &&
-      !anyDuplicated(roles)
+      !anyDuplicated(roles) && (length(roles) == 1L || !"unknown" %in% roles)
   }, logical(1L))
   refuse(!known | endsWith(rows$role, "|"),
          paste0("has an unknown role, expected ",
                 toString(ai_vendor_token_roles())))
-  refuse(!rows$status %in% c("current", "retired"),
-         "has a status other than current or retired")
+  refuse(!rows$status %in% ai_vendor_token_statuses(),
+         paste("has a status other than", toString(ai_vendor_token_statuses())))
 }
 
 # One assertion's source: an https page, the date it carries, where that date

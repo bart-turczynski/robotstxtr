@@ -118,3 +118,162 @@ test_that("Allows beside no Disallow cost no search, and advice has a limit", {
     expect_lte(asked, 1e6)
   }
 })
+
+test_that("an Allow away from the group's own Disallows costs no search", {
+  # The first file of #152 with one more line in the named group.
+  body <- function(w) paste0(
+    "User-agent: *\n", growth_lines("Disallow: /*", w, ".html"),
+    "\nUser-agent: foo\n", growth_lines("Allow: /", w, "/"),
+    "Disallow: /zz\n"
+  )
+  for (n in c(30L, 60L)) {
+    expect_lte(growth_wildcard_work(body(growth_words(n))), 40 * n)
+  }
+})
+
+test_that("the search for reopened paths ends at its limit", {
+  # With a Disallow for each Allow, every pair can reopen a path (#152).
+  star <- function(w) paste0("User-agent: *\n", growth_lines(
+    "Disallow: /*", w, ".html"
+  ))
+  shapes <- list(
+    one_group = function(w) paste0(
+      star(w), "\nUser-agent: foo\n", growth_lines("Allow: /", w, "/"),
+      growth_lines("Disallow: /", w, "/x")
+    ),
+    many_groups = function(w) paste0(star(w), growth_lines(
+      "\nUser-agent: n", w, "\nAllow: /", w, "/\nDisallow: /", w
+    ))
+  )
+  for (shape in names(shapes)) {
+    text <- charToRaw(shapes[[shape]](growth_words(20L)))
+    groups <- validation_document(text, text, FALSE)$groups
+    who <- list(key = character(), other = logical(), withheld = list(),
+                unread = list())
+    all <- wildcard_inheritance_diagnostics(groups, who = who)
+    expect_null(attr(all, "stopped"), label = shape)
+    # A small limit: the check says where it stopped, and reads less.
+    some <- wildcard_inheritance_diagnostics(groups, who = who, most = 5e4)
+    expect_false(is.null(attr(some, "stopped")), label = shape)
+  }
+})
+
+test_that("the star Allows that decide no path stay out of the reads", {
+  # Many `/*` Allows beside one Disallow for each (#132).
+  written <- 0
+  eval <- wildcard_witness_eval
+  local_mocked_bindings(wildcard_witness_eval = function(bodies, ids, paths) {
+    size <- sum(nchar(bodies))
+    written <<- written + size # nolint: undesirable_operator_linter.
+    eval(bodies, ids, paths)
+  })
+  size <- function(n) {
+    w <- growth_words(n)
+    star <- data.frame(type = rep(c("allow", "disallow"), each = n),
+                       value = c(paste0("/*x", w), paste0("/x", w)),
+                       empty = FALSE)
+    written <<- 0 # nolint: undesirable_operator_linter.
+    at <- seq_len(n) + n
+    open <- wildcard_star_reader(star)(star$value[at], as.list(star$value[at]))
+    # The Allow is the longer match, so no path stays closed.
+    expect_true(all(lengths(open) == 0L))
+    written
+  }
+  expect_lt(size(60L), 2.6 * size(30L))
+})
+
+test_that("many crawlers in one end-anchor comparison give rows", {
+  # Each name is in the first group and in one of its own (#152). R allows
+  # 10,000 bytes in a variable name, about 1,200 crawlers here.
+  name <- paste0("bot", growth_words(1500L))
+  bytes <- charToRaw(paste0(
+    growth_lines("User-agent: ", name), "Disallow: /a$\n\n",
+    growth_lines("User-agent: ", name, "\nAllow: /a?\n")
+  ))
+  expect_no_error(robots_validate_text(bytes))
+})
+
+test_that("a group of many rules and crawlers is not crossed all at once", {
+  # Each crawler of the first group also has a group of its own, so none stands
+  # for another (#152).
+  body <- function(n, own) {
+    w <- growth_words(n)
+    bytes <- charToRaw(paste0(
+      growth_lines("User-agent: n", w), growth_lines("Disallow: /r", w), "\n",
+      growth_lines("User-agent: n", w, "\nDisallow: /", own, w, "\n")
+    ))
+    validation_document(bytes, bytes, FALSE)$groups
+  }
+  asked <- integer()
+  match_rules <- same_rule_match
+  local_mocked_bindings(same_rule_match = function(key, ...) {
+    asked <<- c(asked, length(key)) # nolint: undesirable_operator_linter.
+    match_rules(key, ...)
+  })
+  # No rule has a twin: none is crossed with the crawlers.
+  expect_identical(nrow(duplicate_rule_diagnostics(body(40L, "s"))), 0L)
+  expect_identical(sum(asked), 0L)
+  # Every rule has one: each part holds whole crawlers, and gives the same rows.
+  groups <- body(40L, "r")
+  rules <- groups$rules
+  rules$readings <- no_readings(groups)
+  rules$sole <- FALSE
+  expand <- validation_token_expander(groups)
+  parts <- class_parts(rules$group, expand, most = 200)
+  expect_gt(length(parts), 5L)
+  row_count <- function(among) length(expand(rules$group, among)$owner)
+  expect_true(all(vapply(parts, row_count, 0L) <= 300L))
+  expect_identical(sum(vapply(parts, row_count, 0L)),
+                   length(expand(rules$group)$owner))
+  whole <- duplicate_rule_repeats(rules, expand)
+  expect_length(whole$owner, 40L)
+  parts_of <- class_parts
+  local_mocked_bindings(class_parts = function(group, expand, most) {
+    parts_of(group, expand, most = 200)
+  })
+  expect_identical(duplicate_rule_repeats(rules, expand), whole)
+  expect_length(tied_disallow_diagnostics(groups), 0L)
+})
+
+test_that("one rule on many lines is read for some crawlers at a time", {
+  body <- function(n) {
+    w <- growth_words(n)
+    bytes <- charToRaw(paste0(
+      growth_lines("User-agent: n", w),
+      growth_lines("Disallow: /a", rep("", n)), "Allow: /a\n\n",
+      growth_lines("User-agent: n", w, "\nDisallow: /a\nAllow: /a\n")
+    ))
+    validation_document(bytes, bytes, FALSE)$groups
+  }
+  groups <- body(40L)
+  repeats <- duplicate_rule_diagnostics(groups)
+  ties <- tied_disallow_diagnostics(groups)
+  expect_length(ties, 80L)
+  asked <- integer()
+  match_rules <- same_rule_match
+  parts_of <- class_parts
+  local_mocked_bindings(
+    same_rule_match = function(key, ...) {
+      asked <<- c(asked, length(key)) # nolint: undesirable_operator_linter.
+      match_rules(key, ...)
+    },
+    class_parts = function(group, expand, most) {
+      parts_of(group, expand, most = 200)
+    }
+  )
+  expect_identical(duplicate_rule_diagnostics(groups), repeats)
+  expect_identical(tied_disallow_diagnostics(groups), ties)
+  expect_gt(length(asked), 10L)
+  expect_lte(max(asked), 300L)
+})
+
+test_that("the path of an Allow that matches nothing is still tried", {
+  # Only the last Allow gives the path `/az`, which the one before it opens.
+  rows <- robots_validate_text(paste(
+    "User-agent: *", "Disallow: /a", "User-agent: foo", "Disallow: /a",
+    "Allow: /*z$", "Allow: az", sep = "\n"
+  ))$diagnostics
+  rows <- rows[rows$code == "allow_reopens_wildcard_disallow", ]
+  expect_match(rows$message, "line 5", fixed = TRUE)
+  expect_match(rows$message, "/az", fixed = TRUE)
+})

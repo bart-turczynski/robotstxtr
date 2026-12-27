@@ -1132,7 +1132,8 @@ and `rfc9309_clause`, the clause that fixes a `required` answer, the point ids t
 the reason for the refusal. `unspecified` disappears; it reads as a basis that is not `required`.
 Every manifest loader reads with `na.strings = character()` (`test-edge-cases-mxermwed.R`,
 `test-raw-robots-txt-fgapczut.R`, `helper-matcher-seam-pin-bukqpjli.R`,
-`dev/blind-reader/sample.R`), so an empty cell is `""`, not `NA`. The column test then checks
+`dev/blind-reader/sample.R`), so an empty cell is `""`, not `NA`. (These four files, the manifest
+and its test, all named below too, were retired in December 2026.) The column test then checks
 `rfc9309_decision %in% c("allow", "disallow", "")` and that the decision and the basis are empty
 together, and `sample.R` tests for `""` the same way.
 

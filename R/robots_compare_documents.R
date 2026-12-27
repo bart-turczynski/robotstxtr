@@ -25,7 +25,7 @@
 #' one batch per reader. Equal results
 #' mean no difference found on these probes, never that two documents are
 #' equivalent. The full specification is `design/document-comparison.md` in
-#' the package sources.
+#' the source repository, <https://gitlab.com/bart-turczynski/robotstxtr>.
 #'
 #' Readers are this package's backends, not the live engines: the `readers`
 #' table's `fidelity_note` names each one's known gaps, and a column a
@@ -258,7 +258,7 @@
 #'   `no_location` or `"none"`), `no_location` for a stored 3xx, `"none"`
 #'   otherwise, and `redirects_past_five` how many redirects past five a
 #'   `url` row's chain met, `0` otherwise: a `redirect_limit` above five can
-#'   reach a file that Google, which stops after five, never reads. A
+#'   reach a file that Google may never read: it follows at least five. A
 #'   document with an `http_status` but no body label (not
 #'   2xx, a fetch that stored no body, or a `url` row whose fetch ended in
 #'   a redirect error, under its last hop's status) is keyed

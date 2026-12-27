@@ -35,11 +35,11 @@ error. A name already listed, in any ASCII case, changes nothing.
 Alternatively supply a data frame with one \code{token} per row. Duplicate
 names within the table or against the shipped list are errors, ignoring
 ASCII case. Optional columns are \code{operator}, \code{source} (a reference),
-\code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, or
-\code{retired}), \code{role} (\code{target} by default, or \code{silent} to suppress spelling
-suggestions) and \code{purpose} (\code{unknown} by default, or distinct values
-separated by \code{|} from \code{search}, \code{training}, \code{user-triggered}, \code{control},
-\code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
+\code{read} (\code{YYYY-MM-DD}), \code{note}, \code{status} (\code{current} by default, \code{retired}
+or \code{unconfirmed}), \code{role} (\code{target} by default, or \code{silent} to suppress
+spelling suggestions) and \code{purpose} (\code{unknown} by default, or distinct
+values separated by \code{|} from \code{search}, \code{training}, \code{user-triggered},
+\code{control}, \code{seo}, \code{news}, \code{archiving}, \code{monitoring} and \code{advertising}).
 Silent tokens may contain single spaces.
 Missing values take the defaults. Inspection reports these annotations
 offline. Near-miss messages include the suggested name's known purposes.}
@@ -100,8 +100,12 @@ governs use of content. No annotation verifies a visitor or activity.
 \item \code{coverage}: counts of distinct \code{listed} and \code{unlisted} whole literals
 after ASCII case folding, excluding wildcards, empty and unreadable
 values. Suggestions and unlisted malformed text count as unlisted.
-\item \code{backend_status}: the selected inventory's capability and window row,
-as described by \code{\link[=robots_compare_documents]{robots_compare_documents()}}.
+\item \code{backend_status}: one row on how the selected backend read the file:
+\code{reader} and \code{matcher_backend}; \code{reader_view} (which of the reader's
+readings it is); \code{body_limit_bytes} and \code{input_bytes} (the size limit,
+and the bytes read); \code{view_status}; and whether it lists \code{groups},
+\code{rules}, \code{other_lines} and \code{diagnostics}, with a \code{note} on what it
+cannot.
 \item \code{diagnostics}: the \code{\link[=robots_validate_text]{robots_validate_text()}} diagnostics, with
 \code{per_line = TRUE}, which use Google's validation profile,
 independent of \code{backend}.
