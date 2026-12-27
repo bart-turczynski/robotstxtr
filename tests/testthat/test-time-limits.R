@@ -168,16 +168,16 @@ test_that("a time limit ends a long match (#137)", {
   # Stars against a path of one letter cost the most that a rule of this
   # length can. Without a check the C++ code comes back after its last URL.
   body <- paste0("User-agent: *\n", strrep("Disallow: /*a*a*a*a*b\n", 100L))
-  url <- paste0("https://site.test/", strrep("a", 1000L), seq_len(400L))
+  url <- paste0("https://site.test/", strrep("a", 1000L), seq_len(2000L))
   bodies <- rep(list(charToRaw(body)), length(url))
   agent <- rep("ExampleBot", length(url))
   calls <- list(
     legacy = function() robotstxtr_allowed_text_(body, url, "ExampleBot"),
     line = function() robotstxtr_matching_line_text_(body, url, "ExampleBot"),
     google = function() match_google_batch_v1(bodies, url, agent),
-    # Fast enough to need twenty times the work to be stopped in the middle.
+    # Fast enough to need four times the work to be stopped in the middle.
     yandex = function() {
-      match_yandex_v1(rep(bodies, 20L), rep(url, 20L), rep(agent, 20L))
+      match_yandex_v1(rep(bodies, 4L), rep(url, 4L), rep(agent, 4L))
     }
   )
   for (name in names(calls)) {
@@ -188,6 +188,8 @@ test_that("a time limit ends a long match (#137)", {
       setTimeLimit()
     })[["elapsed"]]
     expect_true(is_time_limit(cnd), label = name)
-    expect_lt(stopped, whole / 4, label = paste(name, "stopped after"))
+    # R sees a time limit up to a few hundredths of a second late, however much
+    # work is left; a whole run can be as short (#158).
+    expect_lt(stopped, whole / 4 + 0.1, label = paste(name, "stopped after"))
   }
 })
