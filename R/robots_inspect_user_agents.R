@@ -109,11 +109,9 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
   lines <- google_body_split(body, ranges)
   parsed <- reading$parsed
   accepted <- parsed$line[parsed$type == "user-agent"]
+  missing_colon <- parsed$missing_colon[match(seq_along(lines), parsed$line)]
   fields <- lapply(seq_along(lines), function(k) {
-    inspect_agent_field(
-      lines[[k]], k == 1L,
-      isTRUE(parsed$missing_colon[match(k, parsed$line)])
-    )
+    inspect_agent_field(lines[[k]], k == 1L, isTRUE(missing_colon[[k]]))
   })
   literal_line <- vapply(fields, function(x) identical(x$key, "user-agent"),
                          logical(1L))
@@ -181,7 +179,7 @@ robots_inspect_user_agents <- function(robots_txt, backend = "google",
          robots_engine_contract_v1()$matcher_revisions[backend]
        ),
        body = body, declarations = declarations, views = views, counts = counts,
-       crawler_revision = "2026-12-22.2", annotations = annotations,
+       crawler_revision = "2026-12-27.1", annotations = annotations,
        coverage = coverage, backend_status = inventory$readers,
        diagnostics = robots_validate_text(body, source_id,
                                           per_line = TRUE,

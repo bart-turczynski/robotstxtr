@@ -47,3 +47,17 @@ test_that("a file of 64 KB needs little memory on Bing", {
     robots_inspect_user_agents(bodies$fields, "bing")
   }), most)
 })
+
+test_that("inspecting crawler names needs memory in step with the file", {
+  skip_if_not(file.access("/proc/self/clear_refs", 2L) == 0L,
+              "Linux's /proc is not there")
+  names <- paste0("bot", chartr("0123456789", "abcdefghij", seq_len(3000L)))
+  many <- paste0(paste0("User-agent: ", names, "\n", collapse = ""),
+                 "Crawl-delay: 1\n")
+  long <- paste0("User-agent: ", strrep("a", 131072L), "\nDisallow: /\n")
+  robots_inspect_user_agents("User-agent: x\n")
+  # With memory that grows with the square, each of them needs over 230 MB.
+  most <- if (sanitized()) Inf else 150
+  expect_lt(peak_mb(function() robots_inspect_user_agents(many)), most)
+  expect_lt(peak_mb(function() robots_inspect_user_agents(long)), most)
+})
