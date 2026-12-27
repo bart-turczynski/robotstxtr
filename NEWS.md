@@ -1,5 +1,7 @@
 # robotstxtr (development version)
 
+* `robots_evaluate_text_v1()` with `reader = "google"` picks a crawler's lines once per file, so many URLs of one file take less time (#149).
+
 * Validator: new `file_over_size_limit` reports a file longer than Google or Claude's fetcher takes, and the group and rule checks no longer read the lines Google does not (#134).
 
 * Validator: `user_agent_cut` says which matchers obey `User-agent: * (all)` or `bingbot/2.0`, and a misspelled `YandexAdditional` is no longer said to get the `*` group (#133).
