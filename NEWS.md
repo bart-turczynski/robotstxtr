@@ -2,9 +2,9 @@
 
 ## Breaking changes
 
-* The `ssrf_guard` argument is gone, and passing it is an error. To fetch from an internal address, list its range in `fetch_allow_ranges` (#58).
+* The `ssrf_guard` argument is gone, and so is that column of `$results` and `$evidence`. Passing the argument is an error; `fetch_allow_ranges` lists the internal ranges you allow (#58).
 
-* By default, every function that fetches refuses `localhost`, private addresses and names that resolve to them: `ssrf_blocked`, `allowed = NA`. `fetch_allow_ranges = c("127.0.0.0/8", "::1/128")` opens your own machine.
+* Every function that fetches still refuses `localhost`, private addresses and names that resolve to them: `ssrf_blocked`, `allowed = NA`. `fetch_allow_ranges = c("127.0.0.0/8", "::1/128")` opens your own machine.
 
 * Fetches never use a proxy. On a machine that reaches the internet only through one, they end as `network_error`.
 
@@ -100,7 +100,7 @@
 
 * The `bing` and `yandex` matchers refuse a URL without a scheme (#141).
 
-* The `google` matcher parses a file once, and picks a crawler's lines once, however many URLs you ask about (#149).
+* The `google` matcher no longer parses a file, or picks a crawler's lines, again for each URL you ask about (#149).
 
 * A NUL byte ends its line for the `google` matcher, also in a fetched file, as in Google's open-source parser.
 

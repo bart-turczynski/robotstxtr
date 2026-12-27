@@ -141,14 +141,16 @@ holds. The report reads \code{User-agent} groups only, not a general "no AI
 training" signal, which Anthropic writes it will follow where a file does
 not name ClaudeBot.
 
-\code{registry} has three sourced statements in each row: that the name is the
-company's (columns \code{identity_source_url}, \code{identity_source_date},
+\code{registry} has three statements in each row, each with its source: that the
+name is the company's (columns \code{identity_source_url}, \code{identity_source_date},
 \code{identity_date_basis}, \code{identity_retrieved_date}), its role
 (\code{role_source_url} and so on) and its status (\code{status_source_url} and so on).
 They give the company's page, or for the two retired names an article that
 quotes the company, that page's date, and the day it was read. The
 date basis is \code{"stated"} when the page shows its date, and \code{"saved"} when it
-shows none and the date is the day it was read.
+shows none and the date is the day it was read. The pages for
+\code{GoogleAgent-URLContext}, \code{cohere-ai} and \code{cohere-training-data-crawler} do
+not name them; \code{note} says what the row rests on instead.
 }
 
 \examples{

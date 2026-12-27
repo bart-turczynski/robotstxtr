@@ -77,7 +77,7 @@ test_that("only pages that show no date carry the day they were saved", {
     "meta-externalagent", "meta-webindexer", "meta-externalfetcher",
     "Bytespider", "MistralAI-Training", "MistralAI-Index", "MistralAI-User",
     "cohere-ai", "cohere-training-data-crawler", "Coherebot", "DuckAssistBot",
-    "YouBot", "ShapBot", "Shap-User"
+    "YouBot"
   )
   saved <- function(assertion) {
     rows$token[rows[[paste0(assertion, "_date_basis")]] == "saved"]

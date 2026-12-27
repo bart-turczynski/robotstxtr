@@ -78,9 +78,10 @@ company.
 
 ## GoogleAgent-URLContext
 
-A group naming it had no effect in the tests of 2026-11-20 to 2026-12-10: a
-Google-Extended group applied, else `*`
-([ai-reader-validation-rules.md](ai-reader-validation-rules.md)). So
+A group naming it had no effect in the tests of 2026-11-20 to 2026-12-10. A
+Google-Extended group applied, and `*` in a file without one
+([ai-reader-validation-rules.md](ai-reader-validation-rules.md)); a file with
+both was not tested, and there the package infers Google-Extended. So
 `robots_ai_crawlers_v1()` takes its decisions from the `gemini` reader, and
 its groups are those of Google-Extended. `named` stays literal: it says whether
 the file holds this name. `agent_family_partial` never asks for it.
@@ -153,7 +154,7 @@ Perplexity, Meta and Common Crawl were read on 2026-12-25, the others on
 | Exa, ExaSearchBot and ExaUser, a page each | 2026-12-16 | ExaSearchBot, ExaUser |
 | DuckDuckGo, help page on DuckAssistBot | none shown | DuckAssistBot |
 | You.com, YouBot | none shown (its page data says last changed 2026-12-03) | YouBot |
-| Parallel Web Systems, bots | none shown | ShapBot, Shap-User |
+| Parallel Web Systems, bots | 2026-12-08 | ShapBot, Shap-User |
 | Common Crawl, blog post | 2025-08-11 | CCBot |
 
 Common Crawl's CCBot page describes the crawler as running and does not mention
