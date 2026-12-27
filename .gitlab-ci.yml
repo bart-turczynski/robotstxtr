@@ -34,9 +34,15 @@ variables:
 
 # The memory check runs on the CI server (infra-ci README, "The CI server"):
 # its image is x86-64 only, and the Mac has to emulate it. If that server is
-# away, remove this block and the job is the Mac's again.
+# away, remove the `tags` line and the job is the Mac's again.
+#
+# One test process: testthat kills its parallel ones at the end, so a leak
+# report can get lost, and their other reports have text in front that the
+# job's scan does not expect (#165).
 t2-sanitizers:
   tags: [ci-server]
+  variables:
+    TESTTHAT_PARALLEL: "false"
 
 # The deep-check leg at the declared R floor, `Depends: R (>= 4.1.0)`, in
 # place of the template's t2-floor (FLEET_FLOOR above): the former
