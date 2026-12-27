@@ -31,6 +31,8 @@ if (length(args)) {
   filter <- paste0("^", args[[1L]], "$")
 }
 pkgload::load_all(".", quiet = TRUE)
+# One process: a parallel one would not have the package loaded from source.
+Sys.setenv(TESTTHAT_PARALLEL = "false")
 results <- testthat::test_dir(dir, filter = filter, stop_on_failure = TRUE)
 passed <- vapply(results, function(test) {
   sum(vapply(test$results, inherits, NA, "expectation_success"))

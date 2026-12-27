@@ -160,9 +160,14 @@ protected branches and tags only.
 ## Parallel tests
 
 `Config/testthat/parallel: true` in `DESCRIPTION` makes testthat run the test
-files in two processes, or in as many as `TESTTHAT_CPUS` says. So a test file
-must not count on state, a port or a file that another one left behind. To
-run one file at a time while debugging, set `TESTTHAT_PARALLEL=false`.
+files in two processes, or in as many as the R option `Ncpus` or else
+`TESTTHAT_CPUS` says. So a test file must not count on state, a port or a file
+that another one left behind. To run one file at a time while debugging, set
+`TESTTHAT_PARALLEL=false`.
+
+testthat applies that line to every test folder in the repository. The runners
+under `dev/` and `tools/ci/` that load the package from source turn it off
+themselves, because a parallel process would not have that package.
 
 Measured on 2026-12-28 on a CI server, with `NOT_CRAN=true`: 2,610 s with one
 process, 1,172 s and 1,324 s with two, 684 s with four. The tests,
@@ -170,9 +175,9 @@ expectations and skips were the same each time. The longest file takes 218 s,
 so no file is named in `Config/testthat/start-first`.
 
 `t2-sanitizers` keeps one process (`TESTTHAT_PARALLEL: "false"` in
-`.gitlab-ci.yml`): testthat kills its parallel processes at the end, so a leak
-report can get lost, and their other reports have text in front that the job's
-scan does not expect.
+`.gitlab-ci.yml`): testthat gives its parallel processes little time to end and
+then kills them, so a leak report can get lost, and their other reports have
+text in front, which the job's exemption for dependencies does not match.
 
 ## The retired test tiers
 

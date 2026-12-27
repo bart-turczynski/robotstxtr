@@ -36,9 +36,10 @@ variables:
 # its image is x86-64 only, and the Mac has to emulate it. If that server is
 # away, remove the `tags` line and the job is the Mac's again.
 #
-# One test process: testthat kills its parallel ones at the end, so a leak
-# report can get lost, and their other reports have text in front that the
-# job's scan does not expect (#165).
+# One test process: testthat gives its parallel ones little time to end and
+# then kills them, so a leak report can get lost, and their other reports have
+# text in front, which the job's exemption for dependencies does not match
+# (#165).
 t2-sanitizers:
   tags: [ci-server]
   variables:

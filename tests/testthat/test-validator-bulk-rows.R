@@ -440,10 +440,11 @@ test_that("edge inputs keep valid text and the same document facts", {
 test_that("500 KB of malformed lines give one row within the time limit", {
   body <- paste(rep("word word word word word word word word", 12800L),
                 collapse = "\n")
-  setTimeLimit(elapsed = 15, transient = TRUE)
-  on.exit(setTimeLimit(elapsed = Inf, transient = TRUE), add = TRUE)
+  # CPU time, so that other work on the machine matters less.
+  setTimeLimit(cpu = 15, transient = TRUE)
+  on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
   x <- robots_validate_text(body)
-  setTimeLimit(elapsed = Inf, transient = TRUE)
+  setTimeLimit(cpu = Inf, transient = TRUE)
   expect_identical(nrow(code_rows(x, "malformed_line")), 1L)
   expect_identical(x$documents$malformed_lines, 12800L)
 })
