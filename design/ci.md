@@ -167,7 +167,8 @@ that another one left behind. To run one file at a time while debugging, set
 
 testthat applies that line to every test folder in the repository. The runners
 under `dev/` and `tools/ci/` that load the package from source turn it off
-themselves, because a parallel process would not have that package.
+themselves: each parallel process would load it again, and without the traces
+that `dev/test-audit/validator-tuples.R` sets.
 
 Measured on 2026-12-28 on a CI server, with `NOT_CRAN=true`: 2,610 s with one
 process, 1,172 s and 1,324 s with two, 684 s with four. The tests,
