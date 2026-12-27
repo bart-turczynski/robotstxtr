@@ -237,6 +237,20 @@ test_that("the rfc9309 work limit counts what a rule costs, not time", {
   sides <- paste0(strrep("/", 4000L), "?", strrep("/", 4000L), "a")
   expect_gt(work(paste0("/*", strrep("/", 200L)), sides,
                  reserved_class = "figure4_data"), 200 * 3 * 7000 / 5)
+  # One literal whose form differs by component, at the four octets of `/a?/`:
+  # telling the components apart, then for each of the three its own positions
+  # (two, one and one) and what a literal costs there.
+  target <- rfc9309_canonical_target_v1(
+    rfc9309_units_v1(charToRaw("/a?/")), rfc9309_reading_p_v1()
+  )
+  tally <- new.env()
+  tally$work <- 0
+  rfc9309_step_literal_v1(1:4, rep(0, 4L), c(path = "x", sep = "y",
+                                             query = "z"),
+                          target$octets, target, tally)
+  expect_equal(tally$work,
+               (50 + 4 / 5) + 3 * (100 + 4 / 5) +
+                 (50 + 2 / 5) + 2 * (50 + 1 / 5) + (10 + 2 / 5))
   # Rows that share a body count for themselves.
   body <- charToRaw("User-agent: *\nDisallow: /*%61b\nAllow: /*a\n")
   shared <- rfc9309_body_context_v1(body)
@@ -249,6 +263,18 @@ test_that("the rfc9309 work limit counts what a rule costs, not time", {
   expect_identical(
     rfc9309_row_v1(body, url, "FooBot", work_limit = 5000), first
   )
+  # Under this limit one row finishes, though 5,000 stops it: so two rows cost
+  # more together, and only a count of its own lets the second one finish.
+  shared <- rfc9309_body_context_v1(body)
+  for (one in c(url, "https://example.com/xab")) {
+    expect_match(rfc9309_row_v1(body, one, "FooBot",
+                                work_limit = 5000)$basis_points,
+                 "; closure_limit$")
+    expect_identical(
+      rfc9309_row_v1(body, one, "FooBot", shared,
+                     work_limit = 8000)$basis_points, "rule_decoding"
+    )
+  }
 })
 
 test_that("the rfc9309 matcher stops trying readings of a hostile file", {
