@@ -957,8 +957,8 @@ those groups apart. No other line is said to repeat a key such as
 \code{rule_query_parameter_position} \tab info \tab
 An Allow or Disallow pattern names a query parameter right after its
 first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
-parameter follows another one (\code{/items/x?a=1&sort=}). For an
-Allow, those that a Disallow matches stay blocked. The message shows
+parameter follows another one (\code{/items/x?a=1&sort=}). An
+Allow does not reopen those that a Disallow matches. The message shows
 one such URL. Not reported when the same crawlers also have the rule
 with that \code{?} written \code{*&}, or written \code{&} when a
 \code{*} stands right before that \code{?} (\code{/*?sort=}, not

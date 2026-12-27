@@ -21,6 +21,8 @@ test_that("the ChatGPT-User row says what naming OAI-SearchBot changes", {
   expect_match(claims(under, code), "drops out of", fixed = TRUE)
   adv_none(under, code)
   expect_no_match(claims(own, code), paste0(merged, "|", star))
+  expect_match(claims(c(own, "Allow: /"), code),
+               "so if they block the whole site, it drops out of", fixed = TRUE)
 })
 
 test_that("rules go into one group only where the groups name the same", {
@@ -31,7 +33,7 @@ test_that("rules go into one group only where the groups name the same", {
                fixed = TRUE)
   adv_none(one, code)
   shared <- append(one, "User-agent: CCBot", 1L)
-  expect_match(claims(shared, code), "would change the rules of the others",
+  expect_match(claims(shared, code), "can change the rules of the others",
                fixed = TRUE)
   expect_no_match(claims(shared, code), "put their rules", fixed = TRUE)
   adv_none(shared, code)
@@ -49,8 +51,23 @@ test_that("an empty Disallow is said to win on Yandex where it does", {
     expect_identical(grepl(said, claims(lines, code), fixed = TRUE), wins,
                      label = value)
   }
-  expect_no_match(claims(c("User-agent: GPTBot", "Disallow:", "Disallow: *?"),
-                         code), "Yandex", fixed = TRUE)
+  # The matcher merges the groups of one name, whichever name it is asked for.
+  apart <- function(name, other) {
+    c(paste("User-agent:", name), "Disallow:", "",
+      paste("User-agent:", other), "Disallow: *a")
+  }
+  decides <- function(lines, agent) {
+    match_yandex_v1(list(charToRaw(paste0(lines, "\n", collapse = ""))),
+                    "https://example.com/a", agent)$url_decision
+  }
+  said <- "Not on the package's Yandex matcher for line 5 ('*a')"
+  for (name in c("Yandex", "foo", "*")) {
+    expect_identical(decides(apart(name, name), "YandexBot"), "allow")
+    expect_match(claims(apart(name, name), code), said, fixed = TRUE)
+  }
+  expect_identical(decides(apart("foo", "foo"), "foo"), "allow")
+  expect_identical(decides(apart("foo", "bar"), "bar"), "disallow")
+  expect_no_match(claims(apart("foo", "bar"), code), "Yandex", fixed = TRUE)
 })
 
 test_that("a full block that Yandex lifts is not said to block it", {
@@ -83,7 +100,7 @@ test_that("rules not shown count in what a list of rules is said to do", {
 test_that("a missed Allow is said to leave closed what a Disallow closes", {
   expect_match(claims(c("User-agent: *", "Allow: /*?page="),
                       "rule_query_parameter_position"),
-               "Those that a Disallow matches then stay blocked.",
+               "This rule then does not reopen those that a Disallow matches.",
                fixed = TRUE)
 })
 

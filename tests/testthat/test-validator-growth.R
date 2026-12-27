@@ -213,19 +213,67 @@ test_that("a group of many rules and crawlers is not crossed all at once", {
   # No rule has a twin: none is crossed with the crawlers.
   expect_identical(nrow(duplicate_rule_diagnostics(body(40L, "s"))), 0L)
   expect_identical(sum(asked), 0L)
-  # Every rule has one: each part holds whole values, and gives the same rows.
+  # Every rule has one: each part holds whole crawlers, and gives the same rows.
   groups <- body(40L, "r")
   rules <- groups$rules
   rules$readings <- no_readings(groups)
   rules$sole <- FALSE
   expand <- validation_token_expander(groups)
-  parts <- twin_parts(rules$value, rules$group, expand, most = 200)
+  parts <- class_parts(rules$group, expand, most = 200)
   expect_gt(length(parts), 5L)
-  expect_setequal(unlist(parts), seq_len(nrow(rules)))
-  size <- attr(expand, "size")(rules$group)
-  expect_true(all(vapply(parts, function(at) sum(size[at]), 0) <= 300))
-  whole <- duplicate_rule_part(rules, expand)
-  local_mocked_bindings(twin_parts = function(...) parts)
-  expect_identical(duplicate_rule_repeats(rules, expand), whole)
+  row_count <- function(among) length(expand(rules$group, among)$owner)
+  expect_true(all(vapply(parts, row_count, 0L) <= 300L))
+  expect_identical(sum(vapply(parts, row_count, 0L)),
+                   length(expand(rules$group)$owner))
+  whole <- duplicate_rule_repeats(rules, expand)
   expect_length(whole$owner, 40L)
+  parts_of <- class_parts
+  local_mocked_bindings(class_parts = function(group, expand, most) {
+    parts_of(group, expand, most = 200)
+  })
+  expect_identical(duplicate_rule_repeats(rules, expand), whole)
+  expect_length(tied_disallow_diagnostics(groups), 0L)
+})
+
+test_that("one rule on many lines is read for some crawlers at a time", {
+  body <- function(n) {
+    w <- growth_words(n)
+    bytes <- charToRaw(paste0(
+      growth_lines("User-agent: n", w),
+      growth_lines("Disallow: /a", rep("", n)), "Allow: /a\n\n",
+      growth_lines("User-agent: n", w, "\nDisallow: /a\nAllow: /a\n")
+    ))
+    validation_document(bytes, bytes, FALSE)$groups
+  }
+  groups <- body(40L)
+  repeats <- duplicate_rule_diagnostics(groups)
+  ties <- tied_disallow_diagnostics(groups)
+  expect_length(ties, 80L)
+  asked <- integer()
+  match_rules <- same_rule_match
+  parts_of <- class_parts
+  local_mocked_bindings(
+    same_rule_match = function(key, ...) {
+      asked <<- c(asked, length(key)) # nolint: undesirable_operator_linter.
+      match_rules(key, ...)
+    },
+    class_parts = function(group, expand, most) {
+      parts_of(group, expand, most = 200)
+    }
+  )
+  expect_identical(duplicate_rule_diagnostics(groups), repeats)
+  expect_identical(tied_disallow_diagnostics(groups), ties)
+  expect_gt(length(asked), 10L)
+  expect_lte(max(asked), 300L)
+})
+
+test_that("the path of an Allow that matches nothing is still tried", {
+  # Only the last Allow gives the path `/az`, which the one before it opens.
+  rows <- robots_validate_text(paste(
+    "User-agent: *", "Disallow: /a", "User-agent: foo", "Disallow: /a",
+    "Allow: /*z$", "Allow: az", sep = "\n"
+  ))$diagnostics
+  rows <- rows[rows$code == "allow_reopens_wildcard_disallow", ]
+  expect_match(rows$message, "line 5", fixed = TRUE)
+  expect_match(rows$message, "/az", fixed = TRUE)
 })

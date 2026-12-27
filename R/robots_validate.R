@@ -914,8 +914,8 @@ validation_unsupported <- c(
 #'   \code{rule_query_parameter_position} \tab info \tab
 #'     An Allow or Disallow pattern names a query parameter right after its
 #'     first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
-#'     parameter follows another one (\code{/items/x?a=1&sort=}). For an
-#'     Allow, those that a Disallow matches stay blocked. The message shows
+#'     parameter follows another one (\code{/items/x?a=1&sort=}). An
+#'     Allow does not reopen those that a Disallow matches. The message shows
 #'     one such URL. Not reported when the same crawlers also have the rule
 #'     with that \code{?} written \code{*&}, or written \code{&} when a
 #'     \code{*} stands right before that \code{?} (\code{/*?sort=}, not
@@ -5682,8 +5682,8 @@ chatgpt_user_group_row <- function(agents, search_groups, has_star) {
     ), search[[1L]])
   } else {
     paste0(
-      "to OAI-SearchBot's search crawling, so with `Disallow: /` the site ",
-      "drops out of ChatGPT search.",
+      "to OAI-SearchBot's search crawling, so if they block the whole site, ",
+      "it drops out of ChatGPT search.",
       if (has_star) {
         paste0(" OAI-SearchBot then no longer follows the `User-agent: *` ",
                "group, so repeat here the rules of that group it should keep.")
@@ -7092,9 +7092,9 @@ repeated_group_message <- function(token, at, crawler, earlier, cap, splits,
   advice <- if (limited) {
     engine_groups_note
   } else if (shared) {
-    # One group would change the rules of the others (#135).
+    # One group can change the rules of the others (#135).
     paste("These groups do not all name the same crawlers, so putting their",
-          "rules in one group would change the rules of the others too.")
+          "rules in one group can change the rules of the others too.")
   } else {
     paste("If the groups came from separate blocks, put their rules in",
           "one group.")
@@ -8874,6 +8874,10 @@ wildcard_may_reopen <- function(losers, rules, allow) {
 wildcard_opening_allows <- function(sets, rules, allow) {
   head <- character(nrow(rules))
   head[allow] <- wildcard_allow_prefix(rules$value[allow])
+  # An Allow without a `/` in front matches nothing, but the path it stands for
+  # (wildcard_witness_paths()) can be one that another Allow reopens.
+  bare <- allow & !grepl("^[/*]", rules$value)
+  head[bare] <- paste0("/", wildcard_stem(rules$value[bare]))
   blocks <- rules$type == "disallow" & !rules$empty
   head[blocks] <- wildcard_stem(rules$value[blocks])
   lapply(sets, function(set) {
@@ -9527,20 +9531,12 @@ tied_disallow_diagnostics <- function(groups,
   # Only a rule that has a twin somewhere is crossed with its group's crawlers:
   # a group of many of both would cost their product (#152).
   disallows <- disallows[disallows$value %in% allows$value, , drop = FALSE]
-  parts <- twin_parts(c(disallows$value, allows$value),
-                      c(disallows$group, allows$group), expand)
-  found <- lapply(parts, function(at) {
-    from <- at[at <= nrow(disallows)]
-    part <- tied_disallow_part(
-      disallows[from, , drop = FALSE],
-      allows[at[at > nrow(disallows)] - nrow(disallows), , drop = FALSE],
-      expand
-    )
-    list(owner = from[part$owner], hit = part$hit)
-  })
-  owner <- as.integer(unlist(lapply(found, `[[`, "owner")))
-  hit <- as.integer(unlist(lapply(found, `[[`, "hit")))[order(owner)]
-  owner <- sort(owner)
+  parts <- class_parts(c(disallows$group, allows$group), expand)
+  found <- join_class_parts(lapply(parts, function(among) {
+    tied_disallow_part(disallows, allows, expand, among)
+  }))
+  owner <- found$owner
+  hit <- found$first
 
   value <- disallows$value[owner]
   message <- sprintf(
@@ -9559,29 +9555,23 @@ tied_disallow_diagnostics <- function(groups,
   }, disallows$line[owner], hit, message, USE.NAMES = FALSE)
 }
 
-# tied_disallow_diagnostics() for one part of the rules (twin_parts()): the
-# rows of `disallows` that are tied (`owner`) and the lines of the Allows
-# (`hit`).
-tied_disallow_part <- function(disallows, allows, expand) {
-  by_allow <- expand(allows$group)
+# tied_disallow_diagnostics() for the token classes `among`, for
+# join_class_parts(): `first` holds the lines of the Allows.
+tied_disallow_part <- function(disallows, allows, expand, among) {
+  by_allow <- expand(allows$group, among)
   allow_line <- allows$line[by_allow$owner]
 
-  by_disallow <- expand(disallows$group)
+  by_disallow <- expand(disallows$group, among)
+  owner <- by_disallow$owner
   hit <- allow_line[same_rule_match(
-    paste(by_disallow$class, disallows$value[by_disallow$owner], sep = "\n"),
-    disallows$readings[by_disallow$owner, , drop = FALSE],
+    paste(by_disallow$class, disallows$value[owner], sep = "\n"),
+    disallows$readings[owner, , drop = FALSE],
     paste(by_allow$class, allows$value[by_allow$owner], sep = "\n"),
     allows$readings[by_allow$owner, , drop = FALSE]
   )]
-  untied <- unique(by_disallow$owner[is.na(hit)])
-  tied <- !by_disallow$owner %in% untied
-  owner <- by_disallow$owner[tied]
-  hit <- hit[tied]
-  order_by <- order(owner, hit)
-  owner <- owner[order_by]
-  hit <- hit[order_by]
-  first <- !duplicated(owner)
-  list(owner = owner[first], hit = hit[first])
+  by <- order(owner, hit)
+  by <- by[!duplicated(owner[by])]
+  list(owner = owner[by], first = hit[by], open = unique(owner[is.na(hit)]))
 }
 
 # How each reader of any crawler takes each rule of `groups` (Google's
@@ -9971,17 +9961,20 @@ rule_held_elsewhere <- function(groups, views, readings, at, skip = integer(),
     expand <- validation_token_expander(list(agents = data.frame(
       crawlers, global = logical(nrow(crawlers))
     )))
-    by <- expand(rule_group[use])
-    owner <- use[by$owner]
-    key <- paste(by$class, number[owner], rules$value[owner], sep = "\n")
-    held <- if (tie) {
-      key %in% key[rules$type[owner] == "allow"]
-    } else {
-      duplicated(paste(rules$type[owner], key, sep = "\n"))
-    }
     out <- rep(NA, nrow(rules))
-    out[owner] <- TRUE
-    out[owner[!held]] <- FALSE
+    for (among in class_parts(rule_group[use], expand)) {
+      by <- expand(rule_group[use], among)
+      owner <- use[by$owner]
+      key <- paste(by$class, number[owner], rules$value[owner], sep = "\n")
+      held <- if (tie) {
+        key %in% key[rules$type[owner] == "allow"]
+      } else {
+        duplicated(paste(rules$type[owner], key, sep = "\n"))
+      }
+      # One crawler without the rule elsewhere is enough for FALSE.
+      out[owner[is.na(out[owner])]] <- TRUE
+      out[owner[!held]] <- FALSE
+    }
     out[at]
   }
   key <- ifelse(agents$global, "*", agents$key)
@@ -10132,20 +10125,27 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
   pair <- !duplicated(paste(group, class))
   class_group <- group[pair]
   class_id <- class[pair]
-  group_ids <- unique(class_group)
-  start <- match(group_ids, class_group)
-  count <- tabulate(match(class_group, group_ids), length(group_ids))
-  expand <- function(rule_group) {
+  # `among`: the classes to give, all by default.
+  expand <- function(rule_group, among = NULL) {
+    if (!is.null(among)) {
+      own <- class_id %in% among
+      class_group <- class_group[own]
+      class_id <- class_id[own]
+    }
+    group_ids <- unique(class_group)
+    start <- match(group_ids, class_group)
+    count <- tabulate(match(class_group, group_ids), length(group_ids))
     k <- match(rule_group, group_ids)
     n <- count[k]
     n[is.na(k)] <- 0L
     owner <- rep(seq_along(rule_group), n)
     list(owner = owner, class = class_id[start[k[owner]] + sequence(n) - 1L])
   }
-  # How many classes each of `rule_group` has: the rows `expand` gives it.
-  attr(expand, "size") <- function(rule_group) {
-    n <- count[match(rule_group, group_ids)]
-    ifelse(is.na(n), 0L, n)
+  # How many rows `expand` gives each class for `rule_group`.
+  attr(expand, "rows") <- function(rule_group) {
+    ids <- unique(class_group)
+    rules <- as.numeric(tabulate(match(rule_group, ids), length(ids)))
+    as.numeric(rowsum(rules[match(class_group, ids)], class_id))
   }
   # The class of each token, by token.
   attr(expand, "class_of") <- stats::setNames(
@@ -10154,14 +10154,27 @@ validation_token_expander <- function(groups, key = groups$agents$key) {
   expand
 }
 
-# The positions of the rules with `value` and `group`, in parts that keep the
-# rules of one value together and that `expand` (validation_token_expander())
-# gives about `most` rows each. A file of n rules in a group of n crawlers has
-# n * n such rows, so read at once they would fill the memory (#152).
-twin_parts <- function(value, group, expand, most = 1e6) {
-  id <- match(value, unique(value))
-  rows <- as.numeric(rowsum(as.numeric(attr(expand, "size")(group)), id))
-  unname(split(seq_along(id), (cumsum(rows) %/% most)[id]))
+# The token classes of `expand` (validation_token_expander()) in parts that give
+# the rules of the groups `group` about `most` rows each. A file of n rules in a
+# group of n crawlers has n * n such rows, so read at once they would fill the
+# memory; one class has at most a row per rule (#152). No rule of one class
+# answers for another, so each part is read alone.
+class_parts <- function(group, expand, most = 1e6) {
+  rows <- attr(expand, "rows")(group)
+  unname(split(seq_along(rows), cumsum(rows) %/% most))
+}
+
+# What a check finds in each of class_parts(), as list(owner, first, open), for
+# the whole file: `owner`, the rules found for every class they have, ascending,
+# and the smallest `first` of each. `open` holds the rules a part has a class of
+# that finds nothing.
+join_class_parts <- function(found) {
+  all_of <- function(name) as.integer(unlist(lapply(found, `[[`, name)))
+  owner <- all_of("owner")
+  first <- all_of("first")
+  by <- order(owner, first)
+  by <- by[!duplicated(owner[by]) & !owner[by] %in% all_of("open")]
+  list(owner = owner[by], first = first[by])
 }
 
 # A rule that repeats an earlier rule, in the rules a crawler obeys, never
@@ -10278,19 +10291,15 @@ sole_rules <- function(groups) {
 # list(owner, first): `owner` indexes `rules` (ascending) and `first` is the
 # smallest line among each token's first identical rule.
 duplicate_rule_repeats <- function(rules, expand) {
-  parts <- twin_parts(paste(rules$type, rules$value), rules$group, expand)
-  found <- lapply(parts, function(at) {
-    part <- duplicate_rule_part(rules[at, , drop = FALSE], expand)
-    list(owner = at[part$owner], first = part$first)
-  })
-  owner <- as.integer(unlist(lapply(found, `[[`, "owner")))
-  first <- as.integer(unlist(lapply(found, `[[`, "first")))
-  list(owner = sort(owner), first = first[order(owner)])
+  join_class_parts(lapply(class_parts(rules$group, expand), function(among) {
+    duplicate_rule_part(rules, expand, among)
+  }))
 }
 
-# duplicate_rule_repeats() for one part of the rules (twin_parts()).
-duplicate_rule_part <- function(rules, expand) {
-  by_rule <- expand(rules$group)
+# duplicate_rule_repeats() for the token classes `among`, for
+# join_class_parts().
+duplicate_rule_part <- function(rules, expand, among) {
+  by_rule <- expand(rules$group, among)
   owner <- by_rule$owner
   key <- paste(by_rule$class, rules$type[owner], rules$value[owner],
                sep = "\n")
@@ -10298,15 +10307,10 @@ duplicate_rule_part <- function(rules, expand) {
   first <- rules$line[owner[
     same_rule_match(key, rules$readings[owner, , drop = FALSE])
   ]]
-  uncovered <- unique(owner[first == rules$line[owner] | rules$sole[owner]])
-  covered <- !owner %in% uncovered
-  owner <- owner[covered]
-  first <- first[covered]
-  order_by <- order(owner, first)
-  owner <- owner[order_by]
-  first <- first[order_by]
-  keep <- !duplicated(owner)
-  list(owner = owner[keep], first = first[keep])
+  open <- unique(owner[first == rules$line[owner] | rules$sole[owner]])
+  by <- order(owner, first)
+  by <- by[!duplicated(owner[by])]
+  list(owner = owner[by], first = first[by], open = open)
 }
 
 # By token Google reads, in ASCII lower case, what may follow it in a name of
@@ -10355,10 +10359,9 @@ duplicate_rule_cut_only <- function(groups, rules, owner) {
   expand <- validation_token_expander(
     groups, validation_whole_value_keys(agents)
   )
-  parts <- twin_parts(paste(rules$type, rules$value), rules$group, expand)
-  shared <- lapply(parts, function(at) {
-    by_rule <- expand(rules$group[at])
-    held <- at[by_rule$owner]
+  shared <- lapply(class_parts(rules$group, expand), function(among) {
+    by_rule <- expand(rules$group, among)
+    held <- by_rule$owner
     key <- paste(by_rule$class, rules$type[held], rules$value[held],
                  sep = "\n")
     # Rows are in file order, so a key's first row has its smallest line.
@@ -10821,8 +10824,8 @@ query_parameter_message <- function(type, paths, cap = 40L) {
   effect <- ifelse(
     type == "allow",
     paste0("this Allow may not apply to URLs where '%s' follows another ",
-           "parameter, such as %s. Those that a Disallow matches then ",
-           "stay blocked."),
+           "parameter, such as %s. This rule then does not reopen those ",
+           "that a Disallow matches."),
     paste0("this rule may miss URLs where '%s' follows another parameter, ",
            "such as %s.")
   )
@@ -15552,24 +15555,35 @@ rule_index_allow_note <- function(type, value) {
           query_parameter_cap(folder, 40L))
 }
 
-# By group that Yandex's crawlers may read, the first Disallow that its matcher
-# ranks no higher than an empty one: it counts neither a `*` nor a final `$`,
-# and an empty value wins over one character (#135). A full block has a row of
-# its own (empty_disallow_with_full_block).
+# By group, the first Disallow that Yandex's matcher ranks no higher than an
+# empty one of that group: it counts neither a `*` nor a final `$`, and an empty
+# value wins over one character (#135). It is in the group or in another that
+# names the same whole value, as the matcher merges the two. A full block has a
+# row of its own (empty_disallow_with_full_block).
 yandex_short_disallows <- function(groups) {
   agents <- groups$agents
   rules <- groups$rules
   counted <- nchar(gsub("[*]|[$]$", "", rules$value, useBytes = TRUE), "bytes")
   at <- which(rules$type == "disallow" & !rules$empty & counted <= 1L &
-                !rules$key %in% "disallow /" &
-                substr(rules$value, 1L, 1L) %in% c("/", "*") &
-                rules$group %in% agents$group[
-                  agents$global | startsWith(agents$key, "yandex")
-                ])
-  at <- at[!duplicated(rules$group[at])]
+                rules$key != "disallow /" &
+                substr(rules$value, 1L, 1L) %in% c("/", "*"))
+  token <- ifelse(agents$global, "*", agents$uncut)
+  named <- nzchar(token)
+  token <- match(token[named], unique(token[named]))
+  group <- agents$group[named]
+  # The smallest of `at` for each value of `by`, then for each group.
+  own <- at[match(group, rules$group[at])]
+  least <- function(x, by) {
+    first <- order(by, x)
+    first <- first[!duplicated(by[first])]
+    x[first][match(by, by[first])]
+  }
+  short <- least(least(own, token), group)
+  keep <- !is.na(short) & !duplicated(group)
+  at <- short[keep]
   stats::setNames(sprintf("line %d ('%s')", rules$line[at], query_parameter_cap(
     query_parameter_render(rules$value[at]), 40L
-  )), rules$group[at])
+  )), group[keep])
 }
 
 # What the row of an empty Disallow adds for `short`, one of
