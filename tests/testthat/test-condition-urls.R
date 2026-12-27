@@ -169,7 +169,8 @@ test_that("a URL that is not valid text gives its row and no warning", {
       expect_identical(value, NA_character_)
       next
     }
-    row <- switch(name, robots_fetch = value$map, value$results %||% value$map)
+    row <- if (name == "robots_fetch" || is.null(value$results)) value$map else
+      value$results
     expect_identical(nrow(row), 1L, label = name)
     outcome <- c(row$fetch_outcome, row$reason, row$decision_source,
                  row$diagnosis)
