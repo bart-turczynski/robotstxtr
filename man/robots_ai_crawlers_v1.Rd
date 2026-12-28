@@ -51,13 +51,15 @@ Perplexity, Meta, Amazon and Exa, write that robots.txt may not apply to
 pages fetched because a user asked, the \code{"user-triggered"} role below;
 \code{note} says so for each such name. Every decision is
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}'s, by Google's way of reading a robots.txt.
-Other companies may read the same file differently.
+Other companies may read the same file differently. For \code{Claude-User},
+\code{reader = "claude"} of that function applies what our tests found of its
+own way, such as a limit of 500,000 bytes.
 
 Three names have a fallback that the report does not follow. Where a file
 has no group for them, their companies write that \code{Applebot} obeys the rules
 for \code{Googlebot}, \code{Amzn-SearchBot} those for other search bots that the file
 allows, and \code{ExaSearchBot} those for major search engines. The report gives
-them the \code{*} rules, like every other name, so read \code{rules_from} first: with
+them the \code{*} rules, as it does most names, so read \code{rules_from} first: with
 \code{"specific"} this makes no difference.
 }
 \section{Columns of \code{coverage}}{
@@ -95,10 +97,13 @@ spells it, separated by \code{"; "}; \code{NA} when none does.
 this crawler. \code{"wildcard"}: those of the \verb{User-agent: *} groups, as no
 group is for this crawler. \code{"none"}: the file has neither, so nothing
 restricts it. A specific group replaces the \code{*} rules completely, also
-for a path that none of its own rules mentions. \code{GoogleAgent-URLContext}
-is the exception: a group naming it had no effect in our tests, so its
-rules are those for \code{Google-Extended}, else the \code{*} rules, as under
-\code{reader = "gemini"} of \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.
+for a path that none of its own rules mentions. Two names are
+exceptions, as a group naming them had no effect in our tests.
+\code{ChatGPT-User} follows only a group for \code{OAI-SearchBot}, never the \code{*}
+rules, so without such a group it has \code{"none"}, whatever else the file
+says. \code{GoogleAgent-URLContext} follows the rules for \code{Google-Extended},
+else the \code{*} rules. Their rows are the answers of \code{reader = "chatgpt"}
+and \code{reader = "gemini"} of \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.
 \item \code{group_lines}: each group that applies, from its first \code{User-agent} line
 to its last \code{User-agent}, \code{Allow} or \code{Disallow} line, such as
 \code{"12-15; 40-41"}; \code{NA} when \code{rules_from} is \code{"none"}.
@@ -123,7 +128,8 @@ wrong.
 \code{group_selection_source}, \code{group_note}: how the evaluator chooses a
 group for this name, as \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} reports it. They
 describe Google's matcher, not the company in \code{vendor}; for
-\code{GoogleAgent-URLContext}, the \code{gemini} reader.
+\code{ChatGPT-User} and \code{GoogleAgent-URLContext}, the \code{chatgpt} and \code{gemini}
+readers.
 }
 }
 

@@ -42,7 +42,9 @@
 
 * The validator has about 100 new checks, so a file that was `valid` can now get `warning`, such as one with `Disallow: /` under `User-agent: *`, which ChatGPT does not obey.
 
-* The validator calls an empty `Disallow:` info, not a warning, and a file without rules `valid` with the info `no_rules`, not an error.
+* The validator gives an empty `Disallow:` the info `allow_all_disallow`, not the warning `empty_rule_value`. A file without rules is `valid` with the info `no_rules`, not an error with `missing_user_agent`.
+
+* `robots_validate_url()` has a code for each kind of failed fetch and redirect instead of `acquisition_failed`. A 403 or another 4xx is a warning, not an error.
 
 * The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
 
@@ -105,6 +107,8 @@
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 
 * v1 results hold the URL that was matched (`matcher_url`), and say where the RFC 3986 and WHATWG readings of it are decided differently.
+
+* The v1 `google` ruleset allows everything after a redirect to an address without a host, such as `https:///example.com/robots.txt`, as Googlebot was observed to do.
 
 * The `bing` ruleset allows everything behind more than ten redirects, as Bingbot was observed to do, when `redirect_limit` lets the fetch go that far (#125).
 
@@ -172,7 +176,7 @@
 
 * For a `Disallow: /` under `User-agent: *`, the validator names the crawlers that it does not stop. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
 
-* `robots_validate_url()` has a code of its own for each kind of failed fetch and redirect, and says what Google, Yandex and Bing do with it. It also checks `Content-Type`.
+* `robots_validate_url()` says what Google, Yandex and Bing do with a failed fetch or redirect. It also checks `Content-Type`.
 
 * `Content-Signal` and `License` lines get their own codes: `content_signal_directive` and `rsl_license_directive`.
 
