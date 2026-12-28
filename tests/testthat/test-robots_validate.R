@@ -265,6 +265,8 @@ test_that("self-check: the hand-copied inventory has 122 distinct codes", {
 })
 
 test_that("each owned code has exactly one canonical snapshot in its file", {
+  # testthat removes the snapshots of a file that CRAN skips.
+  skip_on_cran()
   owners <- setdiff(unique(inventory$owner), "pending")
   for (owner in owners) {
     snaps <- readLines(test_path("_snaps", paste0(owner, ".md")),
