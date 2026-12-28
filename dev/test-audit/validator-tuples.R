@@ -225,6 +225,8 @@ main <- function(args) {
   trace_validator("robots_validate_full", "robots_txt", ns)
   trace_validator("robots_validate_url", "url", ns)
 
+  # One process: a parallel one would run without the traces.
+  Sys.setenv(TESTTHAT_PARALLEL = "false")
   testthat::test_dir(
     file.path(root, "tests", "testthat"),
     filter = filter,

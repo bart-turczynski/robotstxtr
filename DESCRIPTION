@@ -57,5 +57,6 @@ Suggests:
 Remotes:
     gitlab::bart-turczynski/ssrfr@e79526a6bcab8811138e592c1ad4780acd552b27
 Config/testthat/edition: 3
+Config/testthat/parallel: true
 VignetteBuilder: knitr
 Config/roxygen2/version: 8.1.1

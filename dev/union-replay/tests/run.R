@@ -22,4 +22,6 @@ for (ur_var in names(ur_siblings)) {
   }
 }
 pkgload::load_all(".", quiet = TRUE)
+# One process: each parallel one would load the package from source again.
+Sys.setenv(TESTTHAT_PARALLEL = "false")
 testthat::test_dir("dev/union-replay/tests", stop_on_failure = TRUE)
