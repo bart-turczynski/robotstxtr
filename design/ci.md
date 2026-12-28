@@ -206,10 +206,10 @@ Measured on 2026-12-28 with `NOT_CRAN` unset, all files before and the set after
 
 | Where | Tests before | Tests now | Whole `R CMD check --as-cran` now |
 | --- | --- | --- | --- |
-| CI server, Linux x86-64 | 2,161 s (2,182 s of processor time) | 186 s (190 s) | 6 min 45 s |
+| CI server, Linux x86-64 | 2,161 s (2,182 s of processor time) | 186 s (190 s); 245 s in the check, on a busy server | 6 min 45 s |
 | Windows desktop | 28 min | 159 s | about 5 min |
 
-The set runs 92% of the lines in the package's own C++ files, 99% of Google's
+The set runs 91% of the lines in the package's own C++ files, 99% of Google's
 matcher, 86% of the Bing and 91% of the Yandex one, and 86% of the R code.
 
 ## The retired test tiers
