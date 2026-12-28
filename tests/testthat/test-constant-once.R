@@ -41,3 +41,13 @@ test_that("a caller who changes a contract changes only their copy", {
   mine$readers$behaviors$note[[1L]] <- "mine"
   expect_identical(robots_engine_contract_v1(), before)
 })
+
+test_that("tables are kept as bytes, so a change in place stays the caller's", {
+  # A package such as data.table writes into the vectors it is given. Reading
+  # bytes makes new vectors on each call, so none is shared.
+  robots_engine_contract_v1()
+  crawler_token_statements()
+  for (name in names(builders)) {
+    expect_type(constant_tables[[name]], "raw")
+  }
+})
