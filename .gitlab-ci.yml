@@ -31,6 +31,10 @@ variables:
   # and the arm64 runner gets source packages only. So the floor leg is
   # x-floor, on .t2-job, in its place.
   FLEET_FLOOR: "false"
+  # Every job runs every test file. Without this, a job that says nothing (the
+  # floor and the coverage) would run CRAN's short set only. t2-ascran sets it
+  # empty and unsets it (design/ci.md, "What CRAN runs").
+  NOT_CRAN: "true"
 
 # The memory check runs on the CI server (infra-ci README, "The CI server"):
 # its image is x86-64 only, and the Mac has to emulate it. If that server is
