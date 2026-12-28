@@ -4,6 +4,8 @@
 # rules keep their rows. The files here fit the budget each check gives itself
 # (#132), so the tests set a smaller one.
 
+skip_on_cran()
+
 stopped_rows <- function(txt, budget) {
   validate_document_bytes(charToRaw(txt), "s", "supplied",
                           budget = budget)$diagnostics

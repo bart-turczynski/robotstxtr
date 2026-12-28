@@ -1,6 +1,8 @@
 # allow_end_anchor_query (#41): an Allow for one path that ends in `$`, beside
 # a Disallow for the whole site, shuts out the same path with a query.
 
+skip_on_cran()
+
 aa_code <- "allow_end_anchor_query"
 
 aa_body <- function(...) paste0(paste(c(...), collapse = "\n"), "\n")

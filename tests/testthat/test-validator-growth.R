@@ -2,6 +2,8 @@
 # Each test counts work at two small sizes instead of timing a large file: a
 # test that needs a large file to fail could take down the machine it runs on.
 
+skip_on_cran()
+
 growth_words <- function(n) {
   vapply(seq_len(n), function(i) {
     paste(letters[(i %/% c(676, 26, 1)) %% 26 + 1], collapse = "")

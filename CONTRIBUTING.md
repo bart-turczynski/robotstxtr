@@ -52,7 +52,8 @@ warnings**, and the test files `.fleet-ci.yml` lists in `gate_locale_tests`
 once more under `LC_ALL=C`, followed by `scripts/check-locale-legs.R`, which
 proves the Turkish and Azeri case-folding legs ran. A new test file that holds
 or makes non-ASCII text must be on that list. A test skip that `.fleet-ci.yml`
-does not allow fails it too. GitLab CI runs no pipeline for a branch, a merge request or a push to
+does not allow fails it too. Any new test file starts with `skip_on_cran()` or
+joins the short set that CRAN runs (`tests/testthat/test-cran-core.R`). GitLab CI runs no pipeline for a branch, a merge request or a push to
 `main`; what it runs, and when, is in
 [`design/ci.md`](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/ci.md).
 

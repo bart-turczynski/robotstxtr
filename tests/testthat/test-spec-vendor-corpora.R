@@ -5,6 +5,8 @@
 # the upstream records (Bing: `matcher_expected` and the tester's
 # `tester_observed`; Yandex: `expected`).
 
+skip_on_cran()
+
 skip_if_not_installed("jsonlite")
 
 corpus_index <- spec_read_json(file.path(spec_dir(), "corpus-index.json"))

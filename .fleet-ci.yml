@@ -128,6 +128,7 @@ gate_locale_tests:
   - tests/testthat/test-catch-all-mode.R
   - tests/testthat/test-claude-malformed-bytes.R
   - tests/testthat/test-condition-urls.R
+  - tests/testthat/test-cran-core.R
   - tests/testthat/test-escape-families.R
   - tests/testthat/test-odd-url-vectors.R
   - tests/testthat/test-product-token-grammar.R
@@ -158,7 +159,9 @@ gate_locale_tests:
 locale_assertions:
   - Rscript scripts/check-locale-legs.R "$FLEET_RCHECK_DIR"
 
-# Every skip R CMD check's test run may report; any other fails the gate.
+# Every skip R CMD check's test run may report; any other fails the gate. Never
+# list "On CRAN": that skip leaves out most test files, and its refusal here
+# proves that the gate ran them all (design/ci.md, "What CRAN runs").
 allowed_skips:
   - reason: no 8-bit native locale installed
     why: the fleet image has no ISO-8859 locale; test-r-encoding-locale.R checks the native-encoding predicate on stand-ins everywhere and runs the entry points in a real 8-bit locale where one exists

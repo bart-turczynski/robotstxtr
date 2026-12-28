@@ -1,6 +1,8 @@
 # No warning, error or display repeats a whole URL (#83, #140). R or a library
 # may have something to say about each URL below.
 
+skip_on_cran()
+
 remarked_urls <- function() {
   latin <- "http://user:s3cret@a.test/caf\xe9?token=t0k"
   c(

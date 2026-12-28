@@ -4,6 +4,8 @@
 # ssrfr boundary; the https to http cases are in test-crawler-downgrade.R and
 # refused targets in test-ssrf-guard.R.
 
+skip_on_cran()
+
 rd_evidence <- function(routes, url = "http://a/x", ...) {
   router <- fake_router(routes)
   local_fake_ssrfr(router$handler)

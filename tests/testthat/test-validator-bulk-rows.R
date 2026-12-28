@@ -5,6 +5,8 @@
 # 2026-12-06: an HTML page, a long list of query rules, prose, a long list of
 # versioned crawler names, and many small groups beside a wildcard group.
 
+skip_on_cran()
+
 # Each shape takes `n`, how many times its repeated part is written.
 html_shape <- function(n) {
   k <- seq_len(n)

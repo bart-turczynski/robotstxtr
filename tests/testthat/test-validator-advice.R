@@ -2,6 +2,8 @@
 # the test by making that change and asking every matcher again
 # (helper-advice.R).
 
+skip_on_cran()
+
 adv_text_of <- function(lines, code) {
   d <- robots_validate_text(paste0(lines, "\n", collapse = ""))$diagnostics
   d$message[d$code %in% code]

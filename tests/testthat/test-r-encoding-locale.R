@@ -1,6 +1,8 @@
 # R runtime encoding, locale invariance, raw-vs-character parity, and the
 # hex fixture decoder self-checks.
 
+skip_on_cran()
+
 rel_with_ctype <- function(locales, code, skip_msg = NULL) {
   old <- Sys.getlocale("LC_CTYPE")
   on.exit(Sys.setlocale("LC_CTYPE", old), add = TRUE)

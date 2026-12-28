@@ -7,6 +7,9 @@
 #   2026-07-17 and 2026-11-24.
 # Expected lines are written by hand from those bodies. Allow, wildcards and
 # any other character are inferred from the package's Yandex backend.
+
+skip_on_cran()
+
 yandex_unicode_body <- function(id) {
   path <- file.path(yandex_corpus_dir(), "bodies", paste0(id, ".txt"))
   readBin(path, "raw", file.size(path))

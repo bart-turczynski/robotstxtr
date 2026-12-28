@@ -9,6 +9,8 @@
 # Every row read through a recipe other than its reader's default carries
 # the custom-recipe notice, in place of an agent reader's evidence note.
 
+skip_on_cran()
+
 us_body <- paste0(
   "User-agent: *\n",
   "Allow: /dir/index.html\n",

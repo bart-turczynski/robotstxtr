@@ -4,6 +4,8 @@
 # public crawler could reach, and neither level ever requests one. Offline:
 # ssrfr's own inspection, or a scripted refusal, decides each hop.
 
+skip_on_cran()
+
 sp_evaluate <- function(url = "http://a/x", ..., ruleset = "google") {
   robots_evaluate_url_v1(rep(url, length(ruleset)), "Googlebot", ruleset,
                          "google", ...)

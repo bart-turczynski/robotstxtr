@@ -3,6 +3,8 @@
 # once made the rfc9309 matcher slow, plus linear-time parsing of long quoted
 # Content-Type parameters and validator scale.
 
+skip_on_cran()
+
 al_with_limit <- function(seconds, expr) {
   setTimeLimit(elapsed = seconds, transient = TRUE)
   on.exit(setTimeLimit(elapsed = Inf, transient = TRUE), add = TRUE)

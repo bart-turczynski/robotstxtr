@@ -2,6 +2,8 @@
 # duplicate/repeated/identical groups, stacked-group joins across blank or
 # non-rule lines, wildcard inheritance, and partial agent-family coverage.
 
+skip_on_cran()
+
 vg_case <- function(body, code, line = NULL) {
   d <- robots_validate_text(body)$diagnostics
   rows <- d[d$code == code, , drop = FALSE]

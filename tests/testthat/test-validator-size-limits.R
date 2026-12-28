@@ -1,6 +1,8 @@
 # Files longer than Google or Claude's fetcher takes (#134): the
 # file_over_size_limit row, and no row about a rule nobody reads.
 
+skip_on_cran()
+
 sl_pad <- function(n) strrep(paste0("# ", strrep("x", 97L), "\n"), n)
 sl_rows <- function(body, ...) {
   validate_document_bytes(charToRaw(body), "s", "supplied", ...)$diagnostics
@@ -78,7 +80,6 @@ test_that("a group past what Google reads replaces no `*` group (#134)", {
 })
 
 test_that("the row comes with the first byte over a limit (#134)", {
-  skip_on_cran()
   head <- "User-agent: *\nDisallow: /b\n"
   tail <- "Disallow: /a\n"
   said <- function(size, ...) sl_limit(sl_rows(sl_body(size, head, tail), ...))

@@ -3,6 +3,8 @@
 # validator flags cut tokens and browser UAs (Mozilla/5.0 ... Googlebot) with
 # severity reflecting whether a crawler actually reads the intended group.
 
+skip_on_cran()
+
 uac_rows <- function(body, code = NULL) {
   d <- robots_validate_text(body)$diagnostics
   if (is.null(code)) d else d[d$code == code, , drop = FALSE]

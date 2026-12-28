@@ -2,6 +2,8 @@
 # EvaluationStatus contracts, EvaluateToken profile/tier selection, byte
 # preservation, parse inventory, and public facade dispatch.
 
+skip_on_cran()
+
 bb_eval_one <- function(body, product_token, target) {
   body_raw <- if (is.raw(body)) body else charToRaw(body)
   target_raw <- if (is.raw(target)) target else charToRaw(target)

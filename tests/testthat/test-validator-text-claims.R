@@ -1,6 +1,8 @@
 # What a row's text says holds for the file it is about (#135): one test for
 # each corrected sentence.
 
+skip_on_cran()
+
 claims <- function(lines, code, ...) {
   body <- if (is.raw(lines)) lines else paste0(lines, "\n", collapse = "")
   d <- robots_validate_text(body, per_line = TRUE, ...)$diagnostics
