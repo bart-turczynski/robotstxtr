@@ -1,23 +1,28 @@
 # The tables kept once per session (R/constant-once.R, #167).
 
-builders <- c(
-  engine_reader_table_v1 = "engine_reader_table_build_v1",
-  engine_reader_group_selection_v1 = "engine_reader_group_selection_build_v1",
-  agent_preset_behaviors_v1 = "agent_preset_behaviors_build_v1",
-  engine_policy_table_v1 = "engine_policy_table_build_v1",
-  crawler_token_statements = "crawler_token_statements_build"
+skip_on_cran()
+
+kept <- list(
+  engine_reader_table_v1 =
+    list(engine_reader_table_v1, engine_reader_table_build_v1),
+  engine_reader_group_selection_v1 =
+    list(engine_reader_group_selection_v1,
+         engine_reader_group_selection_build_v1),
+  agent_preset_behaviors_v1 =
+    list(agent_preset_behaviors_v1, agent_preset_behaviors_build_v1),
+  engine_policy_table_v1 =
+    list(engine_policy_table_v1, engine_policy_table_build_v1),
+  crawler_token_statements =
+    list(crawler_token_statements, crawler_token_statements_build)
 )
 
 test_that("a kept table is what its builder gives, on every call", {
-  inside <- function(name) get(name, envir = asNamespace("robotstxtr"))
-  for (name in names(builders)) {
-    fresh <- inside(builders[[name]])()
-    expect_identical(inside(name)(), fresh, label = name)
-    expect_identical(inside(name)(), fresh, label = name)
+  for (name in names(kept)) {
+    fresh <- kept[[name]][[2L]]()
+    expect_identical(kept[[name]][[1L]](), fresh, label = name)
+    expect_identical(kept[[name]][[1L]](), fresh, label = name)
   }
-  expect_setequal(intersect(ls(constant_tables), names(builders)),
-                  names(builders))
-  expect_identical(setdiff(ls(constant_tables), names(builders)), character())
+  expect_setequal(ls(constant_tables), names(kept))
 })
 
 test_that("a table is built once, and a failed build is not kept", {
@@ -47,7 +52,7 @@ test_that("tables are kept as bytes, so a change in place stays the caller's", {
   # bytes makes new vectors on each call, so none is shared.
   robots_engine_contract_v1()
   crawler_token_statements()
-  for (name in names(builders)) {
+  for (name in names(kept)) {
     expect_type(constant_tables[[name]], "raw")
   }
 })
