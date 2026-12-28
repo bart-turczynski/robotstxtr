@@ -38,8 +38,11 @@ variables:
 
 # The project's own limit is one hour, and a job that runs the whole suite
 # beside four others on the Mac can need more (2026-12-28: two were stopped,
-# coverage ended at 59 minutes).
-default:
+# coverage ended at 59 minutes). `.fleet-r` is the template's base of every
+# such job but t2-sanitizers, which has two hours there; x-floor and x-macos
+# set their own. Not `default: timeout`: lint takes it, but GitLab.com leaves
+# the jobs at the project's limit (gitlab-org/gitlab#637618).
+.fleet-r:
   timeout: 2h
 
 # The memory check runs on the CI server (infra-ci README, "The CI server"):
@@ -128,6 +131,7 @@ coverage:
 x-floor:
   extends: .t2-job
   image: rocker/r-ver:4.1.3
+  timeout: 2h
   variables:
     FLOOR_SNAPSHOT: "https://packagemanager.posit.co/cran/2025-07-15"
     # A commit on rurl's main carrying its R 4.1 IPv6 fix (comment above).
@@ -243,6 +247,7 @@ x-macos:
     - macos
   allow_failure: true
   resource_group: x-macos
+  timeout: 2h
   variables:
     FLEET_JOB_SCHEDULE: "deep-check"
     NOT_CRAN: "true"

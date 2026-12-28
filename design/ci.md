@@ -157,8 +157,9 @@ job stays on the Mac. To move it back, remove the `tags` line of the
 `t2-sanitizers` block from `.gitlab-ci.yml`. That runner takes jobs from
 protected branches and tags only.
 
-**Every job has a limit of two hours,** set once, under `default:` in
-`.gitlab-ci.yml`. The project's own limit is one hour. On 2026-12-28, five jobs
+**The jobs that run the suite have a limit of two hours,** set in
+`.gitlab-ci.yml` on the template's `.fleet-r`, `x-floor` and `x-macos`. The
+project's own limit is one hour. On 2026-12-28, five jobs
 ran the whole suite side by side on the Mac: two were stopped at the hour, and
 `coverage` ended a minute before it.
 
