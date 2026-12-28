@@ -139,6 +139,7 @@ gate_locale_tests:
   - tests/testthat/test-robots_body.R
   - tests/testthat/test-spec-vendor-corpora.R
   - tests/testthat/test-ssrf-guard.R
+  - tests/testthat/test-text-lookup.R
   - tests/testthat/test-time-limits.R
   - tests/testthat/test-url-preprocessing-api.R
   - tests/testthat/test-user-agent-cut.R

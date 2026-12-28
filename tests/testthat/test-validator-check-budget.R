@@ -83,3 +83,36 @@ test_that("robots_validate_full() runs every check to the end", {
   expect_false("rule_check_stopped" %in% d$code)
   expect_true("rule_render_resource_blocked" %in% d$code)
 })
+
+test_that("too many patterns on more than one line stop with a count (#164)", {
+  name <- paste0("bot", chartr("0123456789", "abcdefghij", k))
+  txt <- paste0(
+    paste0("User-agent: ", name, "\n", collapse = ""),
+    paste0("Disallow: /q", k, "?a=/\n", collapse = ""),
+    paste0("Disallow: /q", k, "?a=/\nAllow: /q", k, "?a=/\n",
+           collapse = ""),
+    paste0("User-agent: ", name, "\nDisallow: /z", k, "\n", collapse = "")
+  )
+  # Three lines of a pattern in a group of 400 crawlers, each one of its own:
+  # 1,200 rows a pattern where the two equal lines count as they are read.
+  stop <- stopped_row(txt, 12500, "on more than one line")
+  expect_identical(nrow(stop), 1L)
+  expect_match(stop$message, paste0(
+    "This file has 400 patterns on more than one line, such as '/q11?a=/'. ",
+    "For each one, the validator checks whether a line repeats an earlier ",
+    "one or an Allow cancels a Disallow."
+  ), fixed = TRUE)
+  expect_match(stop$message, "only the first 10 were checked", fixed = TRUE)
+  d <- validate_document_bytes(charToRaw(txt), "s", "supplied",
+                               budget = 12500, per_line = TRUE)$diagnostics
+  expect_identical(sum(d$code == "disallow_tied_by_allow"), 20L)
+  expect_identical(sum(d$code == "duplicate_rule"), 10L)
+  # The checks of queries take no skipped Disallow for one that applies.
+  expect_false("rule_query_crawl_not_index" %in% d$code)
+  expect_false("query_slash_encoded" %in%
+                 stopped_rows(sub("^User-agent: [a-z]+", "User-agent: *", txt),
+                              12500)$code)
+  # The default limit is far above this file.
+  every <- robots_validate_text(txt)$diagnostics
+  expect_false(any(grepl("on more than one line", every$message, fixed = TRUE)))
+})
