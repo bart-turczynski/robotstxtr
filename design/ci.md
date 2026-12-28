@@ -157,6 +157,16 @@ job stays on the Mac. To move it back, remove the `tags` line of the
 `t2-sanitizers` block from `.gitlab-ci.yml`. That runner takes jobs from
 protected branches and tags only.
 
+**The jobs that run the suite have a limit of two hours,** set in
+`.gitlab-ci.yml` on the template's `.fleet-r`, `x-floor` and `x-macos`. The
+project's own limit is one hour. On 2026-12-28, five jobs
+ran the whole suite side by side on the Mac: two were stopped at the hour, and
+`coverage` ended a minute before it.
+
+**`coverage` prints every failed test** at the end of its log, from a file
+that `tests/testthat.R` writes when `ROBOTSTXTR_TEST_REPORT` names one. covr
+itself shows only the last 1,000 or so characters of a failed run.
+
 ## Parallel tests
 
 `Config/testthat/parallel: true` in `DESCRIPTION` makes testthat run the test
