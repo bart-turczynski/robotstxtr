@@ -5,6 +5,8 @@
 # grammar is RFC 9110 sections 8.3 and 5.6. Scripted at the ssrfr boundary;
 # test-fetch-wire.R reads the header from a real server.
 
+skip_on_cran()
+
 ty_rules <- "User-agent: *\nDisallow: /private\n"
 ty_html <- paste0(
   "<!DOCTYPE html>\n<html><head><title>Not found</title></head>\n",

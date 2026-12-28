@@ -4,6 +4,8 @@
 # package's matchers decides, so every row here is put to
 # robots_evaluate_text_v1() as the readers it names.
 
+skip_on_cran()
+
 partial_body <- function(...) {
   paste0(paste(c(...), collapse = "\n"), "\n")
 }

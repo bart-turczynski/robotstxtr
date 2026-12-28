@@ -4,6 +4,8 @@
 # offline. How each refusal is reported at each safety level is in
 # test-safety-policy.R; a refusal on a live redirect is in test-fetch-wire.R.
 
+skip_on_cran()
+
 sg_evidence <- function(url, ...) {
   robots_evaluate_url_v1(url, "Googlebot", "google", "google", ...)$evidence
 }

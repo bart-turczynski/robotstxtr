@@ -6,6 +6,8 @@
 # test-fetch-wire.R holds the fake to what a real server does. Redirects are
 # in test-redirect-policy.R, refusals in test-safety-policy.R.
 
+skip_on_cran()
+
 hc_rules <- "user-agent: *\ndisallow: /private\n"
 
 hc_evaluate <- function(url, ...) {

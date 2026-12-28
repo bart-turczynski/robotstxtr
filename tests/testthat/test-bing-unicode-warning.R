@@ -4,6 +4,9 @@
 # units u-0080..u-00ff, u-0300..u-036f and m-00e9/m-0301.
 # The 2026-12-02 DECISIONS entry records the later-date 51-unit sample
 # per profile; the 2026-12-03 entry adopts the set and inference labels.
+
+skip_on_cran()
+
 bing_unicode_rows <- function(report) {
   d <- report$diagnostics
   d[d$code == "bing_rule_inert_unicode", , drop = FALSE]

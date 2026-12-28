@@ -1,5 +1,8 @@
 # Dated public API/chat probes, imported with byte hashes and provenance.
 # No live HTTP or inference from unconfirmed tool refusals.
+
+skip_on_cran()
+
 skip_if_not_installed("jsonlite")
 evidence_dir <- file.path(spec_dir(), "ai-readers")
 evidence_pin <- jsonlite::fromJSON(file.path(evidence_dir, "provenance.json"))

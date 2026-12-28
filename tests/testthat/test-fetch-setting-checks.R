@@ -4,6 +4,8 @@
 # calls are at the two modules' entry points (design/test-refactor-spec.md,
 # "Internal `:::` calls").
 
+skip_on_cran()
+
 fs_values <- function() {
   list(
     timeout = 8, max_bytes = 4096L, fetch_user_agent = "bot/1",

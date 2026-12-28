@@ -4,6 +4,8 @@
 # where a file names one of them by two names in separate groups, neither row
 # may say what robots_evaluate_text_v1() contradicts for that crawler.
 
+skip_on_cran()
+
 yandex_names_answer <- function(txt, path, token) {
   found <- robots_evaluate_text_v1(txt, paste0("https://example.com", path),
                                    token, "yandex", "yandex")$results

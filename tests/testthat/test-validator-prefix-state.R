@@ -4,6 +4,8 @@
 # follow RFC 9309 section 2.2.2: an equivalent Allow wins over a Disallow,
 # and section 2.2.1: groups naming one crawler are combined.
 
+skip_on_cran()
+
 ps_codes <- c(
   "accepted_directive_prefix", "accepted_directive_prefix_live",
   "accepted_directive_prefix_canceled",

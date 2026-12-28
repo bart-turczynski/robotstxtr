@@ -4,6 +4,8 @@
 # for what was sent. The fake in helper-fake-ssrfr.R cannot show any of this:
 # it never sees a method or a request header.
 
+skip_on_cran()
+
 wr_rules <- "user-agent: *\ndisallow: /private\n"
 
 wr_fetch <- function(url, ...) {

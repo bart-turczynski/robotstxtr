@@ -4,6 +4,8 @@
 # section 2.3.1.2). The default limits are in test-redirect-policy.R and
 # test-fetch-http-contract.R.
 
+skip_on_cran()
+
 # http://a/robots.txt -> http://a/1 -> ... with `n` redirects, then `end`.
 fl_chain <- function(n, end = fake_page()) {
   from <- c("http://a/robots.txt", sprintf("http://a/%d", seq_len(n)))

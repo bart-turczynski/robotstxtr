@@ -5,6 +5,8 @@
 # robots_evaluate_url_v1() has no such argument. Requests are counted at the
 # ssrfr boundary; one case goes to real servers.
 
+skip_on_cran()
+
 ds_rules <- "User-agent: *\nDisallow: /private/\n"
 ds_html <- "<!DOCTYPE html>\n<html><body>Moved</body></html>\n"
 ds_page <- fake_page(ds_html)

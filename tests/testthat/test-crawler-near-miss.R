@@ -4,6 +4,8 @@
 # crawler may or may not fetch a path is checked with
 # robots_evaluate_text_v1(), never read off the validator.
 
+skip_on_cran()
+
 near_rows <- function(body, ...) {
   d <- robots_validate_text(body, ...)$diagnostics
   d[d$code == "user_agent_near_miss", , drop = FALSE]

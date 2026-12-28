@@ -6,6 +6,8 @@
 # 2026-07-17, tests/spec/compliance.jsonl). The package's RFC 9309 matcher
 # counts literal octets only by default; RFC 9309 section 2.2.2 is silent.
 
+skip_on_cran()
+
 length_rows <- function(txt, ...) {
   d <- robots_validate_text(txt, ...)$diagnostics
   d[d$code == "rule_wildcard_length_split", , drop = FALSE]

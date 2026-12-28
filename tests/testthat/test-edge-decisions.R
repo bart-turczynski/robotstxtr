@@ -7,6 +7,8 @@
 # tests/spec/compliance.jsonl also holds stay, to keep a body's rows together.
 # The validator's side is in test-validator-advisories.R.
 
+skip_on_cran()
+
 dec_bytes <- function(...) {
   parts <- lapply(list(...), function(p) if (is.raw(p)) p else charToRaw(p))
   unlist(parts, use.names = FALSE)

@@ -5,6 +5,8 @@
 # test-validator-lexical-rules.R; this file asserts detection rules, windows,
 # precedence and fetch integration without duplicating snapshots.
 
+skip_on_cran()
+
 bs_utf16le <- function(text) {
   bytes <- charToRaw(text)
   as.raw(as.vector(rbind(bytes, rep(as.raw(0x00), length(bytes)))))

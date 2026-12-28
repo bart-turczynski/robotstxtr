@@ -1,6 +1,8 @@
 # A `%` without two hex digits after it, in the rfc9309 reader (#126,
 # design/rfc9309-matcher.md 4.5, `lone_percent`).
 
+skip_on_cran()
+
 lone_percent_ask <- function(rules, path, reader = "rfc9309") {
   suppressMessages(robots_evaluate_text_v1(
     paste0("User-agent: *\n", paste0(rules, "\n", collapse = "")),

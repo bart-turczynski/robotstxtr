@@ -2,6 +2,8 @@
 # schema.json and run through the public entry points under every engine
 # each case names (design/test-refactor-spec.md section 4, Layer 1).
 
+skip_on_cran()
+
 skip_if_not_installed("jsonlite")
 
 spec_schema <- spec_read_json(file.path(spec_dir(), "schema.json"))

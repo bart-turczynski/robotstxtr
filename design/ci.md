@@ -180,10 +180,34 @@ so no file is named in `Config/testthat/start-first`.
 then kills them, so a leak report can get lost, and their other reports have
 text in front, which the job's exemption for dependencies does not match.
 
+## What CRAN runs
+
+The whole suite takes 36 to 49 minutes in one process, and CRAN's check has to
+end in under ten. So with `NOT_CRAN` unset only a short set of files runs
+(#166).
+
+- **The set** is `cran_core` in `tests/testthat/test-cran-core.R`. Every other
+  test file has `skip_on_cran()` as its first call, which skips the whole file.
+  A test there fails when a file is in neither group, so a new file needs a
+  choice: skip it, unless it is quick and shows what the set doesn't.
+- **The choice**: the files were timed with `NOT_CRAN` unset, and those of a few
+  seconds taken, less the ones that measure memory or growth. Three longer ones
+  came in for a main feature each. What was then missing got one short test in
+  `test-cran-core.R`: a fetch from a real local server, the AI crawler report,
+  a body that is no text. A coverage run of the set alone checked the C++ code.
+- **One process**: `tests/testthat.R` turns parallel tests off there.
+- **The proof that the gate runs everything**: a skipped file says "On CRAN",
+  `.fleet-ci.yml`'s `allowed_skips` doesn't have that reason, and the gate fails
+  on any other. `.gitlab-ci.yml` sets `NOT_CRAN` for every CI job; `t2-ascran`
+  unsets it, to check as CRAN does. A test in `test-cran-core.R` fails in any
+  other CI job without it.
+
+TIMES
+
 ## The retired test tiers
 
-As of 2026-12-12 there is one test suite, and every check and coverage job runs
-all of it. The 2026-12-11 test cutover (`4c723b1`) removed two opt-in tiers
+As of 2026-12-12 there is one test suite, and every check and coverage job but
+`t2-ascran` runs all of it. The 2026-12-11 test cutover (`4c723b1`) removed two opt-in tiers
 with their files: the slow tier (`skip_slow_tier()`, off on the T2 check legs
 through `ROBOTSTXTR_SLOW_TESTS`) and the wall-clock timing tier
 (`skip_timing_tier()`, on in `x-macos` alone through `ROBOTSTXTR_TIMING`).

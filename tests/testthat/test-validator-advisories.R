@@ -6,6 +6,8 @@
 # scopes, repeated-group merges, percent-escape diagnostics, and Sitemap
 # value diagnostics.
 
+skip_on_cran()
+
 val_codes <- function(txt, ...) {
   robots_validate_text(txt, ...)$diagnostics$code
 }

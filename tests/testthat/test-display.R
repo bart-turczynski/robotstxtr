@@ -3,6 +3,8 @@
 # objects are built offline: a scripted server at the ssrfr boundary, or
 # supplied text.
 
+skip_on_cran()
+
 leak_url <-
   "https://leakuser:leakpass@leakhost.example/leakpath?leakquery=1#leakfrag"
 

@@ -7,6 +7,8 @@
 # Parser behavior is Google's robots.txt parser (google/robotstxt,
 # robots.cc), which the package vendors; RFC 9309 where it decides.
 
+skip_on_cran()
+
 lex_bytes <- function(...) {
   parts <- lapply(list(...), function(p) if (is.raw(p)) p else charToRaw(p))
   unlist(parts, use.names = FALSE)

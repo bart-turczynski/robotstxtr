@@ -1,6 +1,8 @@
 # robots_ai_crawlers_v1(): what a robots.txt says to each documented AI
 # crawler (R/robots_ai_crawlers_v1.R, #42).
 
+skip_on_cran()
+
 lines <- function(...) paste(c(...), collapse = "\n")
 
 # The rows of one token, by default for `/` alone.

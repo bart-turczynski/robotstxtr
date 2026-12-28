@@ -1,6 +1,8 @@
 # One row per URL, whatever the names, dimensions or encoding mark of the
 # vector (#143): one odd element may not end the call for the others.
 
+skip_on_cran()
+
 url_calls <- function() {
   body <- "User-agent: *\nDisallow: /s\n"
   engine <- function(backend, mode = "rfc3986") {

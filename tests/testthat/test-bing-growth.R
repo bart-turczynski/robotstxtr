@@ -1,5 +1,7 @@
 # The memory a call needs stays small, whatever lines the file holds (#129).
 
+skip_on_cran()
+
 # One of the process's memory figures, in MB (proc(5)).
 status_mb <- function(key) {
   line <- grep(paste0("^", key, ":"), readLines("/proc/self/status"),
