@@ -6011,7 +6011,7 @@ agent_family_partial_rows <- function(agents, literal) {
   behavior[is.na(behavior)] <- "untested"
   named <- !is.na(first)
   wanted <- names$status == "current" &
-    ai_crawlers_group_key(names$token) == key
+    names$token != agent_preset_measured_token_v1("gemini")
   part <- ifelse(is.na(within), "",
                  sprintf(", inside a longer value on line %d", within))
   listed <- sprintf("`%s` (%s, %s%s): %s", names$token,
