@@ -1,6 +1,6 @@
 # Agent Instructions
 
-robotstxtr: R package for engine-aware robots.txt evaluation, with Google's matcher and Bing and Yandex backends.
+robotstxtr: R package for engine-aware robots.txt evaluation (Google, Bing, Yandex and RFC 9309 matchers).
 
 ## Issues
 
@@ -17,12 +17,11 @@ robotstxtr: R package for engine-aware robots.txt evaluation, with Google's matc
 Gate: local
 Verify: .fleet-ci/gate auto
 
-- Git follows the house `agent-workflow` skill.
-- `--no-verify`: owner only; an agent asks first.
-- Tests run by hand: with `NOT_CRAN=true`. A plain `Rscript` with `test_file()` or `test_dir()` doesn't set it: many files are then skipped, and testthat deletes their files in `_snaps/`.
+- Git follows the `agent-workflow` skill.
+- Tests run by hand: set `NOT_CRAN=true`; plain `Rscript` with `test_file()` or `test_dir()` skips many files and deletes their `_snaps/`.
 - Run output: `tmp/`, not `_scratch/` or the system temp folder.
 
-For the gate, hooks and CI tiers, see design/ci.md.
+For the gate, hooks, `--no-verify` and CI tiers, see design/ci.md.
 For a red gate on an untouched tree, see design/ci.md.
 For `NEWS.md` bullets, see CONTRIBUTING.md.
 For `_scratch/` and what not to commit, see CONTRIBUTING.md.
