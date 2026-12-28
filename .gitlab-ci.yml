@@ -36,6 +36,12 @@ variables:
   # empty and unsets it (design/ci.md, "What CRAN runs").
   NOT_CRAN: "true"
 
+# The project's own limit is one hour, and a job that runs the whole suite
+# beside four others on the Mac can need more (2026-12-28: two were stopped,
+# coverage ended at 59 minutes).
+default:
+  timeout: 2h
+
 # The memory check runs on the CI server (infra-ci README, "The CI server"):
 # its image is x86-64 only, and the Mac has to emulate it. If that server is
 # away, remove the `tags` line and the job is the Mac's again.
@@ -48,6 +54,14 @@ t2-sanitizers:
   tags: [ci-server]
   variables:
     TESTTHAT_PARALLEL: "false"
+
+# covr shows the last 1,000 characters of a failed run, so tests/testthat.R
+# writes every failed test to this file too, and the job prints it.
+coverage:
+  variables:
+    ROBOTSTXTR_TEST_REPORT: "/tmp/test-report.txt"
+  after_script:
+    - if [ -f "$ROBOTSTXTR_TEST_REPORT" ]; then cat "$ROBOTSTXTR_TEST_REPORT"; fi
 
 # The deep-check leg at the declared R floor, `Depends: R (>= 4.1.0)`, in
 # place of the template's t2-floor (FLEET_FLOOR above): the former
@@ -229,7 +243,6 @@ x-macos:
     - macos
   allow_failure: true
   resource_group: x-macos
-  timeout: 1h
   variables:
     FLEET_JOB_SCHEDULE: "deep-check"
     NOT_CRAN: "true"

@@ -8,4 +8,13 @@ if (!identical(Sys.getenv("NOT_CRAN"), "true")) {
   Sys.setenv(TESTTHAT_PARALLEL = "false")
 }
 
-test_check("robotstxtr")
+# The coverage job shows only the end of a failed run, so there every failed
+# test goes to this file as well (.gitlab-ci.yml, `coverage`).
+failures <- Sys.getenv("ROBOTSTXTR_TEST_REPORT")
+reporter <- if (nzchar(failures)) {
+  MultiReporter$new(list(CheckReporter$new(), CheckReporter$new(failures)))
+} else {
+  check_reporter()
+}
+
+test_check("robotstxtr", reporter = reporter)
