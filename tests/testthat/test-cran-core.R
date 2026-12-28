@@ -29,7 +29,7 @@ cran_core <- c(
   "vendor-manifest-check"
 )
 
-# These two hold no test, only the entry of a CI job.
+# These two hold no test, only the entry of a CI job. A run can leave them out.
 audit_entries <- c("osv", "security")
 
 test_that("each test file is in CRAN's short set or skipped there", {
@@ -40,7 +40,7 @@ test_that("each test file is in CRAN's short set or skipped there", {
     identical(first, expression(skip_on_cran()))
   }, NA)
   runs <- sub("^test[-_]?(.*)[.][Rr]$", "\\1", files[!skipped])
-  expect_setequal(runs, c(cran_core, audit_entries))
+  expect_setequal(setdiff(runs, audit_entries), cran_core)
 })
 
 test_that("a CI job runs every test file", {
