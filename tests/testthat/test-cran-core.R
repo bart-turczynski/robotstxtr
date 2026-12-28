@@ -1,8 +1,8 @@
 # What CRAN runs. All test files together take 36 to 49 minutes in one process,
 # far more than CRAN accepts (#166). So CRAN runs the files listed here, about
 # three minutes, and each other file starts with skip_on_cran(). The gate and
-# every CI job but t2-ascran set NOT_CRAN and run them all (design/ci.md, "What
-# CRAN runs").
+# every CI job that checks the package, but for t2-ascran, set NOT_CRAN and run
+# them all (design/ci.md, "What CRAN runs").
 
 # The files that run on CRAN: together they call each exported function and all
 # compiled code. Add a file only if it is quick and shows what these don't.
@@ -32,12 +32,13 @@ cran_core <- c(
 audit_entries <- c("osv", "security")
 
 test_that("each test file is in CRAN's short set or skipped there", {
-  files <- list.files(test_path(), "^test-.*[.][Rr]$")
+  # The names that testthat takes for test files.
+  files <- list.files(test_path(), "^test.*[.][Rr]$")
   skipped <- vapply(test_path(files), function(file) {
-    any(vapply(parse(file, keep.source = FALSE), identical, NA,
-               quote(skip_on_cran())))
+    first <- parse(file, keep.source = FALSE)[1L]
+    identical(first, expression(skip_on_cran()))
   }, NA)
-  runs <- sub("^test-(.*)[.][Rr]$", "\\1", files[!skipped])
+  runs <- sub("^test[-_]?(.*)[.][Rr]$", "\\1", files[!skipped])
   expect_setequal(runs, c(cran_core, audit_entries))
 })
 

@@ -19,7 +19,7 @@ Verify: .fleet-ci/gate auto
 
 - Git follows the house `agent-workflow` skill.
 - `--no-verify`: owner only; an agent asks first.
-- Tests run by hand: with `NOT_CRAN=true`. Without it most files are skipped, and testthat deletes their files in `_snaps/`.
+- Tests run by hand: with `NOT_CRAN=true`. A plain `Rscript` with `test_file()` or `test_dir()` doesn't set it: many files are then skipped, and testthat deletes their files in `_snaps/`.
 - Run output: `tmp/`, not `_scratch/` or the system temp folder.
 
 For the gate, hooks and CI tiers, see design/ci.md.
