@@ -881,7 +881,9 @@ validation_unsupported <- c(
 #'     applies to the same crawlers and wins the tie. Anchored on the
 #'     Disallow line; the message names the Allow line. Not reported for a
 #'     line with an \code{accepted_directive_prefix_canceled} or
-#'     \code{accepted_directive_prefix_redundant} row. \cr
+#'     \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
+#'     work, shared with \code{duplicate_rule}, patterns get no row and
+#'     \code{rule_check_stopped} says so. \cr
 #'   \code{disallow_tied_for_some} \tab warning \tab
 #'     An Allow with the pattern of a Disallow cancels it for some readers
 #'     only: the others do not apply the Allow, so they block what the first
@@ -1081,7 +1083,8 @@ validation_unsupported <- c(
 #'     cut at \code{max_bytes}. \cr
 #'   \code{rule_check_stopped} \tab info \tab
 #'     The file is too large for \code{disallow_tied_for_some} and
-#'     \code{allow_opens_for_some} (one check),
+#'     \code{allow_opens_for_some} (one check), \code{duplicate_rule} and
+#'     \code{disallow_tied_by_allow} (one check, which counts patterns),
 #'     \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 #'     \code{rule_slash_split}, \code{rule_end_anchor_query},
 #'     \code{allow_end_anchor_query},
@@ -2251,8 +2254,9 @@ robots_validate_text <- function(robots_txt, source_id = "supplied",
 #' Validate a robots.txt document with no work limit
 #'
 #' Validates `robots_txt` as [robots_validate_text()] does, but runs the
-#' eleven checks that [robots_validate_text()] reads within a fixed amount
+#' twelve checks that [robots_validate_text()] reads within a fixed amount
 #' of work (`disallow_tied_for_some` with `allow_opens_for_some`,
+#' `duplicate_rule` with `disallow_tied_by_allow`,
 #' `rule_wildcard_length_split`, `rule_slash_pair`, `rule_slash_split`,
 #' `rule_end_anchor_query`, `allow_end_anchor_query`,
 #' `rule_query_parameter_valueless`,
@@ -3145,7 +3149,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the eleven checks that stop at one and
+  # `budget` is the work budget of the twelve checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
   # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
@@ -9514,13 +9518,15 @@ wildcard_cut_note <- function(members) {
 # `allow_line` is the smallest line among each token's first identical Allow.
 # With `readings` (rule_readings()), an Allow ties a Disallow only where every
 # reader that applies the Disallow applies the same Allow (same_rule_match()).
+# The rules on the lines `skip` are not read (repeat_limit()).
 # The work is vectorized: files of hundreds of groups and rules are in scope.
-tied_disallow_diagnostics <- function(groups,
-                                      readings = no_readings(groups)) {
+tied_disallow_diagnostics <- function(groups, readings = no_readings(groups),
+                                      skip = integer()) {
   expand <- validation_token_expander(groups)
   rules <- groups$rules
   rules$readings <- readings
-  rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*"), , drop = FALSE]
+  rules <- rules[substr(rules$value, 1L, 1L) %in% c("/", "*") &
+                   !rules$line %in% skip, , drop = FALSE]
   disallows <- rules[rules$type == "disallow", , drop = FALSE]
   allows <- rules[rules$type == "allow" & rules$value %in% disallows$value, ,
                   drop = FALSE]
@@ -9531,9 +9537,13 @@ tied_disallow_diagnostics <- function(groups,
   # Only a rule that has a twin somewhere is crossed with its group's crawlers:
   # a group of many of both would cost their product (#152).
   disallows <- disallows[disallows$value %in% allows$value, , drop = FALSE]
-  found <- fold_class_parts(disallows$group, expand, function(among) {
-    tied_disallow_part(disallows, allows, expand, among)
-  }, read = c(disallows$group, allows$group))
+  twins <- rule_class_twins(disallows)
+  read <- disallows[twins$keep, , drop = FALSE]
+  found <- class_twins_found(fold_class_parts(
+    read$group, expand,
+    function(among) tied_disallow_part(read, allows, expand, among),
+    read = c(read$group, allows$group)
+  ), twins)
   owner <- found$owner
   hit <- found$first
 
@@ -9952,7 +9962,11 @@ rule_held_elsewhere <- function(groups, views, readings, at, skip = integer(),
   agents <- groups$agents
   like <- rules$value %in% rules$value[at] & !rules$line %in% skip
   read <- function(number, rule_group, crawlers) {
-    use <- which(like & !is.na(number) & !is.na(rule_group))
+    all <- which(like & !is.na(number) & !is.na(rule_group))
+    twins <- class_twins(rule_group[all], paste(
+      rules$type[all], number[all], rules$value[all], sep = "\n"
+    ))
+    use <- all[twins$keep]
     expand <- validation_token_expander(list(agents = data.frame(
       crawlers, global = logical(nrow(crawlers))
     )))
@@ -9970,6 +9984,7 @@ rule_held_elsewhere <- function(groups, views, readings, at, skip = integer(),
       out[owner[is.na(out[owner])]] <- TRUE
       out[owner[!held]] <- FALSE
     }
+    out[all] <- out[use[twins$as]]
     out[at]
   }
   key <- ifelse(agents$global, "*", agents$key)
@@ -10159,6 +10174,83 @@ class_parts <- function(group, expand, most = 1e6) {
   unname(split(seq_along(rows), cumsum(rows) %/% most))
 }
 
+# Which rules have to be crossed with the token classes. Rules of one group
+# (`group`) with one `key` reach the same crawlers, so from the third on each
+# gets the answer of the second: the first two are read (`keep`, ascending), and
+# `as` gives, by rule, the place in `keep` of the one that answers for it. A
+# rule written n times in a group of n crawlers has n * n rows without this
+# (#164).
+class_twins <- function(group, key) {
+  id <- paste(group, key, sep = "\n")
+  id <- match(id, id)
+  row <- seq_along(id)
+  again <- which(id != row)
+  second <- again[!duplicated(id[again])]
+  as <- row
+  as[again] <- second[match(id[again], id[second])]
+  keep <- sort(c(which(id == row), second))
+  list(keep = keep, as = match(as, keep))
+}
+
+# What fold_class_parts() found for the rules `twins$keep` (class_twins()), for
+# all rules.
+class_twins_found <- function(found, twins) {
+  at <- match(twins$as, found$owner)
+  owner <- which(!is.na(at))
+  list(owner = owner, first = found$first[at[owner]])
+}
+
+# The lines that the checks for repeated and tied rules leave out, so that
+# their work stays bounded, as list(lines, stopped) (#164). class_twins() helps
+# only where a rule stands on many lines: n patterns, each on two lines of a
+# group of n crawlers, still have n * n rows. So whole patterns are read, in the
+# order of their first lines, while their rows fit `budget`, and `stopped`
+# holds slash_stop()'s counts of patterns, NULL where all fit. A row is a rule
+# line crossed with a token class, by Google's names or by the whole values,
+# whichever gives more; every reader reads about that many. Lines with the same
+# bytes in one group count twice at most, as class_twins() reads them.
+repeat_limit <- function(doc, budget = doc$budget) {
+  groups <- doc$groups
+  rules <- groups$rules
+  at <- which(substr(rules$value, 1L, 1L) %in% c("/", "*"))
+  at <- at[rules$value[at] %in% rules$value[at][duplicated(rules$value[at])]]
+  if (length(at) == 0L || identical(budget, Inf)) {
+    return(list(lines = integer()))
+  }
+  if (is.null(budget)) budget <- 5e5
+  pattern <- unique(rules$value[at])
+  of <- match(rules$value[at], pattern)
+  raw <- doc$raw_lines[rules$line[at]]
+  keep <- class_twins(rules$group[at], match(raw, raw))$keep
+  group <- rules$group[at[keep]]
+  rows <- pmax(
+    slash_class_counts(validation_token_expander(groups), group),
+    slash_class_counts(validation_token_expander(
+      groups, validation_whole_value_keys(groups$agents)
+    ), group)
+  )
+  cost <- as.numeric(rowsum(as.numeric(rows), of[keep]))
+  checked <- sum(slash_within(cost, budget))
+  found <- length(pattern)
+  if (checked == found) {
+    return(list(lines = integer()))
+  }
+  list(lines = rules$line[at[of > checked]],
+       stopped = list(found = found, checked = checked,
+                      skipped = found - checked,
+                      value = pattern[[checked + 1L]]))
+}
+
+# The opening of the rule_check_stopped row of repeat_limit().
+repeat_stop_intro <- function(stop) {
+  sprintf(paste0(
+    "This file has %s on more than one line, such as '%s'. For each one, the ",
+    "validator checks whether a line repeats an earlier one or an Allow ",
+    "cancels a Disallow."
+  ), if (stop$found == 1L) "1 pattern" else sprintf("%d patterns", stop$found),
+  query_parameter_cap(stop$value, 40L))
+}
+
 # The rules, of those in the groups `group`, for which `find` gives a line for
 # every class they have, as list(owner, first): `owner` ascending, `first` the
 # smallest line of each. `find(among)` reads the classes `among` and gives, by
@@ -10294,7 +10386,9 @@ sole_rules <- function(groups) {
 # list(owner, first): `owner` indexes `rules` (ascending) and `first` is the
 # smallest line among each token's first identical rule.
 duplicate_rule_repeats <- function(rules, expand) {
-  fold_class_parts(rules$group, expand, function(among) {
+  twins <- rule_class_twins(rules)
+  rules <- rules[twins$keep, , drop = FALSE]
+  found <- fold_class_parts(rules$group, expand, function(among) {
     by_rule <- expand(rules$group, among)
     owner <- by_rule$owner
     key <- paste(by_rule$class, rules$type[owner], rules$value[owner],
@@ -10306,6 +10400,14 @@ duplicate_rule_repeats <- function(rules, expand) {
     first[first == rules$line[owner] | rules$sole[owner]] <- NA_integer_
     list(owner = owner, first = first)
   })
+  class_twins_found(found, twins)
+}
+
+# class_twins() of `rules`, which hold their `readings`.
+rule_class_twins <- function(rules) {
+  class_twins(rules$group, reading_key(
+    paste(rules$type, rules$value, sep = "\n"), rules$readings
+  ))
 }
 
 # By token Google reads, in ASCII lower case, what may follow it in a name of
@@ -10354,6 +10456,8 @@ duplicate_rule_cut_only <- function(groups, rules, owner) {
   expand <- validation_token_expander(
     groups, validation_whole_value_keys(agents)
   )
+  twins <- rule_class_twins(rules)
+  rules <- rules[twins$keep, , drop = FALSE]
   shared <- logical(nrow(rules))
   for (among in class_parts(rules$group, expand)) {
     by_rule <- expand(rules$group, among)
@@ -10364,7 +10468,7 @@ duplicate_rule_cut_only <- function(groups, rules, owner) {
     first <- held[same_rule_match(key, rules$readings[held, , drop = FALSE])]
     shared[held[rules$line[first] < rules$line[held]]] <- TRUE
   }
-  !shared[owner]
+  !shared[twins$as[owner]]
 }
 
 # The message of a repeat that exists only because Google's matcher cuts
@@ -17618,8 +17722,9 @@ prefix_rule_obeyed <- function(effect) {
 # so each sentence is a lookup (ROBO-dbvmxcfw). `rule_at` indexes
 # `groups$rules` (0 for a line holding no rule of a group); `tied_allow` is
 # the Allow line a tie names (NA for none) and `tied_more` whether the file
-# holds another Allow of the same value.
-prefix_rule_states <- function(groups, tied, n_lines) {
+# holds another Allow of the same value. `unread`: whether the line was left
+# out of `tied` (the lines `skipped`, repeat_limit()).
+prefix_rule_states <- function(groups, tied, n_lines, skipped = integer()) {
   rules <- groups$rules
   rule_at <- integer(n_lines)
   rule_at[rules$line] <- seq_len(nrow(rules))
@@ -17635,7 +17740,7 @@ prefix_rule_states <- function(groups, tied, n_lines) {
     match(rules$value[rule_at[tied_line]], distinct)
   ] > 1L
   list(rules = rules, rule_at = rule_at, tied_allow = tied_allow,
-       tied_more = tied_more)
+       tied_more = tied_more, unread = seq_len(n_lines) %in% skipped)
 }
 
 # The sentence a Disallow-type prefix key's accepted_directive_prefix row
@@ -17689,7 +17794,9 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
       }
     ))
   }
-  if (truncated) prefix_rule_applied_sentence(value, i, neighbors, cap)
+  if (truncated && !states$unread[[line]]) {
+    prefix_rule_applied_sentence(value, i, neighbors, cap)
+  }
 }
 
 # prefix_rule_state_sentence() for a line that applies on Google, on a cut

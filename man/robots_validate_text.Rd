@@ -924,7 +924,9 @@ A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
 Disallow line; the message names the Allow line. Not reported for a
 line with an \code{accepted_directive_prefix_canceled} or
-\code{accepted_directive_prefix_redundant} row. \cr
+\code{accepted_directive_prefix_redundant} row. Past a fixed amount of
+work, shared with \code{duplicate_rule}, patterns get no row and
+\code{rule_check_stopped} says so. \cr
 \code{disallow_tied_for_some} \tab warning \tab
 An Allow with the pattern of a Disallow cancels it for some readers
 only: the others do not apply the Allow, so they block what the first
@@ -1124,7 +1126,8 @@ row and \code{rule_check_stopped} says so. Not reported for a body
 cut at \code{max_bytes}. \cr
 \code{rule_check_stopped} \tab info \tab
 The file is too large for \code{disallow_tied_for_some} and
-\code{allow_opens_for_some} (one check),
+\code{allow_opens_for_some} (one check), \code{duplicate_rule} and
+\code{disallow_tied_by_allow} (one check, which counts patterns),
 \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query},
 \code{allow_end_anchor_query},

@@ -237,36 +237,69 @@ test_that("a group of many rules and crawlers is not crossed all at once", {
   expect_length(tied_disallow_diagnostics(groups), 0L)
 })
 
-test_that("one rule on many lines is read for some crawlers at a time", {
+test_that("one rule on many lines is read twice per group (#164)", {
   body <- function(n) {
     w <- growth_words(n)
-    bytes <- charToRaw(paste0(
+    charToRaw(paste0(
       growth_lines("User-agent: n", w),
-      growth_lines("Disallow: /a", rep("", n)), "Allow: /a\n\n",
+      growth_lines("Disallow: /a", rep("", n)), "Allow: /a\nAllow: /a\n\n",
       growth_lines("User-agent: n", w, "\nDisallow: /a\nAllow: /a\n")
     ))
-    validation_document(bytes, bytes, FALSE)$groups
   }
-  groups <- body(40L)
-  repeats <- duplicate_rule_diagnostics(groups)
-  ties <- tied_disallow_diagnostics(groups)
-  expect_length(ties, 80L)
-  asked <- integer()
-  match_rules <- same_rule_match
-  parts_of <- class_parts
-  local_mocked_bindings(
-    same_rule_match = function(key, ...) {
-      asked <<- c(asked, length(key)) # nolint: undesirable_operator_linter.
-      match_rules(key, ...)
-    },
-    class_parts = function(group, expand, most) {
-      parts_of(group, expand, most = 200)
+  read <- 0
+  expander <- validation_token_expander
+  local_mocked_bindings(validation_token_expander = function(...) {
+    expand <- expander(...)
+    counted <- function(rule_group, among = NULL) {
+      out <- expand(rule_group, among)
+      read <<- read + length(out$owner) # nolint: undesirable_operator_linter.
+      out
     }
-  )
-  expect_identical(duplicate_rule_diagnostics(groups), repeats)
-  expect_identical(tied_disallow_diagnostics(groups), ties)
-  expect_gt(length(asked), 10L)
-  expect_lte(max(asked), 300L)
+    attributes(counted) <- attributes(expand)
+    counted
+  })
+  work <- function(n) {
+    doc <- validation_document(body(n), body(n), FALSE)
+    read <<- 0 # nolint: undesirable_operator_linter.
+    known <- validation_known_findings(doc)
+    # Of the first group every rule line but the first of each type, and in
+    # each group after it both rules.
+    expect_length(known$duplicates$line, n + 2 * n)
+    expect_length(known$tied, 2 * n)
+    read
+  }
+  small <- work(40L)
+  expect_gt(small, 0)
+  expect_lt(work(80L), 2.6 * small)
+})
+
+test_that("reading a rule twice per group gives the rows of reading each", {
+  # Groups that share crawlers, and spellings that readers take apart.
+  rule <- c("Disallow: /a", "Allow: /a", "disallow: /a", "Disallow: /%c3%a9",
+            "Disallow: /%C3%A9", "Disallow: /\u00e9", "Allow /a",
+            "Disalow: /a", "Allow: /%c3%a9")
+  names <- list(c("foo", "bar"), "foo", c("bar", "bingbot"), "foo/2", "*",
+                c("Yandex", "foo", "bar"), "bingbot/2.0", "foo web")
+  body <- function(seed) {
+    pick <- function(x, k) x[1L + (seed * seq_len(k) * 7L + k) %% length(x)]
+    paste(vapply(seq_len(7L), function(g) {
+      seed <<- seed * 5L %% 7919L + g # nolint: undesirable_operator_linter.
+      paste(c(paste("User-agent:", pick(names, 1L)[[1L]]), pick(rule, 9L), ""),
+            collapse = "\n")
+    }, ""), collapse = "\n")
+  }
+  rows <- function() {
+    lapply(1:12, function(seed) {
+      robots_validate_text(body(seed), per_line = TRUE)$diagnostics
+    })
+  }
+  twice <- rows()
+  local_mocked_bindings(class_twins = function(group, key) {
+    list(keep = seq_along(group), as = seq_along(group))
+  })
+  expect_identical(rows(), twice)
+  codes <- unlist(lapply(twice, `[[`, "code"))
+  expect_true(all(c("duplicate_rule", "disallow_tied_by_allow") %in% codes))
 })
 
 test_that("the path of an Allow that matches nothing is still tried", {

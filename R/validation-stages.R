@@ -71,8 +71,9 @@ validation_log <- function(raw_lines) {
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
 # `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
 # `over_window` (the stored body is longer than Google's window),
-# `claude_refuses` (it is longer than Claude's fetcher takes) and `own`,
-# the crawlers with a reader of their own (own_readers(), within `budget`).
+# `claude_refuses` (it is longer than Claude's fetcher takes), `budget` and
+# `own`, the crawlers with a reader of their own (own_readers(), within
+# `budget`).
 validation_document <- function(bytes, stored_bytes, body_truncated,
                                 budget = NULL) {
   reading <- google_body_reading(bytes, all = TRUE)
@@ -99,7 +100,8 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
     body_truncated = body_truncated,
     over_window = length(stored_bytes) > google_body_limit(),
     claude_refuses = file_over_size(length(stored_bytes), body_truncated,
-                                    claude_refusal_limit_v1())
+                                    claude_refusal_limit_v1()),
+    budget = budget
   )
   doc$own <- own_readers(doc, budget)
   doc
@@ -329,7 +331,8 @@ validation_known_findings <- function(doc) {
   # The prefix-key state is Google's reading and the query-slash check
   # Claude-User's, so both read the ties by canonical value alone; the rows
   # also need each reader that applies the later rule to apply the earlier.
-  tied_canonical <- tied_disallow_diagnostics(groups)
+  limit <- repeat_limit(doc)
+  tied_canonical <- tied_disallow_diagnostics(groups, skip = limit$lines)
   prefix_effects <- prefix_rule_effects(
     groups, is_prefix, doc$body_truncated, doc$over_window,
     if (any(is_prefix)) bing_crawler_readings(groups, views), views
@@ -343,10 +346,12 @@ validation_known_findings <- function(doc) {
       rule_escapes = rule_escapes, escape_twin = escape_twin,
       prefix_keys = prefix_keys, prefix_effects = prefix_effects,
       prefix_stated = lengths(prefix_effects) > 0L,
-      prefix_states = prefix_rule_states(groups, tied_canonical, n_lines),
-      tied_canonical = tied_canonical
+      prefix_states = prefix_rule_states(groups, tied_canonical, n_lines,
+                                         limit$lines),
+      tied_canonical = tied_canonical, repeat_limit = limit
     ),
-    validation_repeats(doc, tied_canonical, escape_twin, is_prefix)
+    validation_repeats(doc, tied_canonical, escape_twin, is_prefix,
+                       limit$lines)
   )
 }
 
@@ -382,17 +387,17 @@ validation_prefix_keys <- function(doc) {
 # line has a repeat row itself only in a file past Google's window, where its
 # own row does not say it. A lower-case-escape twin's own row reports it
 # (ROBO-nvzzjubl), so it is left out, as a duplicate and as the earlier line
-# one names.
-validation_repeats <- function(doc, tied, escape_twin, is_prefix) {
+# one names. The rules on the lines `unread` are not read (repeat_limit()).
+validation_repeats <- function(doc, tied, escape_twin, is_prefix, unread) {
   groups <- doc$groups
   views <- doc$views
   twins <- which(!is.na(escape_twin))
   find_duplicates <- function(...) {
     found <- duplicate_rule_diagnostics(
-      groups, skip = which(!is.na(escape_twin) | is_prefix), ...
+      groups, skip = c(which(!is.na(escape_twin) | is_prefix), unread), ...
     )
     if (doc$over_window && any(is_prefix)) {
-      own <- duplicate_rule_diagnostics(groups, skip = twins, ...)
+      own <- duplicate_rule_diagnostics(groups, skip = c(twins, unread), ...)
       found <- rbind(found, own[is_prefix[own$line], ])
       found <- found[order(found$line), ]
     }
@@ -404,7 +409,7 @@ validation_repeats <- function(doc, tied, escape_twin, is_prefix) {
   if (length(tied) + nrow(duplicates) > 0L) {
     readings <- rule_readings(doc$bytes, groups, views)
     if (anyNA(readings) || any(readings != 1L)) {
-      tied <- tied_disallow_diagnostics(groups, readings)
+      tied <- tied_disallow_diagnostics(groups, readings, unread)
       duplicates <- find_duplicates(readings = readings)
     }
     tied <- tied[tied_everywhere(groups, views, readings, tied)]

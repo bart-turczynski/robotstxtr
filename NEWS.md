@@ -62,7 +62,7 @@
 
 * `robots_inspect_user_agents()` lists every `User-agent` line of a file, how a matcher reads it, and which known crawler it names.
 
-* `robots_validate_full()` runs the eleven checks that can stop early on a large file without their limit.
+* `robots_validate_full()` runs the twelve checks that can stop early on a large file without their limit.
 
 * `robots_origin_key()` gives the address of the robots.txt that governs a URL.
 

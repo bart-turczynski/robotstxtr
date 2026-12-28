@@ -125,7 +125,10 @@ validation_checks <- list(
   duplicate_rule = list(
     codes = "duplicate_rule",
     cut_safe = "no later line gives the repeated rule an effect",
-    nul_sentence = TRUE, severity = "info"
+    nul_sentence = TRUE, severity = "info",
+    # For disallow_tied_by_allow too (repeat_limit()).
+    stop = list(intro = repeat_stop_intro,
+                problem = "stand on a line without effect")
   ),
   rule_query_parameter_position = list(
     codes = "rule_query_parameter_position",
@@ -343,7 +346,8 @@ check_list <- function(found) {
 #   `escape_twin` (rule_lowercase_escape_twins()), `prefix_stated` (by line,
 #   whether a prefix-key row says what the line does), `tied_canonical` and
 #   `tied` (tied_disallow_diagnostics(), by canonical value alone and for the
-#   rows), and `duplicates` (duplicate_rule_diagnostics()).
+#   rows), `duplicates` (duplicate_rule_diagnostics()), and `repeat_limit`,
+#   what those two left out (repeat_limit()).
 # - `fetched`: the body was fetched.
 # `add_rows`: as in validation_runner(). `budget`, `extra_crawlers`: as in
 # validate_document_bytes().
@@ -515,7 +519,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # refuses, draws none.
   run_check("query_slash_encoded", check_frame(if (claude_user) {
     query_slash_diagnostics(
-      groups, skip = vapply(known$tied_canonical, `[[`, integer(1L), "line")
+      groups, skip = c(vapply(known$tied_canonical, `[[`, integer(1L), "line"),
+                       known$repeat_limit$lines)
     )
   }))
   # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm). A
@@ -531,9 +536,11 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
     skip = which(whole_stated), budget = budget
   )))
   # A rule an earlier identical rule already gives the same crawlers has
-  # no effect (ROBO-xexjgecr).
-  run_check("duplicate_rule", check_frame(known$duplicates,
-                                          directive = "type"))
+  # no effect (ROBO-xexjgecr). Where the work limit left out patterns, one row
+  # says so for this check and disallow_tied_by_allow, which share it (#164).
+  duplicates <- known$duplicates
+  attr(duplicates, "stopped") <- known$repeat_limit$stopped
+  run_check("duplicate_rule", check_frame(duplicates, directive = "type"))
   # A lower-case-escape twin's own row reports it (ROBO-nvzzjubl), so the
   # checks of query rules leave it out.
   twins <- which(!is.na(known$escape_twin))
@@ -550,9 +557,11 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
     directive = "type"
   ))
   # Disallows whose pattern holds a query delimiter: robots.txt controls
-  # crawling, not indexing (ROBO-jnnnkyat). One note for the file.
+  # crawling, not indexing (ROBO-jnnnkyat). One note for the file. A Disallow
+  # not read for a tie (repeat_limit()) may have one, so it does not count.
   run_check("rule_query_crawl_not_index", check_frame(
-    query_index_note_diagnostics(groups, skip = c(twins, tied_lines))
+    query_index_note_diagnostics(groups, skip = c(twins, tied_lines,
+                                                  known$repeat_limit$lines))
   ))
   # Allow and Disallow patterns led by `*`, outside RFC 9309's path-pattern
   # grammar (ROBO-ktmnbirm). One note for the file.

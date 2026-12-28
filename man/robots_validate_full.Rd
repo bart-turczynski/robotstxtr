@@ -49,8 +49,9 @@ An S3 object of class \code{robots_validations}, as from
 }
 \description{
 Validates \code{robots_txt} as \code{\link[=robots_validate_text]{robots_validate_text()}} does, but runs the
-eleven checks that \code{\link[=robots_validate_text]{robots_validate_text()}} reads within a fixed amount
+twelve checks that \code{\link[=robots_validate_text]{robots_validate_text()}} reads within a fixed amount
 of work (\code{disallow_tied_for_some} with \code{allow_opens_for_some},
+\code{duplicate_rule} with \code{disallow_tied_by_allow},
 \code{rule_wildcard_length_split}, \code{rule_slash_pair}, \code{rule_slash_split},
 \code{rule_end_anchor_query}, \code{allow_end_anchor_query},
 \code{rule_query_parameter_valueless},
