@@ -165,7 +165,7 @@ ran the whole suite side by side on the Mac: two were stopped at the hour, and
 
 **`coverage` prints every failed test** at the end of its log, from a file
 that `tests/testthat.R` writes when `ROBOTSTXTR_TEST_REPORT` names one. covr
-itself shows only the last 1,000 characters of a failed run.
+itself shows only the last 1,000 or so characters of a failed run.
 
 ## Parallel tests
 

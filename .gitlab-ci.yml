@@ -58,7 +58,7 @@ t2-sanitizers:
   variables:
     TESTTHAT_PARALLEL: "false"
 
-# covr shows the last 1,000 characters of a failed run, so tests/testthat.R
+# covr shows the last 1,000 or so characters of a failed run, so tests/testthat.R
 # writes every failed test to this file too, and the job prints it.
 coverage:
   variables:

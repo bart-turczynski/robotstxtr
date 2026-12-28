@@ -351,8 +351,8 @@ test_that("a Location refused by curl remains a transport failure", {
 })
 
 test_that("an interim Location that differs is passed over or refused", {
-  # Up to 8.16, libcurl reads the final response alone and its Location is
-  # followed. From 8.17.0 it refuses the final Location as a second one. ssrfr
+  # Up to 8.16, libcurl hands over both header blocks, and the final Location
+  # is followed. From 8.17.0 it refuses that one as a second Location. ssrfr
   # reports that as a transport check: its "location" is for two in one header.
   both <- move_to("/next")
   both$head <- c(charToRaw("HTTP/1.1 103 Early\r\nLocation: /early\r\n\r\n"),
