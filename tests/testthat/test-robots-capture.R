@@ -170,7 +170,7 @@ test_that("a private chain keeps ordered fields and bytes without forwarding", {
   second <- at(2L, "/path?q=1#frag")
   header <- c(
     charToRaw(paste0(
-      "HTTP/1.1 103 Early\r\nLocation: /early\r\n\r\n",
+      "HTTP/1.1 103 Early\r\nX-Early: yes\r\n\r\n",
       "HTTP/1.1 302 Found\r\nX-A: one\r\nX-A: "
     )), as.raw(255), charToRaw(paste0(
       "\r\nSet-Cookie: private-marker\r\nTransfer-Encoding: chunked\r\n",
@@ -348,6 +348,32 @@ test_that("a Location refused by curl remains a transport failure", {
   expect_identical(x$result$robots$terminal_redirect_reason,
                    if (counted) "no_location" else "none")
   expect_true(x$data$acquisitions$robots_1$hops[[1]]$ambiguous_location)
+})
+
+test_that("an interim Location that differs is passed over or refused", {
+  # Up to 8.16, libcurl reads the final response alone and its Location is
+  # followed. From 8.17.0 it refuses the final Location as a second one. ssrfr
+  # reports that as a transport check: its "location" is for two in one header.
+  both <- move_to("/next")
+  both$head <- c(charToRaw("HTTP/1.1 103 Early\r\nLocation: /early\r\n\r\n"),
+                 both$head)
+  linked <- sub("[^0-9.].*$", "", curl::curl_version()$version)
+  refused <- package_version(linked) >= "8.17.0"
+  n <- if (refused) 1L else 2L
+  x <- paired(list(both, exchange())[seq_len(n)], prepares = n, fetches = n)
+  expect_identical(x$result$robots$fetch_outcome,
+                   if (refused) "network_error" else "fetched")
+  hops <- x$data$acquisitions$robots_1$hops
+  kept <- hops[[1]]$private$headers$bytes
+  expect_identical(kept, both$head[seq_along(kept)])
+  expect_false(hops[[1]]$ambiguous_location)
+  if (refused) {
+    expect_identical(hops[[1]]$failure$cause, "protocol-error")
+    expect_identical(hops[[1]]$failure$detail$check, "transport")
+  } else {
+    expect_length(kept, length(both$head))
+    expect_identical(hops[[2]]$prepared_url, at(1L, "/next"))
+  }
 })
 
 test_that("losing a prepare time cannot move a redirect to another hop", {
