@@ -42,6 +42,10 @@ Each question gets a small file: a `User-agent` line for the crawler and those o
 
 Problems are still looked for on Google's reading. One that only another reader has gets no row. Under `*`, a row does not speak for Claude-User beyond the sentence `rule_slash_split` has for it.
 
+`rule_end_anchor_query` names the Allow that keeps the query open only where that Allow, which decides on Google's reading, does so on the crawler's matcher too. A crawler whose matcher lets another Allow decide is first given the line that closes the query, that other Allow defeats the line, and the row leaves the crawler out: `Disallow: /xab$` with `Allow: /*?*=*$` and `Allow: /*b?*=1` gets no row for YandexBot alone (#155). Nothing said is false, and it takes two wildcard Allows for the same query. Finding the other Allow would mean asking each such crawler's matcher once more per Allow, inside the work limit.
+
+`rule_slash_split` gives no row for `Disallow: /a`, `Allow: /a/index.html` and `Allow: /a/` (#155). Google's matcher reads the Allow of an index page as `Allow: /a/$` too, which is longer than `Allow: /a/` and decides `/a/`, and the check speaks only of rules that decide their own path. Counting both Allows as one was tried and gave rows that were not true: beside `Disallow: /a/$` only the Allow of the index page opens `/a/`, and where another group holds the folder's Allow first, the later line does nothing.
+
 ## The check
 
 A script (`rows.R`, kept with the results of the before-and-after comparisons, not in this repository) writes random small files, takes the claims out of the finished text, and puts them to `robots_evaluate_text_v1()` on the whole file, for each crawler the row names or covers. It reports a claim contradicted, a crawler left out that confirms everything, and a rule that should have a row and has none.
