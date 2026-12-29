@@ -251,12 +251,12 @@ image and runs the Mac's own CRAN R at `/usr/local/bin` (ROBO-sdltipng).
   `RELEASE=1` pipelines. `mac-docker` is on the same Mac, so a sleeping Mac
   stalls those pipelines anyway; the risk is `mac-shell` alone offline,
   which would leave the job pending until GitLab's stuck-job timeout (its
-  `timeout: 1h` counts only once it runs), holding `pages` back meanwhile.
+  `timeout: 2h` counts only once it runs), holding `pages` back meanwhile.
 - **Never red.** It has `allow_failure: true`, since the laptop may sleep
   or the runner be offline. It sits in the `report` stage: it starts after
   the check-stage legs and runs alongside the report-stage jobs (`coverage`,
   `osv-audit`, `security-audit`) on `mac-docker`, and no later stage waits
-  on it. When a blocking check-stage leg fails, `x-macos` is skipped. Read
+  on it. It also runs when a check-stage leg has failed (`when: always`). Read
   its result in each weekly pipeline: a failed, skipped or stuck `x-macos`
   is not a pass, and the pipeline's green says nothing about macOS.
   `resource_group: x-macos` keeps two runs from sharing its library.
