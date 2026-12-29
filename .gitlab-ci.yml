@@ -210,8 +210,9 @@ x-floor:
 #   `pages` back all that time.
 # - Stage `report`: it starts after the check-stage legs, and runs alongside
 #   the report-stage jobs (coverage, osv-audit, security-audit) on
-#   mac-docker. No later stage waits on it in a deep-check pipeline. When a
-#   blocking check-stage leg fails, x-macos is skipped, not run.
+#   mac-docker. No later stage waits on it in a deep-check pipeline. Its rule is
+#   .schedule-job's plus `when: always`, so it also runs when a check-stage leg
+#   has failed: that says nothing about macOS.
 # - allow_failure: a sleeping laptop or an offline runner must never turn the
 #   weekly pipeline red. A red x-macos is a finding to read, not a pass.
 # - resource_group: two runs never share the library at once.
@@ -248,6 +249,9 @@ x-macos:
   allow_failure: true
   resource_group: x-macos
   timeout: 2h
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $FLEET_JOB_SCHEDULE && $SCHEDULE_KIND == $FLEET_JOB_SCHEDULE
+      when: always
   variables:
     FLEET_JOB_SCHEDULE: "deep-check"
     NOT_CRAN: "true"
