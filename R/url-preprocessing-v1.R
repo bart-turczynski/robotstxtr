@@ -123,6 +123,40 @@ url_disagreement_not_available_custom_v1 <- function() {
   )
 }
 
+# The URLs that both readings leave exactly as given, with no note (#168):
+# "rfc3986" finds nothing to remove or to name in one, and the WHATWG
+# serializer changes nothing in one. So neither has to run, one URL at a time,
+# and the two forms never disagree. TRUE is a promise, FALSE only means "not
+# known without reading it": every condition is stricter than it has to be.
+#   scheme  http or https, in lower case
+#   host    labels of lower-case ASCII letters and digits, with single hyphens
+#           inside, the last one starting with a letter: no IPv4 or IPv6
+#           address, no punycode, no userinfo, no port
+#   path    there is one; it and the query hold only characters RFC 3986 allows
+#           there and the URL Standard doesn't escape there (which leaves out
+#           "'" in a query), and "%" only before two hex digits
+#   no "." or ".." segment, no "%2e", no fragment, and no more bytes than the
+#   disagreement flag compares
+# PCRE on bytes, so no locale decides what a letter is.
+url_plain_v1 <- function(url) {
+  known <- !is.na(url) & Encoding(url) != "bytes" &
+    nchar(url, type = "bytes") <= url_disagreement_max_bytes_v1()
+  known[known] <- grepl(
+    paste0(
+      "^https?://(?:[a-z0-9]++(?:-[a-z0-9]++)*+[.])*+",
+      "[a-z][a-z0-9]*+(?:-[a-z0-9]++)*+",
+      "/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*+",
+      "(?:[?][A-Za-z0-9._~!$&()*+,;=:@%/?-]*+)?\\z"
+    ),
+    url[known], perl = TRUE, useBytes = TRUE
+  )
+  known[known] <- !grepl(
+    "%(?![0-9A-Fa-f]{2})|%2[eE]|/[.][.]?(?:[/?]|\\z)",
+    url[known], perl = TRUE, useBytes = TRUE
+  )
+  known
+}
+
 # One matcher URL and one note per row, under the selected mode, and the
 # rfc3986 target the disagreement flag compares. The whatwg form is
 # computed here only under "whatwg", for every row; under "rfc3986"
@@ -191,6 +225,7 @@ preprocess_matcher_url_v1 <- function(url, url_normalization,
     rfc3986_url = expand(out$rfc3986_url),
     whatwg_url = expand(out$whatwg_url),
     whatwg_failed = expand(out$whatwg_failed),
+    plain = expand(out$plain),
     unique_url = u,
     unique_map = map
   )
@@ -226,13 +261,14 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     ))
   }
   none <- identical(url_normalization, "none")
+  plain <- if (!none) url_plain_v1(url)
   # With WHATWG selected, only the comparison needs a second RFC 3986
   # reading. WHATWG's own scheme-less fallback stays in its primary path.
   rfc3986 <- if (!none && (!decision_only || url_normalization == "rfc3986")) {
-    rfc3986_matcher_urls_v1(url)
+    rfc3986_matcher_urls_v1(url, plain)
   }
   whatwg <- if (identical(url_normalization, "whatwg")) {
-    whatwg_matcher_urls_v1(url)
+    whatwg_matcher_urls_v1(url, plain)
   }
   selected <- switch(
     url_normalization,
@@ -244,14 +280,14 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     url = url, url_normalization = url_normalization,
     matcher_url = selected$url, note = selected$note,
     rfc3986_url = rfc3986$url, whatwg_url = whatwg$url,
-    whatwg_failed = whatwg$failed
+    whatwg_failed = whatwg$failed, plain = plain
   )
 }
 
-rfc3986_matcher_urls_v1 <- function(url) {
+rfc3986_matcher_urls_v1 <- function(url, plain = url_plain_v1(url)) {
   out <- url
   note <- rep(NA_character_, length(url))
-  for (i in which(!is.na(url) & nzchar(url))) {
+  for (i in which(!is.na(url) & nzchar(url) & !plain)) {
     row <- rfc3986_matcher_url_v1(url[[i]])
     out[[i]] <- row$url
     note[[i]] <- row$note
@@ -378,11 +414,11 @@ whatwg_schemeless_input_v1 <- function(url) {
   )
 }
 
-whatwg_matcher_urls_v1 <- function(url) {
+whatwg_matcher_urls_v1 <- function(url, plain = url_plain_v1(url)) {
   out <- url
   note <- rep(NA_character_, length(url))
   failed <- rep(FALSE, length(url))
-  todo <- which(!is.na(url) & nzchar(url))
+  todo <- which(!is.na(url) & nzchar(url) & !plain)
   # No scheme as url_split_rfc3986_v1() reads one: no ":" after at least
   # one byte and before the first "/", "?" or "#".
   relative <- !grepl("^[^:/?#]+:", url[todo], useBytes = TRUE)
@@ -774,7 +810,8 @@ url_compared_whatwg_v1 <- function(preprocessed, rows) {
 # Only matcher rows the selected pass decided are compared; every other row
 # is FALSE with NA clients. Under "none" every decided row is NA and
 # nothing is computed. Under "rfc3986" a decided row over the cap is NA,
-# and its whatwg form is never computed. A compared row is TRUE where
+# and its whatwg form is never computed. A row whose URL both readings leave
+# as given (url_plain_v1()) is FALSE without one. A compared row is TRUE where
 # whatwg cannot parse the URL, or where the two targets differ in more
 # than url_targets_alike_v1() folds and the matcher decides them
 # differently; a second matcher pass runs only on those rows.
@@ -803,6 +840,7 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
     clients[over] <- url_disagreement_not_compared_v1()
     rows <- setdiff(rows, over)
   }
+  rows <- rows[!preprocessed$plain[rows]]
   if (length(rows) == 0L) {
     return(list(flag = flag, clients = clients))
   }

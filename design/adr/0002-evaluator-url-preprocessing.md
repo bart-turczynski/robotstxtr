@@ -227,7 +227,9 @@ on decided rows whose two URLs differ in more than the scheme or host ASCII case
 (80 for http, 443 for https), an empty path against `/`, or the fragment, compared on the split
 parts in one vectorized call (review rounds 2 and 3). Under `"rfc3986"` the `"whatwg"` URL is
 computed only for the rows compared, with one `rurl` call per distinct URL (about 0.1 ms each on
-the maintainer's machine, and more on a long path with many dot segments). That second pass is the
+the maintainer's machine, and more on a long path with many dot segments). A URL that both readings
+leave exactly as given, without a note, needs neither reading: `url_plain_v1()` recognizes the common
+ones, for the whole vector in one step, by conditions stricter than either standard's. That second pass is the
 one exception to each batch adapter being invoked once per evaluation (`BI-V2-DISPATCH`, the
 Yandex and Bing adapters): it is a second batch call with only the candidate rows, so only their
 bodies are parsed again.
