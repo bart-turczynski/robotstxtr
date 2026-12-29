@@ -3990,12 +3990,18 @@ settled_outcome_v1 <- function(policy, evidence_status, availability) {
   NULL
 }
 
-# `columns` with what `rows` holds for each row: a list of character values,
-# all named alike, or NULL for a row that keeps its own.
-fill_columns_v1 <- function(columns, rows) {
-  at <- which(lengths(rows) > 0L)
-  for (column in if (length(at) > 0L) names(rows[[at[[1L]]]])) {
-    columns[[column]][at] <- vapply(rows[at], `[[`, character(1L), column)
+# `columns` with what `groups` holds for each group of rows: a list of
+# character values, all named alike, or NULL for a group whose rows keep their
+# own. `rows` are the rows filled, `group` the group of each.
+fill_columns_v1 <- function(columns, groups, rows, group) {
+  filled <- which(lengths(groups) > 0L)
+  at <- match(group, filled)
+  rows <- rows[!is.na(at)]
+  at <- at[!is.na(at)]
+  for (column in if (length(filled) > 0L) names(groups[[filled[[1L]]]])) {
+    columns[[column]][rows] <- vapply(
+      groups[filled], `[[`, character(1L), column
+    )[at]
   }
   columns
 }
@@ -4007,22 +4013,30 @@ fill_columns_v1 <- function(columns, rows) {
 # (`readable_bodies`). `refused_sources` holds the sources Claude-User
 # refuses whole, named by evidence row, valued by the size the warning gives.
 # `evidence_rows` is one match() for every row: matching inside the loop is
-# quadratic when each row has a source of its own (ROBO-wkxsizby).
+# quadratic when each row has a source of its own (ROBO-wkxsizby). The loop
+# runs once per group of rows with the same evidence row, ruleset and backend:
+# nothing else decides a policy (#168).
 settle_policies_v1 <- function(columns, valid, evidence, evidence_rows,
                                product_token, ruleset, matcher_backend,
                                matcher_availability, policy_table, reader,
                                agent) {
   n <- length(product_token)
-  # Preallocated and set by index: growing them row by row is quadratic.
   needs_matcher <- logical(n)
   source_of <- integer(n)
   body_cut <- rep(FALSE, n)
   readable_bodies <- vector("list", length(evidence$source_id))
   refused_sources <- character()
   refused_other <- FALSE
-  policies <- vector("list", n)
-  outcomes <- vector("list", n)
-  for (i in valid) {
+  keys <- paste(evidence_rows[valid], ruleset[valid], matcher_backend[valid])
+  first <- valid[!duplicated(keys)]
+  group <- match(keys, unique(keys))
+  members <- split(valid, group)
+  # Preallocated and set by index: growing them group by group is quadratic.
+  policies <- vector("list", length(first))
+  outcomes <- vector("list", length(first))
+  refused <- vector("list", length(first)) # the evidence of a refused group
+  for (g in seq_along(first)) {
+    i <- first[[g]]
     evidence_index <- evidence_rows[[i]]
     ev <- lapply(evidence, function(column) column[[evidence_index]])
     policy <- resolve_policy_v1(
@@ -4032,18 +4046,12 @@ settle_policies_v1 <- function(columns, valid, evidence, evidence_rows,
       policy, ev$evidence_status,
       matcher_availability[[matcher_backend[[i]]]]
     )
-    policies[[i]] <- policy
+    policies[[g]] <- policy
     if (identical(policy$policy_reason, "claude_file_over_500000_bytes")) {
-      columns$policy_note[[i]] <- claude_refusal_note_v1(
-        ev, product_token[[i]]
-      )
-      refused_sources[[as.character(evidence_index)]] <-
-        claude_refusal_size_v1(ev)
-      refused_other <- refused_other ||
-        !claude_measured_token_v1(product_token[[i]])
+      refused[g] <- list(ev)
     }
     if (!is.null(outcome)) {
-      outcomes[[i]] <- outcome
+      outcomes[[g]] <- outcome
       next
     }
     # A cut body reaches here only under the google ruleset with the google
@@ -4062,10 +4070,22 @@ settle_policies_v1 <- function(columns, valid, evidence, evidence_rows,
         readable_body(ev$body, ev$body_truncated), agent
       ))
     }
-    needs_matcher[[i]] <- TRUE
-    source_of[[i]] <- evidence_index
-    body_cut[[i]] <- isTRUE(ev$body_truncated)
+    needs_matcher[members[[g]]] <- TRUE
+    source_of[members[[g]]] <- evidence_index
+    body_cut[members[[g]]] <- isTRUE(ev$body_truncated)
   }
+  # A refused row's note names its own token, so these go row by row.
+  policy_note <- columns$policy_note
+  for (k in which(lengths(refused)[group] > 0L)) {
+    i <- valid[[k]]
+    ev <- refused[[group[[k]]]]
+    policy_note[[i]] <- claude_refusal_note_v1(ev, product_token[[i]])
+    refused_sources[[as.character(evidence_rows[[i]])]] <-
+      claude_refusal_size_v1(ev)
+    refused_other <- refused_other ||
+      !claude_measured_token_v1(product_token[[i]])
+  }
+  columns$policy_note <- policy_note
   # Without a valid row the columns keep their own type too.
   if (length(valid) > 0L) {
     copied <- c("evidence_status", "error_stage", "error_class",
@@ -4075,8 +4095,8 @@ settle_policies_v1 <- function(columns, valid, evidence, evidence_rows,
               evidence[[column]][evidence_rows[valid]])
     })
   }
-  columns <- fill_columns_v1(columns, policies)
-  columns <- fill_columns_v1(columns, outcomes)
+  columns <- fill_columns_v1(columns, policies, valid, group)
+  columns <- fill_columns_v1(columns, outcomes, valid, group)
   list(
     columns = columns, needs_matcher = needs_matcher, source_of = source_of,
     body_cut = body_cut, readable_bodies = readable_bodies,

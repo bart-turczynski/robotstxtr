@@ -102,6 +102,8 @@
 
 * The `google` matcher no longer parses a file, or picks a crawler's lines, again for each URL you ask about (#149).
 
+* `robots_evaluate_text_v1()` answers a call with many URLs in less time than 0.3.1 did, when most of them are ordinary `http` or `https` URLs (#168).
+
 * A NUL byte ends its line for the `google` matcher, also in a fetched file, as in Google's open-source parser.
 
 * `as_legacy_robots_decisions_v1()` also takes a result that robotstxtr 0.3.1 saved (#146).
