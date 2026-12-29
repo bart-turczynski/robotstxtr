@@ -14,7 +14,10 @@
 # The 17 codes robotstxtr's own guard published pass through unchanged; ssrfr
 # adds "userinfo", "port", "parse", "multicast" and "reserved", which the
 # schema revision of 2026-11-05 admits. "downgrade" keeps its published name,
-# `https_downgrade`.
+# `https_downgrade`. "redirect-body", which a coming ssrfr has, is admitted by
+# the revision of 2026-12-29: a redirect refused because the request's body
+# cannot go along. robotstxtr sends only GET without a body, so it cannot
+# occur; if it does, it is a refusal like any other, never an allow or a deny.
 #
 # The `redirect_*` columns apply to a refusal of a redirect target (hop 2 and
 # later). Only "scheme" differs there: a non-HTTP(S) Location is a
@@ -30,11 +33,12 @@
 # IPv4 they wrap, and ISATAP around a private IPv4 even under a global prefix,
 # which a public ISATAP router can serve), and robotstxtr does not unwrap the
 # IPv4 to tell; "url_shape", how the URL is spelled; "redirect", the
-# downgrade. ssrfr publishes no class, so robotstxtr assigns one here, and a
-# test requires one on every admitted code with a safety reason, so a code
-# ssrfr adds fails until it is classed. Under `safety_level = "crawler"` an
-# address-class refusal is `evidence_status = unreachable_local`
-# (ROBO-jqwukcog); every other class stays `safety_refused` (ROBO-aoslfvnx).
+# downgrade and "redirect-body". ssrfr publishes no class, so robotstxtr
+# assigns one here, and a test requires one on every admitted code with a
+# safety reason, so a code ssrfr adds fails until it is classed. Under
+# `safety_level = "crawler"` an address-class refusal is `evidence_status =
+# unreachable_local` (ROBO-jqwukcog); every other class stays
+# `safety_refused` (ROBO-aoslfvnx).
 acquire_refusal_table <- function() {
   shared <- c(
     "loopback", "private", "link-local", "cloud-metadata", "shared",
@@ -43,7 +47,7 @@ acquire_refusal_table <- function() {
     "malformed-address", "numeric-literal", "scheme"
   )
   added <- c("userinfo", "port", "parse", "multicast", "reserved")
-  guarded <- c(shared, added)
+  guarded <- c(shared, added, "redirect-body")
   rows <- data.frame(
     code = c(guarded, "downgrade", "host-denied", "range-denied",
              "redirect-limit"),
@@ -74,7 +78,7 @@ acquire_refusal_table <- function() {
   rows$class[rows$code %in% address] <- "address"
   rows$class[rows$code %in% transition] <- "transition"
   rows$class[rows$code %in% url_shape] <- "url_shape"
-  rows$class[rows$code == "downgrade"] <- "redirect"
+  rows$class[rows$code %in% c("downgrade", "redirect-body")] <- "redirect"
   rows
 }
 
