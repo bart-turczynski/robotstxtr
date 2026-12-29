@@ -54,14 +54,16 @@ sp_outcome <- function(x) {
 
 # ADR 0001 section 3, by hand. An address code says the target is internal. A
 # transition code does not: 6to4 and Teredo are refused whatever IPv4 address
-# they wrap. A shape code is about the URL.
+# they wrap. A shape code is about the URL, and `redirect-body` about the
+# request.
 sp_codes <- list(
   address = c("loopback", "private", "link-local", "cloud-metadata", "shared",
               "unspecified", "this-network", "multicast", "reserved",
               "ipv4-mapped", "ipv4-translated", "ipv4-compatible", "nat64"),
   transition = c("6to4", "teredo", "isatap"),
   shape = c("userinfo", "port", "parse", "numeric-literal",
-            "malformed-address")
+            "malformed-address"),
+  redirect = "redirect-body"
 )
 
 test_that("only a crawler's address refusal is unreachable_local", {
@@ -96,10 +98,11 @@ test_that("every refusal ssrfr can give is accounted for", {
   # of its own, so those two, like an unknown code, must never pass for a
   # result.
   never <- c("host-denied", "range-denied")
-  expect_setequal(
-    c(unlist(sp_codes), "scheme", "downgrade", "redirect-limit", never),
-    ssrfr::ssrf_vocabulary("reason_codes")$code
-  )
+  known <- c(unlist(sp_codes), "scheme", "downgrade", "redirect-limit", never)
+  codes <- ssrfr::ssrf_vocabulary("reason_codes")$code
+  # ssrfr 1.1.0 does not have this code yet.
+  absent <- setdiff("redirect-body", codes)
+  expect_setequal(setdiff(known, absent), codes)
   for (code in c(never, "no-such-code")) {
     sp_local_refusal(code, 1L)
     expect_error(robots_fetch("http://a/"),

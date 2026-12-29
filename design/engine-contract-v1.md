@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-26.3`
+- Schema revision: `2026-12-29.1`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -132,6 +132,11 @@ changed:
 Schema revision `2026-12-26.3` (#127, #76) publishes a new `group_selection`
 value, `exact_or_suffix_only`, for `adidxbot`, and a new matcher revision of the
 Bing library. No column, type or order changed.
+
+Schema revision `2026-12-29.1` adds `redirect-body` to the values of
+`safety_block_reason`, a reason code of a coming ssrfr. No request that
+robotstxtr makes can get it (`engine-profiles.md` section 2). No column, type or
+order changed.
 
 ## Redirect limit and connect timeout
 

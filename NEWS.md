@@ -108,7 +108,7 @@
 
 * `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
 
-* The contract's schema revision is `2026-12-26.3`; it was `2026-08-25.1`.
+* The contract's schema revision is `2026-12-29.1`; it was `2026-08-25.1`.
 
 ## Fetching
 

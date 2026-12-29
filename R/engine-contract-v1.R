@@ -10,6 +10,11 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-29.1: the evidence `safety_block_reason` set gains "redirect-body",
+# a reason code of a coming ssrfr (design/engine-profiles.md section 2). No
+# request robotstxtr makes can get it. Both facades share the evidence schema,
+# so both revisions moved.
+#
 # 2026-12-26.3: robotstxtbing 0.5.0 (#127, #76): `adidxbot` also selects a
 # group whose value is its name followed by a dot or a digit, so its mode is
 # `exact_or_suffix_only`, a new `group_selection` value, in place of
@@ -286,7 +291,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-26.3"
+  "2026-12-29.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -301,7 +306,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-26.3"
+  "2026-12-29.1"
 }
 
 engine_rulesets_v1 <- function() {

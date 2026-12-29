@@ -64,8 +64,10 @@ own guard (`R/ssrf.R`, removed): `loopback`, `private`, `link-local`, `cloud-met
 maps), PLUS `https_downgrade` (ssrfr's `downgrade`). Schema revision `2026-11-05.1` (ROBO-jbralthm,
 the switch to `ssrfr`) adds the refusals ssrfr makes that the old guard did not: `userinfo` (a redirect
 `Location` carrying credentials), `port` (port 0), `parse` (a URL the WHATWG and libcurl parsers
-read differently, a zoned IPv6 literal, an invalid `xn--` label), `multicast` and `reserved`. The
-mapping from ssrfr's reason codes is data in `R/acquire-map.R`; ssrfr's `host-denied` and
+read differently, a zoned IPv6 literal, an invalid `xn--` label), `multicast` and `reserved`. Schema
+revision `2026-12-29.1` adds `redirect-body`, a reason code of a coming ssrfr: a redirect refused
+because the request's body cannot go along. robotstxtr sends only `GET` without a body, so no fetch
+of its own gets it. The mapping from ssrfr's reason codes is data in `R/acquire-map.R`; ssrfr's `host-denied` and
 `range-denied` are not admitted, since robotstxtr's policy states no deny rules. `body_truncated` is
 `TRUE` only for a 2xx body over the ceiling, which ssrfr's `truncate_body` returns as its first
 `max_bytes` bytes (`termination_reason = ceiling`, so `evidence_status = incomplete`; ROBO-ldpahknv); a
@@ -87,7 +89,7 @@ means `unreachable_local` (§3a; schema revision `2026-11-11.1`, ROBO-jqwukcog).
 | `redirect_over_budget` | `terminal_redirect_reason = over_budget` | §3 engine exhaustion rule |
 | `transport_fail` | DNS/connect/TLS/timeout/reset/chunk (`transport_error_kind` set), or a limit or check of our own (`error_class = "robots_client_limit"`); never with a `safety_block_reason` | §4 network, TLS and own-limit rows |
 | `unreachable_local` | under `safety_level = crawler` only: an address-class refusal (`safety_block_reason` kept; no connection made; §3a) | §4 `unreachable_local` row (same cells as the network row) |
-| `safety_refused` | refused for safety, reachability unknown. Under `safety_level = strict`: any ssrfr refusal incl. HTTPS→HTTP downgrade; under `crawler`: URL-shape refusals (`scheme`, `userinfo`, `port`, `parse`, `numeric-literal`, `malformed-address`) and the transition codes `6to4`, `teredo`, `isatap` (ROBO-aoslfvnx) | never allow/deny; §3a (ADR 0001); sitemapr ADR-003 governs the guard |
+| `safety_refused` | refused for safety, reachability unknown. Under `safety_level = strict`: any ssrfr refusal incl. HTTPS→HTTP downgrade; under `crawler`: URL-shape refusals (`scheme`, `userinfo`, `port`, `parse`, `numeric-literal`, `malformed-address`), the transition codes `6to4`, `teredo`, `isatap` (ROBO-aoslfvnx) and `redirect-body` | never allow/deny; §3a (ADR 0001); sitemapr ADR-003 governs the guard |
 | `not_applicable` | the row's URL or token was refused as input, so there is no evidence to read | `policy_status` / `matcher_status` = `not_evaluated`, `reason` `input_invalid`; `url_decision` absent |
 
 `evidence_status` is the ADR-009 §2 versioned set; `source_kind` (a separate fact) distinguishes where
