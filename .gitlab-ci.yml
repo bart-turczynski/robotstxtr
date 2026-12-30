@@ -1,4 +1,4 @@
-# GitLab CI for robotstxtr: fleet-ci's template, pinned by commit SHA (seor
+# GitLab CI for robotstxtr: fleet-ci's template, pinned by commit SHA (rseo
 # ADR 0012, fleet-ci README "The CI template"). The template owns the event
 # table, the jobs and the images; this file sets only the package's switches
 # and adds its x-floor and x-macos jobs. A push to main or a branch, and a
@@ -115,9 +115,8 @@ coverage:
 #   retries, fails the job there. Once CRAN serves the fixed rurl, put rurl
 #   back in the CRAN list and drop RURL_SHA, the fetch and this item.
 # - Only what the check needs is installed: the hard dependencies, the test
-#   and vignette Suggests, and rcmdcheck. rosv serves only the OSV audit,
-#   which runs in osv-audit alone, so _R_CHECK_FORCE_SUGGESTS_=false lets
-#   --as-cran report it as a NOTE instead of stopping.
+#   and vignette Suggests, and rcmdcheck. _R_CHECK_FORCE_SUGGESTS_=false lets
+#   --as-cran report a missing one as a NOTE instead of stopping.
 # - Vignettes are neither built nor checked: no pandoc in this image.
 # - No hostile locales are built, so the case-folding legs skip here;
 #   t2-locale and the local gate run them.

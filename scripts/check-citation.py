@@ -33,7 +33,7 @@ WHAT IT CHECKS.
 WHAT IT DOES NOT CHECK, ON PURPOSE.
 
 * `codemeta.json` is out of scope here. `scripts/check-bugreports.py` holds
-  its `issueTracker` equal to `BugReports:` (seor ADR 0011,
+  its `issueTracker` equal to `BugReports:` (rseo ADR 0011,
   https://gitlab.com/bart-turczynski/seor/-/blob/main/design/adr/0011-bugreports-names-work-items.md).
 * Nothing here touches the network. Whether a declared URL resolves is a fact
   about the rest of the world; `R CMD check --as-cran` already fetches declared

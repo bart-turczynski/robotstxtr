@@ -39,7 +39,7 @@ repos:
       # reformatted. Snapshot output can also carry meaningful trailing spaces
       # from column padding.
       #
-      # .fleet-ci/ is fleet-ci's bin/vendor output, which seor's fleet checker
+      # .fleet-ci/ is fleet-ci's bin/vendor output, which rseo's fleet checker
       # requires byte for byte; re-run bin/vendor rather than editing it.
       #
       # design/robotstxtbing-v2-spec.md is a verbatim copy of robotstxt-cpp-bing's
@@ -112,7 +112,7 @@ repos:
         stages: [pre-push]
       # CITATION.cff `version:` and .zenodo.json `"version"` name the release
       # DESCRIPTION's Version names, and every URL they declare is in
-      # DESCRIPTION's URL: field (seor design/adr/0001). It runs on every push,
+      # DESCRIPTION's URL: field (rseo design/adr/0001). It runs on every push,
       # whatever the gate's tier; T2's citation-version job runs it again. Its
       # self-test, which the former citation-version job ran on every push to
       # main, runs when the script changes.
@@ -132,7 +132,7 @@ repos:
         stages: [pre-push]
       # DESCRIPTION's BugReports: and every tracker link (codemeta.json,
       # .bestpractices.json, CONTRIBUTING.md, SECURITY.md) name /-/work_items,
-      # and no human-facing file may carry a /-/issues link (seor ADR 0011,
+      # and no human-facing file may carry a /-/issues link (rseo ADR 0011,
       # https://gitlab.com/bart-turczynski/seor/-/blob/main/design/adr/0011-bugreports-names-work-items.md).
       # It reads _pkgdown.yml too, so it runs on every push, whatever the
       # gate's tier. Stdlib Python and offline. Its self-test runs when the
@@ -153,8 +153,8 @@ repos:
         stages: [pre-push]
       # NEWS.md bullets are one terse line: check-news.py refuses a bullet
       # that wraps, runs past its word limit or names only housekeeping, and
-      # any Internal heading (seor design/fleet-standard.md, "NEWS.md
-      # bullets"; SEOR-mjrpwnqz). Ported byte for byte from seor; stdlib
+      # any Internal heading (rseo design/fleet-standard.md, "NEWS.md
+      # bullets"; SEOR-mjrpwnqz). Ported byte for byte from rseo; stdlib
       # Python and offline, wired the same way as check-citation. Its
       # self-test runs when the script changes.
       - id: news-terse

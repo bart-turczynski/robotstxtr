@@ -1,7 +1,7 @@
 # robotstxtr's CRAN release deltas
 
 Follow the fleet checklist,
-[seor `design/release-checklist.md`](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/release-checklist.md).
+[rseo `design/release-checklist.md`](https://gitlab.com/bart-turczynski/seor/-/blob/main/design/release-checklist.md).
 robotstxtr's deltas:
 
 - **Step 5: run every gate first.** The local gate's full tier runs every

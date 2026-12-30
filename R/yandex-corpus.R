@@ -141,26 +141,6 @@ yandex_corpus_serialize <- function(records) {
   paste0(json, "\n")
 }
 
-#' Read the installed Yandex conformance corpus.
-#'
-#' Parses cases.json into a structured list of records (one per accepted case).
-#' Fully offline; consumes the installed package tree by default.
-#'
-#' @param dir Corpus directory. Defaults to the installed corpus.
-#' @return A list of parsed case records.
-#' @keywords internal
-#' @noRd
-read_yandex_corpus <- function(dir = yandex_corpus_dir()) {
-  if (!requireNamespace("jsonlite", quietly = TRUE)) {
-    stop("The 'jsonlite' package is required to read the Yandex corpus.")
-  }
-  cases_path <- file.path(dir, "cases.json")
-  if (!file.exists(cases_path)) {
-    stop(sprintf("Yandex corpus cases.json not found: %s", cases_path))
-  }
-  jsonlite::fromJSON(cases_path, simplifyVector = FALSE)
-}
-
 #' Fail-closed offline validator for the Yandex conformance corpus.
 #'
 #' Verifies the installed corpus without any sibling checkout or network

@@ -215,15 +215,22 @@ bing_name_suffixes <- list(bingbot = charToRaw("/ *.0123456789"),
 bing_agent_reading <- function(value) {
   low <- ascii_lower_raw_v1(value)
   for (reading in names(bing_name_suffixes)) {
-    name <- charToRaw(reading)
-    n <- length(name)
-    if (length(low) >= n && identical(low[seq_len(n)], name) &&
-          (length(low) == n ||
-             low[[n + 1L]] %in% bing_name_suffixes[[reading]])) {
+    if (bing_value_names(low, reading)) {
       return(reading)
     }
   }
   "canonical"
+}
+
+# Whether the lower-case User-agent value `low` (raw) is the name `reading`,
+# alone or followed by one of its bing_name_suffixes.
+bing_value_names <- function(low, reading) {
+  name <- charToRaw(reading)
+  n <- length(name)
+  if (length(low) < n || !identical(low[seq_len(n)], name)) {
+    return(FALSE)
+  }
+  length(low) == n || low[[n + 1L]] %in% bing_name_suffixes[[reading]]
 }
 
 # How the package's Bing matcher reads each line of `raw_lines` (Google's

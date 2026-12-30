@@ -1,6 +1,6 @@
 # robotstxtr's CI
 
-robotstxtr runs fleet-ci's tiered CI (seor ADR 0012). `.gitlab-ci.yml`
+robotstxtr runs fleet-ci's tiered CI (rseo ADR 0012). `.gitlab-ci.yml`
 includes fleet-ci's `templates/r-package.yml`, pinned by commit SHA (v1.6.0
 plus the sanitizer cache, the short C run and the gate on a server, `949421cd`), and sets package variables and two jobs of its own: `x-floor`,
 in place of the template's `t2-floor` (`FLEET_FLOOR: "false"`; "Gaps
@@ -138,7 +138,7 @@ missing credential is an error.
 ## Runner
 
 Every job but `x-macos` runs on robotstxtr's own project runner, a
-self-hosted Docker runner on one Mac (`mac-docker`, seor
+self-hosted Docker runner on one Mac (`mac-docker`, rseo
 `design/adr/0003-fleet-ci-runs-on-self-hosted-runners.md`).
 The template's jobs carry no `tags:`, and that runner also runs untagged
 jobs, so the former `default: tags: [local-docker]` is gone. The tag existed
@@ -147,7 +147,7 @@ disabled for robotstxtr (project setting `shared_runners_enabled` false, read
 2026-10-30), so an untagged job has only the project runner to land on. A
 scheduled or release pipeline started while the Mac sleeps waits, queued; it
 has not passed. The images come from fleet-ci's private registry, pulled
-with the job token (seor ADR 0013).
+with the job token (rseo ADR 0013).
 
 **`t2-sanitizers` runs on the CI server** (tag `ci-server`; infra-ci README,
 "The CI server"), since 2026-12-25. It runs R-hub's clang-asan container, an
