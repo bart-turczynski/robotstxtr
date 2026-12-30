@@ -131,7 +131,9 @@ url_disagreement_not_available_custom_v1 <- function() {
 #   scheme  http or https, in lower case
 #   host    labels of lower-case ASCII letters and digits, with single hyphens
 #           inside, the last one starting with a letter: no IPv4 or IPv6
-#           address, no punycode, no userinfo, no port
+#           address, no punycode, no userinfo
+#   port    none, or 1 to 65535 with no leading zero, other than the scheme's
+#           own default, which WHATWG leaves out
 #   path    there is one; it and the query hold only characters RFC 3986 allows
 #           there and the URL Standard doesn't escape there (which leaves out
 #           "'" in a query), and "%" only before two hex digits
@@ -143,8 +145,11 @@ url_plain_v1 <- function(url) {
     nchar(url, type = "bytes") <= url_disagreement_max_bytes_v1()
   known[known] <- grepl(
     paste0(
-      "^https?://(?:[a-z0-9]++(?:-[a-z0-9]++)*+[.])*+",
+      "^http(?:(?!://[^/:]*+:80/)|s(?!://[^/:]*+:443/))://",
+      "(?:[a-z0-9]++(?:-[a-z0-9]++)*+[.])*+",
       "[a-z][a-z0-9]*+(?:-[a-z0-9]++)*+",
+      "(?::(?:[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}",
+      "|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))?",
       "/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*+",
       "(?:[?][A-Za-z0-9._~!$&()*+,;=:@%/?-]*+)?\\z"
     ),
@@ -236,21 +241,7 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
                                              decision_only = FALSE) {
   if (!is.null(url_steps) &&
         !identical(url_steps, url_steps_default_v1(url_normalization))) {
-    notice <- url_steps_notice_v1(url_steps)
-    reading <- url_steps_reading_v1(url_steps)
-    if (!is.null(reading)) {
-      out <- preprocess_matcher_url_unique_v1(
-        url, reading, decision_only = decision_only
-      )
-      out$note <- url_note_with_notice_v1(out$note, url, notice)
-      return(out)
-    }
-    selected <- custom_matcher_urls_v1(url, url_steps, notice)
-    return(list(
-      url = url, url_normalization = "custom",
-      matcher_url = selected$url, note = selected$note,
-      rfc3986_url = NULL, whatwg_url = NULL, whatwg_failed = NULL
-    ))
+    return(preprocess_custom_steps_v1(url, url_steps, decision_only))
   }
   if (url_normalization %in% agent_preset_ids_v1()) {
     selected <- agent_matcher_urls_v1(url, url_normalization)
@@ -281,6 +272,25 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     matcher_url = selected$url, note = selected$note,
     rfc3986_url = rfc3986$url, whatwg_url = whatwg$url,
     whatwg_failed = whatwg$failed, plain = plain
+  )
+}
+
+# preprocess_matcher_url_unique_v1() for a `url_steps` list of the caller's.
+preprocess_custom_steps_v1 <- function(url, url_steps, decision_only) {
+  notice <- url_steps_notice_v1(url_steps)
+  reading <- url_steps_reading_v1(url_steps)
+  if (!is.null(reading)) {
+    out <- preprocess_matcher_url_unique_v1(
+      url, reading, decision_only = decision_only
+    )
+    out$note <- url_note_with_notice_v1(out$note, url, notice)
+    return(out)
+  }
+  selected <- custom_matcher_urls_v1(url, url_steps, notice)
+  list(
+    url = url, url_normalization = "custom",
+    matcher_url = selected$url, note = selected$note,
+    rfc3986_url = NULL, whatwg_url = NULL, whatwg_failed = NULL
   )
 }
 
