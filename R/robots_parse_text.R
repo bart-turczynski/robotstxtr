@@ -19,16 +19,18 @@
 #' @param robots_txt The contents of the robots.txt file, not its path or URL:
 #'   one string, or a raw vector of its bytes. To read a file:
 #'   `readBin(file, "raw", file.size(file))`. For a fetched file, use
-#'   `robots$body[[1]]` of a [robots_fetch()] result.
+#'   `robots$body[[1]]` of a [robots_fetch()] result. Where its
+#'   `robots$body_truncated` is `TRUE`, the body was cut at `max_bytes`, and its
+#'   last line can be part of a line; it is listed as if it were whole.
 #' @param reader Whose reading to show: `"google"` (the default), `"bing"`
 #'   (as Bingbot reads the file) or `"yandex"`. The other readers of
 #'   [robots_evaluate_text_v1()] are an error of class
 #'   `robotstxtr_invalid_reader`: the `rfc9309` matcher does not list the
 #'   lines it reads, and `chatgpt`, `claude` and `gemini` use Google's parser.
 #'
-#' @return A list of data frames. Each has one row for each line of the file
-#'   that it lists, in file order; only `readers` always has one row. `line` is
-#'   the line's number, from 1.
+#' @return A list of data frames. `groups` has one row for each group,
+#'   `readers` one row in all, and each other table one row for each line it
+#'   lists, in file order. `line` is the line's number, from 1.
 #'   * `groups`: `group_id`, from 1; `group_agents`, a list column with the
 #'     values of the group's `User-agent` lines as written; and `line`, its
 #'     first `User-agent` line. A crawler can have several groups.
@@ -42,13 +44,14 @@
 #'     under `"bing"`, with `group_id` `NA`; it applies to no crawler.
 #'   * `sitemaps`: `value` and `line`. The values are as written, not
 #'     checked. They belong to the file, not to a group.
-#'   * `crawl_delays`: `group_id`, the group that is open at the line, `NA`
-#'     when none is; `value`, as written; `seconds`, the value as a number,
-#'     `NA` when it isn't one; `used_by_reader`; and `line`. The parsers of
-#'     Google and Yandex ignore `Crawl-delay`, so under both `used_by_reader`
-#'     is always `FALSE`. Under `"bing"` it is `TRUE` for a line in a group
-#'     whose value is a whole number, the only kind that this package's Bing
-#'     parser takes. When a group has several values, all are listed.
+#'   * `crawl_delays`: `group_id`, the group that is open at the line, `NA` when
+#'     none is; `value`, as written; `seconds`, the value as a number, `NA` when
+#'     it isn't one or is too large for R; `used_by_reader`; and `line`. The
+#'     parsers of Google and Yandex ignore `Crawl-delay`, so under both
+#'     `used_by_reader` is always `FALSE`. Under `"bing"` it is `TRUE` for a
+#'     line in a group whose value this package's Bing parser takes: digits
+#'     only, so not `5.0`, and at most 4294967295. When a group has several
+#'     values, all are listed.
 #'   * `other_lines`: `name`, `value` and `line` of the other lines the
 #'     reader reports. `"google"` and `"bing"` report any line that is not a
 #'     rule, a group's `User-agent` line, blank or a comment. But `"google"`
@@ -65,10 +68,12 @@
 #'     listed in full.
 #'
 #' @section Bytes that are not text:
-#' Values are UTF-8 text. A byte that is not part of valid UTF-8 is written as
-#' a backslash, `x` and two hexadecimal digits, such as `\xE9`, and so is a
-#' NUL byte, which R text cannot hold. A file can also hold those four
-#' characters themselves; `line` then leads you to the line in the file.
+#' Values are UTF-8 text. A byte that is not part of valid UTF-8 is written as a
+#' backslash, `x` and two hexadecimal digits, such as `\xE9`, and so is a NUL
+#' byte, which R text cannot hold. A file can also hold those four characters
+#' themselves; `line` then leads you to the line in the file. Google's parser
+#' ends a line at a NUL byte and after 16,663 bytes, so under `"google"` a value
+#' stops there.
 #'
 #' @seealso [robots_validate_text()] for a file's mistakes,
 #'   [robots_inspect_user_agents()] for the crawlers it names, and
@@ -173,7 +178,10 @@ parse_text_delays <- function(rows, inventory, reader) {
   number <- grepl("^([0-9]+([.][0-9]*)?|[.][0-9]+)$", rows$value,
                   useBytes = TRUE)
   seconds <- rep(NA_real_, nrow(rows))
-  seconds[number] <- as.numeric(rows$value[number])
+  # R reads a number with hundreds of decimals as Inf or NaN, so they are cut.
+  seconds[number] <- as.numeric(sub("([.][0-9]{20})[0-9]+$", "\\1",
+                                    rows$value[number], useBytes = TRUE))
+  seconds[!is.finite(seconds)] <- NA_real_
   # Google and Yandex ignore the line; Bing's parser names each value it
   # can't read.
   refused <- found$line[found$code %in% c(

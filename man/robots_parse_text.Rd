@@ -10,7 +10,9 @@ robots_parse_text(robots_txt, reader = "google")
 \item{robots_txt}{The contents of the robots.txt file, not its path or URL:
 one string, or a raw vector of its bytes. To read a file:
 \code{readBin(file, "raw", file.size(file))}. For a fetched file, use
-\code{robots$body[[1]]} of a \code{\link[=robots_fetch]{robots_fetch()}} result.}
+\code{robots$body[[1]]} of a \code{\link[=robots_fetch]{robots_fetch()}} result. Where its
+\code{robots$body_truncated} is \code{TRUE}, the body was cut at \code{max_bytes}, and its
+last line can be part of a line; it is listed as if it were whole.}
 
 \item{reader}{Whose reading to show: \code{"google"} (the default), \code{"bing"}
 (as Bingbot reads the file) or \code{"yandex"}. The other readers of
@@ -19,9 +21,9 @@ one string, or a raw vector of its bytes. To read a file:
 lines it reads, and \code{chatgpt}, \code{claude} and \code{gemini} use Google's parser.}
 }
 \value{
-A list of data frames. Each has one row for each line of the file
-that it lists, in file order; only \code{readers} always has one row. \code{line} is
-the line's number, from 1.
+A list of data frames. \code{groups} has one row for each group,
+\code{readers} one row in all, and each other table one row for each line it
+lists, in file order. \code{line} is the line's number, from 1.
 \itemize{
 \item \code{groups}: \code{group_id}, from 1; \code{group_agents}, a list column with the
 values of the group's \code{User-agent} lines as written; and \code{line}, its
@@ -36,13 +38,14 @@ empty one, and for a value that is not UTF-8 or holds a NUL byte under
 under \code{"bing"}, with \code{group_id} \code{NA}; it applies to no crawler.
 \item \code{sitemaps}: \code{value} and \code{line}. The values are as written, not
 checked. They belong to the file, not to a group.
-\item \code{crawl_delays}: \code{group_id}, the group that is open at the line, \code{NA}
-when none is; \code{value}, as written; \code{seconds}, the value as a number,
-\code{NA} when it isn't one; \code{used_by_reader}; and \code{line}. The parsers of
-Google and Yandex ignore \code{Crawl-delay}, so under both \code{used_by_reader}
-is always \code{FALSE}. Under \code{"bing"} it is \code{TRUE} for a line in a group
-whose value is a whole number, the only kind that this package's Bing
-parser takes. When a group has several values, all are listed.
+\item \code{crawl_delays}: \code{group_id}, the group that is open at the line, \code{NA} when
+none is; \code{value}, as written; \code{seconds}, the value as a number, \code{NA} when
+it isn't one or is too large for R; \code{used_by_reader}; and \code{line}. The
+parsers of Google and Yandex ignore \code{Crawl-delay}, so under both
+\code{used_by_reader} is always \code{FALSE}. Under \code{"bing"} it is \code{TRUE} for a
+line in a group whose value this package's Bing parser takes: digits
+only, so not \code{5.0}, and at most 4294967295. When a group has several
+values, all are listed.
 \item \code{other_lines}: \code{name}, \code{value} and \code{line} of the other lines the
 reader reports. \code{"google"} and \code{"bing"} report any line that is not a
 rule, a group's \code{User-agent} line, blank or a comment. But \code{"google"}
@@ -74,10 +77,12 @@ name, and the same file can give other rows for another one.
 }
 \section{Bytes that are not text}{
 
-Values are UTF-8 text. A byte that is not part of valid UTF-8 is written as
-a backslash, \code{x} and two hexadecimal digits, such as \verb{\\xE9}, and so is a
-NUL byte, which R text cannot hold. A file can also hold those four
-characters themselves; \code{line} then leads you to the line in the file.
+Values are UTF-8 text. A byte that is not part of valid UTF-8 is written as a
+backslash, \code{x} and two hexadecimal digits, such as \verb{\\xE9}, and so is a NUL
+byte, which R text cannot hold. A file can also hold those four characters
+themselves; \code{line} then leads you to the line in the file. Google's parser
+ends a line at a NUL byte and after 16,663 bytes, so under \code{"google"} a value
+stops there.
 }
 
 \examples{

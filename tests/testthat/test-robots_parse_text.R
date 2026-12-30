@@ -126,6 +126,18 @@ test_that("a Crawl-delay value is a number only when it is written as one", {
   }
 })
 
+test_that("a Crawl-delay value with hundreds of digits is read right", {
+  values <- c(paste0("1.", strrep("0", 400L)), paste0("2.5", strrep("3", 400L)),
+              paste0(strrep("0", 400L), "7"), strrep("9", 400L))
+  text <- paste(c("User-agent: *", paste("Crawl-delay:", values)),
+                collapse = "\n")
+  for (reader in parse_text_readers) {
+    x <- robots_parse_text(text, reader)$crawl_delays
+    expect_identical(x$value, values)
+    expect_equal(x$seconds, c(1, 2.5 + 1 / 30, 7, NA))
+  }
+})
+
 test_that("values are UTF-8 text, with any other byte escaped", {
   body <- pt_body("User-agent: a", as.raw(0xe9), "\nDisallow: /",
                   as.raw(c(0xc3, 0xa9, 0xe9)), "b\nSitemap: /",

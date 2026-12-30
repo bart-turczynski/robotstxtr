@@ -154,8 +154,8 @@ said$sitemaps
 
 It differs from `parse_robotstxt()` in four ways:
 
-- It has one row for each line of the file, with its line number, where
-  `parse_robotstxt()` repeats a rule for each agent of its group. To get one
+- It lists each rule once, with its line number, where `parse_robotstxt()`
+  repeats a rule for each agent of its group. To get one
   row for each agent and rule, join the tables by `group_id`:
 
 ```{r}
