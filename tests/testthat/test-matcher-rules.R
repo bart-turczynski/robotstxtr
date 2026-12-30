@@ -485,6 +485,16 @@ test_that("a user name in the URL, `;` included, is no part of the path", {
 
 # --- The points that RFC 9309 leaves open -------------------------------------
 
+test_that("rfc9309 reads 512,000 bytes, up to the last one", {
+  # Section 4.3: a rule that ends the 512,000th byte counts.
+  start <- "User-agent: *\n#"
+  rule <- "\nDisallow: /a\n"
+  fill <- strrep("x", 512000L - nchar(start) - nchar(rule))
+  body <- charToRaw(paste0(start, fill, rule))
+  expect_length(body, 512000L)
+  expect_identical(mr_letter(mr_rows(body, "/a", "rfc9309")), "D")
+})
+
 test_that("rfc9309 names the open point that its answer rests on", {
   # design/rfc9309-matcher.md section 4: the reader's own reading decides, and
   # the point is named where another reading would decide otherwise.
