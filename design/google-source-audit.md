@@ -43,21 +43,22 @@ answer here is the library's.
 ## Where the families live now
 
 The committed fixtures are `gf_cases()` in
-`tests/testthat/fixtures/google-fidelity-deehqhlc/cases.R`. Each promoted case
-carries its scratch id as a trailing comment, and
-`tests/testthat/test-google-fidelity-deehqhlc.R` pins every robotstxtr Google
-path against the reference answer it records; `dev/google-fidelity/differential.R`
-re-derives those answers from a reference binary (`design/engine-profiles.md`
-§5b).
+`dev/google-fidelity/fixtures/cases.R`. Each promoted case
+carries its scratch id as a trailing comment. `dev/google-fidelity/differential.R`,
+run by hand, re-derives the recorded answers from a reference binary and compares
+every robotstxtr Google path with them (`design/engine-profiles.md` §5b). The
+test that ran the cases in the suite was retired on 2026-12-11. The table names
+the test that holds a rule now; "newly pinned" and "already covered" are the
+words of the day of the audit.
 
 | Scratch family (cases) | Disposition | Where |
 |---|---|---|
 | index (39): index-0 to index-29, index-priority-tie, index-priority-loses, index-asymmetry, review-index-95 to review-index-100 | ROBO-yuqtnqbj's | the `index` family; the promoted cases name their scratch ids. That ticket disposes of the rest |
-| bom (7): bom-33 to bom-39 | already covered | the partial-BOM note in `test-prefix-key-xglcoagv.R` ("a leading BOM is not part of the first key"), `test-misplaced-bom-atkmqcov.R`, gf `eol-bom` and `eol-bom-crlf` |
-| keys (8): key-Disallow, key-Disallowed, key-Disallowance, key-DisallowAITraining, key-DissallowXYZ, key-DisalowSuffix, key-Disallox, key-XDisallow | already covered | `test-prefix-key-xglcoagv.R`, `test-engine-disagreements-glssaxva.R` classes 13 and 14 (`design/engine-disagreements.md`), gf `typo-*` |
-| groups (9): group-54 to group-62 | already covered | `test-wildcard-inheritance-gfjotdrr.R`, `test-engine-disagreements-glssaxva.R` class 1 |
-| agents (11): ua-63 to ua-69 | already covered | gf `ua-*`, `test-user-agent-cut-zvhrayhx.R`, `test-user-agent-cut-effect-txnzyugl.R` |
-| agents: star-70 to star-73 | already covered | "`*` followed by any isspace byte is global, as in the matcher" in `test-wildcard-inheritance-gfjotdrr.R` |
+| bom (7): bom-33 to bom-39 | already covered | `test-edge-decisions.R` ("a byte-order mark is skipped once, at the start of the file"), `test-matcher-rules.R`, gf `eol-bom` and `eol-bom-crlf` |
+| keys (8): key-Disallow, key-Disallowed, key-Disallowance, key-DisallowAITraining, key-DissallowXYZ, key-DisalowSuffix, key-Disallox, key-XDisallow | already covered | `test-matcher-rules.R`, classes 13 and 14 (`design/engine-disagreements.md`), gf `typo-*` |
+| groups (9): group-54 to group-62 | already covered | `test-edge-decisions.R` ("groups bind the crawlers their User-agent lines name"), `test-matcher-rules.R` |
+| agents (11): ua-63 to ua-69 | already covered | gf `ua-*`, `test-user-agent-cut.R`, `test-matcher-rules.R` |
+| agents: star-70 to star-73 | already covered | `test-matcher-rules.R` |
 | escapes (8): escape-74 to escape-81 | already covered | gf `target` family |
 | lines (6): eol-89 to eol-92 | already covered | gf `eol-*` |
 | lines: nul-ua, nul-value | already covered, with a caveat | gf `nul` family (class 5, resolved). The scratch NUL cases went through robotstxtr's acquired-body decoding before the text facade; the public text API takes no embedded NUL, so they test the fetched paths' decoding, not the text API |
@@ -67,8 +68,8 @@ re-derives those answers from a reference binary (`design/engine-profiles.md`
 | colon: colon-48 | already covered | gf `typo-no-colon` (`Disallow /x` blocks `/x`) |
 | colon: colon-50, colon-53, review-whitespace-114 and 115 | newly pinned | gf `whitespace` |
 | priority: review-star-107 to 109, wildcard-83, wildcard-84 | newly pinned | gf `priority` |
-| priority: wildcard-82 | already covered | `wc-star-vs-allow` in `test-library-comparison-dqqkvwts.R` (`design/library-comparison.md` class 9) |
-| url: review-userinfo-116, review-userinfo-117 | newly pinned on the legacy paths | gf `userinfo`; v1 and Bing/Yandex already in `test-url-preprocessing-bnvdmdjr.R` |
+| priority: wildcard-82 | already covered | `wc-star-vs-allow` in `dev/library-comparison/fixtures/classes/` (`design/library-comparison.md` class 9) |
+| url: review-userinfo-116, review-userinfo-117 | newly pinned on the legacy paths | gf `userinfo`; the path that each matcher gets: `test-rfc9309-schemeless-target.R` |
 
 The newly pinned families, in the reference's words:
 
@@ -149,8 +150,7 @@ same inputs, and the record does not mix them with it:
   (ADR 0002, `url_normalization`), which is preprocessing, not screening. The
   fetch side is separate again: `robots_origin` builds the robots.txt URL
   without userinfo, and a redirect that carries credentials is refused as
-  `userinfo` ("a redirect carrying credentials is refused as userinfo",
-  `test-acquire-jbralthm.R`).
+  `userinfo` (`test-fetch-wire.R`).
 - **Byte decoding and application limits.** A fetched body is decoded before
   matching (the NUL cases above); the 512,000-byte window and the `max_bytes`
   cut are application limits (§5b classes 2 and 3, §7). The 16,663-byte line
@@ -180,11 +180,11 @@ are still to be asked, is in [tester-shape-coverage.md](tester-shape-coverage.md
 
 ## Pins
 
-- `tests/testthat/test-google-fidelity-deehqhlc.R` covers every gf case this record names on
+- `dev/google-fidelity/differential.R` runs every gf case this record names on
   every robotstxtr Google path: the `v1_text` rows under every ruleset,
   `allowed_by_robots_text()`, `allowed_by_robots_url()` and
   `robots_evaluate_url_v1()`, save the `userinfo` cases, which run on the two
   legacy paths only (`gf_given_url_paths`).
-- `tests/testthat/test-google-source-audit-zjkemhjf.R` pins the Bing and
-  Yandex backends' current answers on the same cases, each with its own
-  ruleset.
+- No test holds the Bing and Yandex backends' answers on the same cases since
+  2026-12-11. `tests/testthat/test-matcher-rules.R` holds the rules that the
+  cases turn on, for each of the four matchers.

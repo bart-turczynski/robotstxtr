@@ -147,5 +147,5 @@ vendored file against the manifest), the manifest and identity tests, the
 facade tests and the Google and Bing non-regression suite. Expectations that
 pinned 0.2.0 behavior the payload intentionally changes are re-pinned to the
 new exact values; none is loosened. The corpus provenance cross-check
-(`test-yandex-identity-fidelity-huhaxrtp.R`) passes again once the compact
+(`verify_yandex_corpus()`, now run by `test-spec-vendor-corpora.R`) passes again once the compact
 corpus is projected at this pin.

@@ -9,6 +9,9 @@ This is the BI7 "final MUST audit" record for the activated Bing matcher
 backend. It is durable and committed. It is the direct robotstxtr-side analog of
 `design/yandex-integration-release-audit.md` (YI7) for the Yandex backend.
 
+The tests named below are where the evidence lives now: the suite was rebuilt on
+2026-12-11, and the files that this audit first named were retired with it.
+
 This audit is the **integration** record. It is distinct from the upstream,
 library-side go/no-go in `design/robotstxtbing-release-verification.md`
 (ROBO-xgjvnfii), which verified that `robotstxtbing 0.1.0` implements its own
@@ -172,35 +175,34 @@ that discharges it. All cited artifacts are on `main` at the audited tree.
    `verify_bing_vendor_tree()` (`R/vendor-manifest-verify.R`); gate
    `dev/verify-bing-vendor.R` Phase A (35/35 matched).
 3. **Explicit dispatch makes Google/Yandex fallback impossible.** → dispatch
-   sentinels in `tests/testthat/test-cross-engine-separation-pdcrkcvq.R`
-   (BD1–BD3 dispatch counters, BSEP1–BSEP4 separation); non-regression
-   `tests/testthat/test-bing-nonregression-onwulhga.R` asserts Google/Yandex
-   never invoke Bing.
+   sentinels (BD1–BD3 dispatch counters, BSEP1–BSEP4 separation), now in
+   `tests/testthat/test-engine-dispatch.R` ("the matcher follows the backend,
+   never the ruleset", "an unknown backend or ruleset never falls through").
 4. **URL→request-target conversion byte-characterized without reconstructed
    `rurl`, Google, or Yandex semantics.** → `bing_extract_request_target()`
    (`R/bing-native.R`, `src/bing_binding.cpp`) exercised in
-   `tests/testthat/test-match-bing-v1-qetsyvwv.R` and the request-target-limit
+   `tests/testthat/test-binding-bing.R` and the request-target-limit
    sentinel BSEP2.
 5. **Missing/empty tokens facade-invalid; unsupported profiles, invalid/
    over-limit targets, parse limits, work limits are distinct non-decisions that
    can never be allow/disallow.** → `engine_matcher_status_set_v2()` +
    `validate_matcher_status_v2()` (`R/engine-contract-v1.R`, BI1);
-   `test-bing-activation-public-facade-qetsyvwv.R`; separation sentinels
+   `tests/testthat/test-binding-bing.R`; separation sentinels
    BSEP2/BSEP3.
 6. **Every accepted Bing expectation passes through the public v2 facade.** →
    `inst/bing-corpus/` (191 cases) replayed through the facade in
-   `tests/testthat/test-bing-corpus-onwulhga.R`; generator
+   `tests/testthat/test-spec-vendor-corpora.R`; generator
    `dev/gen-bing-corpus.R` asserts engine decision == tester decision per case;
    two-tier provenance in `inst/bing-corpus/PROVENANCE.dcf`.
 7. **Effective empty Disallow retains its distinct source and original rule.** →
    corpus `*-empty-*` bodies + adapter tests in
-   `test-match-bing-v1-qetsyvwv.R`. NOTE: the shipped Bing profile treats an
+   `tests/testthat/test-binding-bing.R`. NOTE: the shipped Bing profile treats an
    empty `Disallow:` as **inert → `default_allow`** (see §7); the effective-empty
    representation and its `raw(0)` owning-rule bytes are exercised where the
    profile produces them.
 8. **Arbitrary rule bytes exact through the `raw(0)`/`NULL` representation.** →
    `matched_rule_value_raw` list column checks in
-   `test-match-bing-v1-qetsyvwv.R` and the facade corpus replay.
+   `tests/testthat/test-binding-bing.R` and the facade corpus replay.
 9. **Six core limits enforced by the core alone, distinct from acquisition
    policy.** → `include/robotstxtbing/limits.h` (§3 table); input-limit /
    work-limit non-decision states in the v2 status set; acquisition `max_bytes`
@@ -209,9 +211,9 @@ that discharges it. All cited artifacts are on `main` at the audited tree.
     `robots_engine_contract_v2()` (contract id `robotstxtr.engine-aware/v2`,
     schema `2026-07-24.1`, eight-member status set,
     `matcher_identity$bing`) in `R/engine-contract-v1.R`;
-    `test-bing-activation-public-facade-qetsyvwv.R`.
+    `tests/testthat/test-binding-bing.R`.
 11. **Google and Yandex source, behavior, metadata, identities, and legacy APIs
-    unchanged.** → `tests/testthat/test-bing-nonregression-onwulhga.R` (§16.5:
+    unchanged.** → `tests/testthat/test-engine-contract.R` (§16.5:
     Yandex bytes/revisions/schema/corpus unchanged; Google/Yandex never invoke
     Bing); the v1 accessor stays `.../v1` + `2026-07-18.2`.
 12. **Clean build/test/install/fidelity/provenance/legal/sanitizer/portability

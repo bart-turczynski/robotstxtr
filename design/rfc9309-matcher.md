@@ -1130,10 +1130,9 @@ or an empty cell on a row the rfc9309 backend refuses as input, which has no ans
 join it: `rfc9309_basis` (`required`, `recommended`, `choice`, or empty with an empty decision)
 and `rfc9309_clause`, the clause that fixes a `required` answer, the point ids that moved it, or
 the reason for the refusal. `unspecified` disappears; it reads as a basis that is not `required`.
-Every manifest loader reads with `na.strings = character()` (`test-edge-cases-mxermwed.R`,
-`test-raw-robots-txt-fgapczut.R`, `helper-matcher-seam-pin-bukqpjli.R`,
-`dev/blind-reader/sample.R`), so an empty cell is `""`, not `NA`. (These four files, the manifest
-and its test, all named below too, were retired in December 2026.) The column test then checks
+Every manifest loader read with `na.strings = character()`, so an empty cell was `""`, not `NA`.
+(The loaders, three test files and a sampling script, were retired in December 2026 with the
+manifest's test. No test holds the manifest now.) The column test then checks
 `rfc9309_decision %in% c("allow", "disallow", "")` and that the decision and the basis are empty
 together, and `sample.R` tests for `""` the same way.
 
@@ -1244,8 +1243,8 @@ reserved-octet change (`reserved_class`) moves no manifest row: `esc-query-wildc
 row: no manifest target path holds a raw reserved octet other than `/` and `$`.
 
 **Amendment (2026-12-04, U-match).** The code computed the manifest with 2.4's closure; the
-derivation is in `tests/testthat/fixtures/edge-cases/manifest.csv` and pinned by
-`tests/testthat/test-rfc9309-matcher-tcgppljp.R`. It agrees with the table above on every row
+derivation is in `dev/library-comparison/fixtures/edge-cases/manifest.csv`; no test has held it
+since 2026-12-11, and `test-edge-decisions.R` and `test-matcher-rules.R` hold the points. It agrees with the table above on every row
 but one, and the manifest has two rows the table does not list:
 
 - `grp-rule-before-user-agent` `/y` is `recommended`, not `required` (decision `disallow`
@@ -1293,11 +1292,11 @@ predicted, with the same cross-reference. The lone `%`, pending with it at first
    6. the amendments of section 10 and one `NEWS.md` bullet.
 
 U-match owns these files: `R/engine-contract-v1.R`; the new `R/match-rfc9309-v1.R`; `man/`; a
-new matcher test file; the per-row manifest pins; `tests/testthat/test-edge-cases-mxermwed.R`'s
+new matcher test file; the per-row manifest pins; the edge-case catalog's
 column test, which today asserts the exact 10 columns and `rfc9309_decision %in% c("allow",
-"disallow", "unspecified")`; `tests/testthat/test-raw-robots-txt-fgapczut.R`, which runs the
+"disallow", "unspecified")`; the raw-file test, which runs the
 manifest under every reader, `rfc9309` with `FooBot`, and so gains decisions; the 16 test files
-that mention `capability_unavailable`, `helper-matcher-registry-bukqpjli.R` among them; the seam
+that mention `capability_unavailable`, the registry's test helper among them; the seam
 pin's `seam_new_columns`; `tests/testthat/fixtures/edge-cases/manifest.csv`;
 `dev/blind-reader/sample.R` and `dev/blind-reader/score.R`, whose `differ`, `silent` and
 `rfc_differs` sets key on `"unspecified"` and move to `rfc9309_basis != "required"`;

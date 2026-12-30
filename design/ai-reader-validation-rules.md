@@ -328,7 +328,7 @@ proven by removing the rule's token match and seeing the test go red. Each
 unit also covers these edge inputs: a NUL before the token, invalid UTF-8 in a
 User-agent value, a cut body (O2), and a body of exactly 500,000 bytes (no
 R7). The new group checks must stay linear in crawlers and groups
-(test-validate-diagnostics-linear-dbvmxcfw.R).
+(`test-validator-growth.R`).
 
 ## 8. Maintainer decisions, 2026-12-02
 

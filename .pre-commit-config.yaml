@@ -193,3 +193,20 @@ repos:
         pass_filenames: false
         files: ^scripts/check-test-ratchet(\.py|-allow\.txt)$
         stages: [pre-push]
+      # A page in design/ that names a test names one that exists (#214): the
+      # rebuilt suite left dozens of dead names behind. It runs on every push,
+      # because a push that renames a test can break a page it doesn't touch.
+      - id: design-tests
+        name: test files named in design/ exist
+        entry: python3 scripts/check-design-tests.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: design-tests-self-test
+        name: check-design-tests self-test
+        entry: python3 scripts/check-design-tests.py --self-test
+        language: system
+        pass_filenames: false
+        files: ^scripts/check-design-tests\.py$
+        stages: [pre-push]
