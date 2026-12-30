@@ -104,6 +104,59 @@ test_that("an Allow that outranks a Disallow only by its `*` gets a row", {
   expect_sides_match(txt, rows$message)
 })
 
+test_that("a folder and an Allow of a file type get a row (#211)", {
+  # The Allow counts at least as long as the Disallow on Google and Bing, and
+  # shorter on Yandex and the RFC 9309 matcher.
+  files <- list(
+    list("Disallow: /shop/", "Allow: /*.pdf$", "/shop/x.pdf"),
+    list("Disallow: /cache/", "Allow: /*.css*", "/cache/x.css"),
+    # Written without its last `/`, with a `*` after it, and under an Allow
+    # that starts with a part of its name.
+    list("Disallow: /cgi-bin", "Allow: /*/*.css", "/cgi-bin/x/x.css"),
+    list("Disallow: /archive/*", "Allow: /*?page=1$", "/archive/x?page=1"),
+    list("Disallow: /wp-admin/", "Allow: /wp-*.jpeg", "/wp-admin/x.jpeg"),
+    list("Disallow: /searches/", "Allow: *?*source=x*", "/searches/x?source=x")
+  )
+  for (file in files) {
+    txt <- length_body("User-agent: *", file[[1L]], file[[2L]])
+    rows <- length_rows(txt)
+    expect_identical(rows$line, 2L, label = txt)
+    expect_match(rows$message, paste0(
+      "Readers disagree on the path '", file[[3L]], "': Google's matcher and ",
+      "the package's Bing matcher allow it by the Allow on line 3 ("
+    ), fixed = TRUE)
+    expect_match(rows$message, paste0(
+      "the package's Yandex and RFC 9309 matchers block it by this Disallow ",
+      "(line 2, "
+    ), fixed = TRUE)
+    expect_sides_match(txt, rows$message)
+  }
+})
+
+test_that("a pair that shares only an unlikely URL gets no row (#211)", {
+  # The readers do split on each URL here, but no reader would expect it.
+  files <- list(
+    list("Disallow: /*/media/oembed", "Allow: /profiles/*.js$",
+         "/profiles/media/oembed.js"),
+    # A file, a query and one exact URL are no folder.
+    list("Disallow: /xmlrpc.php", "Allow: /*/*/*.webp",
+         "/xmlrpc.php/x/x.webp"),
+    list("Disallow: /?s=", "Allow: *.js", "/?s=x.js"),
+    list("Disallow: /old/wp-", "Allow: /*/*.css$", "/old/wp-x.css"),
+    # Written for `/media/x?gclid=1`.
+    list("Disallow: /media/", "Allow: /*gclid", "/media/xgclid")
+  )
+  for (file in files) {
+    txt <- length_body("User-agent: *", file[[1L]], file[[2L]])
+    expect_identical(nrow(length_rows(txt)), 0L, label = txt)
+    decided <- vapply(c("google", "yandex"), function(reader) {
+      robots_evaluate_text_v1(txt, paste0("https://example.com", file[[3L]]),
+                              "examplebot", reader, reader)$results$url_decision
+    }, "")
+    expect_identical(unname(decided), c("allow", "disallow"), label = txt)
+  }
+})
+
 test_that("canonical message: rule_wildcard_length_split", {
   rows <- length_rows(length_body("User-agent: *", "Allow: /", "Disallow: /*"))
   expect_snapshot(rows$message[[1L]])
@@ -327,7 +380,9 @@ test_that("odd inputs give no row and no error", {
       charToRaw("x\n")),
     # No crawler sends a raw space.
     length_body("User-agent: *", "Allow: /a b", "Disallow: /a b*"),
-    length_body("User-agent: *", "Allow: /a/../b", "Disallow: /a/../b*")
+    length_body("User-agent: *", "Allow: /a/../b", "Disallow: /a/../b*"),
+    # A crawler resolves `/shop/x/.?x` to `/shop/x/?x`.
+    length_body("User-agent: *", "Disallow: /shop/", "Allow: /*/.?x$")
   )
   for (txt in bodies) {
     expect_identical(nrow(length_rows(txt)), 0L)
@@ -345,6 +400,23 @@ test_that("runs of `*` and a long pattern are read and shown elided", {
   rows <- length_rows(txt)
   expect_identical(rows$line, 3L)
   expect_match(rows$message,
-               paste0("on the path '/", strrep("b", 35L), "...'"),
+               paste0("on the path '/", strrep("b", 95L), "...'"),
                fixed = TRUE)
+  # The path shown is one to try: the page `x.bbb`, not a cut piece of it.
+  txt <- length_body("User-agent: *",
+                     paste0("Disallow: /", strrep("a", 20L), "/"),
+                     paste0("Allow: /*.", strrep("b", 19L), "$"))
+  rows <- length_rows(txt)
+  expect_identical(rows$line, 2L)
+  expect_sides_match(txt, rows$message)
+})
+
+test_that("a page in the folder takes no other path's place", {
+  # Readers agree on `/xx/x`, which the second Allow opens, and on the page.
+  txt <- length_body("User-agent: *", "Disallow: /xx*", "Allow: /*/*",
+                     "Allow: /xx/x")
+  rows <- length_rows(txt)
+  expect_identical(rows$line, 2L)
+  expect_match(rows$message, "on the path '/xxx/x'", fixed = TRUE)
+  expect_sides_match(txt, rows$message)
 })

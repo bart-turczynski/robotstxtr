@@ -1626,7 +1626,12 @@ package's RFC 9309 matcher counts literal characters only, by its default
 reading: RFC 9309 does not say. A pair is a candidate when the winner
 (Allow on a tie) changes once \code{*} and a final \code{$} are left out of both
 lengths, and both rules match a common path, as Google's matcher reads each
-alone. The row needs such a path, with no dot segment, that Google's
+alone. The validator builds that path from the start of one rule and the
+rest of the other: \verb{/shop/x.pdf} for \verb{Disallow: /shop/} and
+\verb{Allow: /*.pdf$}. Two rules that meet only in an unlikely URL, such as
+\verb{/profiles/media/oembed.js} for \verb{Disallow: /*/media/oembed} and
+\verb{Allow: /profiles/*.js$}, get no row.
+The row needs such a path, with no dot segment, that Google's
 matcher, for every crawler the group names, decides by one line of the
 pair, and Yandex's crawlers (\code{YandexBot}, \code{Yandex}, \code{YandexAdditionalBot})
 by the other, under every rule of the file; a Yandex crawler that selects

@@ -14,7 +14,7 @@ test_that("each public reader has a target and a nonempty decision scope", {
     expect_true(nzchar(profile$target))
   }
   expect_equal(reference$compliance$rfc9309$multiple, 11)
-  expect_equal(reference$compliance$bing$absent, 47)
+  expect_equal(reference$compliance$bing$absent, 55)
   expect_identical(reference$compliance$chatgpt$tokens, "ChatGPT-User")
   expect_equal(reference$corpora$bing$case_count, 243)
   expect_equal(reference$corpora$yandex$case_count, 564)
