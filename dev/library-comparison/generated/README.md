@@ -10,6 +10,7 @@ parsers, Google's own parser and robotstxtr the same questions. They need x86-64
 | `probes.py` | one small file for each kind of difference, with the expected answer and its source |
 | `limits.py` | lines near Google's 16,663 bytes and files near 512,000 bytes |
 | `batch.R` | one call for many rows against one call for each, for every reader; `robots_compare_documents()` against the evaluator |
+| `parse.R` | `robots_parse_text()` against the parse inventory, for the `google`, `bing` and `yandex` readers |
 | `fetch.py`, `fetch.R` | the same for fetched files: statuses, redirect chains, from a server on 127.0.0.1 |
 | `urls.py`, `urls.R`, `urls_compare.py` | origin keys and the three URL readings against Node's `URL` and the text of RFC 3986 |
 | `claims.py`, `claims.R` | what the validator says of a line, and the AI crawler report, judged by Google's parser |
@@ -27,4 +28,5 @@ A missing, reordered or odd answer stops a comparison. An error of a parser is c
 ```sh
 mkdir env && (cd env && ../env.sh ..)
 ./run.sh env . "$R_LIBRARY" clean 1 600 .     # or odd
+Rscript parse.R clean1/bodies.tsv ../../../tests/testthat
 ```

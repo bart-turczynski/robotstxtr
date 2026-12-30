@@ -20,6 +20,7 @@ test_that("the namespace exports exactly the public functions", {
     "robots_fetch",
     "robots_inspect_user_agents",
     "robots_origin_key",
+    "robots_parse_text",
     "robots_resolve_matcher_profile_v1",
     "robots_validate_full",
     "robots_validate_text",

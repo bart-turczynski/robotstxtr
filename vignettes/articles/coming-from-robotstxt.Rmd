@@ -125,15 +125,56 @@ its `content_flag` column.
 
 | `robotstxt` 0.7.15 | robotstxtr |
 |---|---|
-| `parse_robotstxt(txt)` | no equivalent; robotstxtr does not return a parsed rule table |
-| `robotstxt()$bots`, `$permissions`, `$sitemap`, `$host`, `$other` | no equivalent; `robots_validate_text()` reports counts and diagnostics by line (one summary row for a code with more than ten rows of one severity, unless `per_line = TRUE`) |
+| `parse_robotstxt(txt)` | `robots_parse_text(robots_txt)`, a list of tables; see below |
+| `robotstxt()$bots`, `$permissions`, `$crawl_delay`, `$sitemap` | the tables `groups`, `rules`, `crawl_delays` and `sitemaps` of `robots_parse_text()` |
+| `robotstxt()$host`, `$other` | the table `other_lines` of `robots_parse_text()` |
+| `robotstxt()$comments` | no equivalent |
 | `is_valid_robotstxt(text)` | `robots_validate_text(robots_txt)`, its `documents$validation_status`: `"valid"`, `"warning"` or `"error"` (and `"not_validated"` on the URL path). A file robotstxt calls valid can come back `"warning"`, so test for `!= "error"` rather than `== "valid"` if you want the yes/no answer robotstxt gives. An HTML page served as a robots.txt is `"warning"` too, so also test for the `html_body` code (see "A validator" below) |
-| `print()` and `as.list()` methods | `print()` methods for each result object, which leave out URLs and other input text; the results are lists of data frames, plus a `contract` list on the v1 results |
+| `print()` and `as.list()` methods | `print()` methods for most result objects, which leave out URLs and other input text, while `robots_parse_text()` returns a plain list that prints in full; the results are lists of data frames, plus a `contract` list on the v1 results |
 | `%>%` (re-exported from `magrittr`) | not re-exported; use the base pipe `|>` |
 
-robotstxtr does not expose a parsed rule table because it does not parse
-the file in R. The vendored matcher reads the file, and robotstxtr reports
-which rule decided each URL:
+`robots_parse_text()` lists what a file says, for text you already hold:
+
+```{r}
+said <- robots_parse_text("User-agent: FooBot
+User-agent: BarBot
+Crawl-delay: 5
+Disallow: /private
+
+User-agent: *
+Disallow:
+
+Sitemap: https://example.com/sitemap.xml
+")
+said$groups
+said$rules
+said$crawl_delays
+said$sitemaps
+```
+
+It differs from `parse_robotstxt()` in four ways:
+
+- It has one row for each line of the file, with its line number, where
+  `parse_robotstxt()` repeats a rule for each agent of its group. To get one
+  row for each agent and rule, join the tables by `group_id`:
+
+```{r}
+agents <- data.frame(
+  group_id = rep(said$groups$group_id, lengths(said$groups$group_agents)),
+  useragent = unlist(said$groups$group_agents)
+)
+merge(agents, said$rules[c("group_id", "type", "value")])
+```
+
+- It shows the file as one search engine's parser reads it: Google's, or
+  Bing's or Yandex's with `reader = "bing"` or `reader = "yandex"`. They can
+  group the same lines differently.
+- `value` is the rule as written, and `value_matched` what that reader
+  compares with a URL.
+- `used_by_reader` says that Google does not use the `Crawl-delay` line.
+
+The tables don't say whether a URL is allowed. For that, robotstxtr reports
+which rule decided:
 
 ```{r}
 m <- allowed_by_robots_text(

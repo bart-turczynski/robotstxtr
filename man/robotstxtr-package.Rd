@@ -52,6 +52,7 @@ Contract introspection: \code{\link[=robots_engine_contract_v1]{robots_engine_co
 Google-matcher entry points: \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}},
 \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}}.
 Acquisition evidence: \code{\link[=robots_fetch]{robots_fetch()}}, \code{\link[=robots_compare_fetches]{robots_compare_fetches()}}.
+Document contents: \code{\link[=robots_parse_text]{robots_parse_text()}}.
 Document comparison: \code{\link[=robots_compare_documents]{robots_compare_documents()}}.
 Document validation: \code{\link[=robots_validate_text]{robots_validate_text()}}, \code{\link[=robots_validate_url]{robots_validate_url()}},
 \code{\link[=robots_validate_full]{robots_validate_full()}}.
