@@ -450,7 +450,9 @@ A pattern not led by \code{/} or \code{*}; it never matches. A full
 \code{http} or \code{https} URL gets a message naming the path and
 query to write instead; under \code{\link[=robots_validate_url]{robots_validate_url()}} it also says
 when the URL's origin differs from the robots.txt origin, naming a
-non-ASCII host by its A-label (punycode). \cr
+non-ASCII host by its A-label (punycode). A value that reads as a path
+without its first \code{/}, such as \code{private/} or
+\code{index.php}, gets that path as a guess. \cr
 \code{rule_cut_by_comment} \tab warning \tab
 A \code{#} with no space or tab before it starts a comment inside an
 Allow or Disallow value, cutting the rule at the \code{#}. A vertical
@@ -743,12 +745,15 @@ Anchored on the joined line. \cr
 A User-agent line shares a group with the agents before it across
 blank or comment lines only: Google and Bing join them, Yandex ends
 the group at the first such line. Anchored on the joined line. \cr
-\code{user_agent_repeated_group} \tab info \tab
+\code{user_agent_repeated_group} \tab info or warning \tab
 A crawler (or \code{*}) is named in a later group as well as an
 earlier one, so Google, Bing and Yandex merge the groups. Anchored on
 the later group's first line naming it; the message lists the earlier
-lines. A name on line 1 behind a UTF-8 byte-order mark is left out,
-since Bing does not read that line as User-agent. \cr
+lines. A warning where one of the groups has an Allow and another a
+Disallow with the same pattern, and the Disallow still binds another
+crawler: the Allow wins, and the message says for whom. A name on
+line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
+read that line as User-agent. \cr
 \code{user_agent_duplicate_in_group} \tab info \tab
 A User-agent line repeats a name, in any case or \code{*}, already in
 its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
@@ -1471,7 +1476,15 @@ the User-agent lines of a group left without a rule join the next group (RFC
 reported once per later group with a rule and
 crawler, and a line a \verb{user_agent_joined_*}, \code{user_agent_cut} or
 \code{wildcard_rules_not_inherited} report already owns, or a policy-token
-line, draws nothing but still counts for later groups. The warning fires
+line, draws nothing but still counts for later groups. Where one of these
+groups has an \code{Allow} and another a \code{Disallow} with the identical pattern,
+the \code{Allow} wins the tie for that crawler (RFC 9309 section 2.2.2). The row
+is then a warning that names both lines, and whom the \code{Disallow} still
+blocks or applies to. It says so only for the engines that merge the groups
+and read both lines as one rule, and also on a line that a
+\code{wildcard_rules_not_inherited} report owns; where the \code{Allow} wins for
+every crawler of the \code{Disallow}'s group, \code{disallow_tied_by_allow} says it
+instead. The \code{empty_disallow_with_full_block} warning fires
 within one group too, where the engines split the same way. An every-path
 Allow beside \verb{Disallow: /} is no split (every engine allows) and draws
 neither. A \code{user_agent_repeated_group} row never counts a User-agent on

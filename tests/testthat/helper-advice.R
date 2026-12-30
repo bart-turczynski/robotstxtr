@@ -752,7 +752,8 @@ adv_cases <- list(
     )))
   },
   rule_missing_leading_slash = function(message, line, file) {
-    path <- adv_capture("path and query instead: '([^']*)'", message)
+    path <- adv_capture("(?:path and query instead:|meant the path) '([^']*)'",
+                        message)
     if (is.null(path)) list() else
       list(adv_rewrite("write the path", file, line, path))
   },
