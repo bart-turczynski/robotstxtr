@@ -6,6 +6,8 @@
 - Runner: `dev/library-comparison/run.R`; class fixtures:
   `tests/testthat/fixtures/library-comparison-dqqkvwts/` (`manifest.csv`
   records every answer; `catalog-answers.csv` the catalog rows')
+- Generated files at scale, more libraries, and the `rfc9309` reader:
+  `dev/library-comparison/generated/README.md`
 - Related: `design/edge-case-catalog.md` (whose fixtures are the first
   input), `design/engine-profiles.md` §5b (Google fidelity),
   `design/engine-disagreements.md` (the Bing and Yandex backends);
