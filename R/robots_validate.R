@@ -565,7 +565,9 @@ NULL
 #'     \code{http} or \code{https} URL gets a message naming the path and
 #'     query to write instead; under [robots_validate_url()] it also says
 #'     when the URL's origin differs from the robots.txt origin, naming a
-#'     non-ASCII host by its A-label (punycode). \cr
+#'     non-ASCII host by its A-label (punycode). A value that reads as a path
+#'     without its first \code{/}, such as \code{private/} or
+#'     \code{index.php}, gets that path as a guess. \cr
 #'   \code{rule_cut_by_comment} \tab warning \tab
 #'     A \code{#} with no space or tab before it starts a comment inside an
 #'     Allow or Disallow value, cutting the rule at the \code{#}. A vertical
@@ -858,12 +860,15 @@ NULL
 #'     A User-agent line shares a group with the agents before it across
 #'     blank or comment lines only: Google and Bing join them, Yandex ends
 #'     the group at the first such line. Anchored on the joined line. \cr
-#'   \code{user_agent_repeated_group} \tab info \tab
+#'   \code{user_agent_repeated_group} \tab info or warning \tab
 #'     A crawler (or \code{*}) is named in a later group as well as an
 #'     earlier one, so Google, Bing and Yandex merge the groups. Anchored on
 #'     the later group's first line naming it; the message lists the earlier
-#'     lines. A name on line 1 behind a UTF-8 byte-order mark is left out,
-#'     since Bing does not read that line as User-agent. \cr
+#'     lines. A warning where one of the groups has an Allow and another a
+#'     Disallow with the same pattern, and the Disallow still binds another
+#'     crawler: the Allow wins, and the message says for whom. A name on
+#'     line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
+#'     read that line as User-agent. \cr
 #'   \code{user_agent_duplicate_in_group} \tab info \tab
 #'     A User-agent line repeats a name, in any case or \code{*}, already in
 #'     its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
@@ -1584,7 +1589,15 @@ NULL
 #' reported once per later group with a rule and
 #' crawler, and a line a `user_agent_joined_*`, `user_agent_cut` or
 #' `wildcard_rules_not_inherited` report already owns, or a policy-token
-#' line, draws nothing but still counts for later groups. The warning fires
+#' line, draws nothing but still counts for later groups. Where one of these
+#' groups has an `Allow` and another a `Disallow` with the identical pattern,
+#' the `Allow` wins the tie for that crawler (RFC 9309 section 2.2.2). The row
+#' is then a warning that names both lines, and whom the `Disallow` still
+#' blocks or applies to. It says so only for the engines that merge the groups
+#' and read both lines as one rule, and also on a line that a
+#' `wildcard_rules_not_inherited` report owns; where the `Allow` wins for
+#' every crawler of the `Disallow`'s group, `disallow_tied_by_allow` says it
+#' instead. The `empty_disallow_with_full_block` warning fires
 #' within one group too, where the engines split the same way. An every-path
 #' Allow beside `Disallow: /` is no split (every engine allows) and draws
 #' neither. A `user_agent_repeated_group` row never counts a User-agent on
@@ -6967,42 +6980,44 @@ joined_run_ends_before <- function(line, lines) {
       !lines$bing_agent[cur])
 }
 
-# A crawler named in a later group as well as an earlier one
-# (ROBO-vnhirero): Google merges every group that names it (src/robots.cc;
-# RFC 9309 section 2.2.1), and so do Bing (tester, bing-corpus
-# `body-sel-bingbot-repeated-tier`) and Yandex (tester, ydx-02). A token is
-# `*` for a global line and the merge key otherwise; groups are Google's, so
-# a line joined into a group (ROBO-xepnhfgs) counts there. One info per
-# later group and token, on the first line of that group naming it, listing
-# the first line naming it in each earlier group (five at most, then a
-# count). A later group with no rule line draws nothing. Policy-token lines
-# are left to ai_training_token_stacked, and a line in `skip` (one a join,
-# cut or inheritance report already owns) draws nothing but still counts for
-# later groups: one line, one report. One that only an inheritance report owns
-# (`owned`) still draws a row for a crawler that does not get every rule of its
-# groups, as that report does not name the ones it passes over. A line whose
-# value holds a second
-# directive key (`agents$hidden`, ROBO-bkzqgvai) is not the name it looks
-# like, so it neither draws a row nor counts. `claude_user = FALSE` (a body
-# that is not valid UTF-8, claude_reads_bytes()) draws no row naming
-# Claude-User, which may read a line fewer; its lines still count.
-# `has_bom = TRUE` (a full byte-order mark leads the body) leaves line 1 out
-# as `hidden` does: Bing's tester reads no User-agent there (2026-11-13), so
-# a rule moved from that group would bind bingbot anew (ROBO-dmoucgpb).
-# `bing_follows` (bing_crawler_follows(), or NULL): where Bingbot or AdIdxBot
-# drops a rule line of these groups, the row says that it does not follow
-# every one of them (ROBO-tteivedo). Every row says which engines merge
-# the groups named so far, each in its own parse (`views`, engine_views()),
-# and gives advice only where all do (ROBO-krwiccrm). A crawler whose own reader
-# (`own`, own_readers()) does not give it every rule of the groups named so far
-# (own_short_reader()) follows them together on Google alone: Yandex counts as
-# one that does not merge them, the row names a Bing crawler, and an AI fetcher
-# gets no row.
+# A crawler named in a later group as well as an earlier one (ROBO-vnhirero):
+# Google merges every group that names it (src/robots.cc; RFC 9309 section
+# 2.2.1), and so do Bing (tester, bing-corpus `body-sel-bingbot-repeated-tier`)
+# and Yandex (tester, ydx-02). A token is `*` for a global line and the merge
+# key otherwise; groups are Google's, so a line joined into a group
+# (ROBO-xepnhfgs) counts there. One info per later group and token, on the first
+# line of that group naming it, listing the first line naming it in each earlier
+# group (five at most, then a count). It is a warning, with a sentence on who
+# wins, where one of these groups allows the crawler what another blocks for it
+# and for others (R/validate-repeated-tie.R, #212). A later group with no rule
+# line draws nothing. Policy-token lines are left to ai_training_token_stacked,
+# and a line in `skip` (one a join, cut or inheritance report already owns)
+# draws nothing but still counts for later groups: one line, one report. One
+# that only an inheritance report owns (`owned`) still draws a row for a crawler
+# that does not get every rule of its groups, as that report does not name the
+# ones it passes over, and one with that sentence. A line whose value holds a
+# second directive key (`agents$hidden`, ROBO-bkzqgvai) is not the name it looks
+# like, so it neither draws a row nor counts. `claude_user = FALSE` (a body that
+# is not valid UTF-8, claude_reads_bytes()) draws no row naming Claude-User,
+# which may read a line fewer; its lines still count. `has_bom = TRUE` (a full
+# byte-order mark leads the body) leaves line 1 out as `hidden` does: Bing's
+# tester reads no User-agent there (2026-11-13), so a rule moved from that group
+# would bind bingbot anew (ROBO-dmoucgpb). `bing_follows`
+# (bing_crawler_follows(), or NULL): where Bingbot or AdIdxBot drops a rule line
+# of these groups, the row says that it does not follow every one of them
+# (ROBO-tteivedo). Every row says which engines merge the groups named so far,
+# each in its own parse (`views`, engine_views()), and gives advice only where
+# all do (ROBO-krwiccrm). A crawler whose own reader (`own`, own_readers()) does
+# not give it every rule of the groups named so far (own_short_reader()) follows
+# them together on Google alone: Yandex counts as one that does not merge them,
+# the row names a Bing crawler, and an AI fetcher gets no row. `ties`: a
+# function of the rows, the lines that name a crawler for each engine and the
+# names, giving repeated_tie_sentences().
 repeated_group_diagnostics <- function(groups, skip = integer(),
                                        owned = integer(), cap = 5L,
                                        claude_user = TRUE, has_bom = FALSE,
                                        bing_follows = NULL, views = NULL,
-                                       own = NULL) {
+                                       own = NULL, ties = NULL) {
   agents <- groups$agents
   if (has_bom) {
     agents <- agents[agents$line != 1L, , drop = FALSE]
@@ -7033,8 +7048,7 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
   # group with no rule line adds no rules, so it is not reported.
   rank <- stats::ave(seq_along(id), id, FUN = seq_along)
   short <- own_short_reader(own, id, group, groups$rules)
-  later <- which(rank > 1L & group %in% groups$rules$group &
-                   !line %in% skip & !(line %in% owned & is.na(short)))
+  later <- which(rank > 1L & group %in% groups$rules$group & !line %in% skip)
   if (!claude_user) {
     later <- later[id[later] != "claude-user"]
   }
@@ -7055,39 +7069,60 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
   # naming it the engine does not read as User-agent (ROBO-krwiccrm).
   reach <- engine_reach(groups, views)
   whole <- c(NA, "all")
-  split_from <- lapply(list(
-    Bing = reach$bing_reads & reach$bing %in% whole & reach$bingbot %in% whole,
-    Yandex = reach$yandex_reads & reach$yandex %in% whole
-  ), function(merged) {
-    merged <- merged[match(line, groups$agents$line)]
-    lapply(by_id, function(rows) match(FALSE, merged[rows]))
+  merged <- list(
+    bing = reach$bing_reads & reach$bing %in% whole & reach$bingbot %in% whole,
+    yandex = reach$yandex_reads & reach$yandex %in% whole
+  )
+  split_from <- lapply(c(Bing = "bing", Yandex = "yandex"), function(engine) {
+    merges <- merged[[engine]][match(line, groups$agents$line)]
+    lapply(by_id, function(rows) match(FALSE, merges[rows]))
   })
+  splits <- lapply(later, function(i) {
+    vapply(split_from, function(from) {
+      isTRUE(rank[[i]] >= from[[id[[i]]]])
+    }, NA) | c(FALSE, identical(short[[i]], "yandex"))
+  })
+  # The Bing crawler that does not follow every group of a row, or NULL.
+  bing_apart <- lapply(later, function(i) {
+    if (isTRUE(rank[[i]] >= apart_from[[id[[i]]]])) {
+      crawler_of[[id[[i]]]]
+    } else if (identical(short[[i]], "bing")) {
+      id[[i]]
+    }
+  })
+  said <- if (is.null(ties)) character(length(later)) else ties(
+    rows = data.frame(
+      id = id[later], group = group[later],
+      bing = !vapply(splits, `[[`, NA, "Bing"),
+      yandex = !vapply(splits, `[[`, NA, "Yandex"),
+      apart = !vapply(bing_apart, is.null, NA)
+    ),
+    merged = merged, listed = paste(id, group),
+    names = vapply(written, function(x) ai_training_name(x[[1L]]), "")
+  )
+  row <- which(!line[later] %in% owned | !is.na(short[later]) | nzchar(said))
   # The crawlers each group names.
   named <- vapply(split(id, group), function(x) {
     paste(sort(unique(x)), collapse = "\n")
   }, "")
   named[] <- match(named, named)
-  message <- vapply(later, function(i) {
+  message <- vapply(row, function(k) {
+    i <- later[[k]]
     earlier <- by_id[[id[[i]]]]
     earlier <- earlier[seq_len(rank[[i]] - 1L)]
-    bing <- if (isTRUE(rank[[i]] >= apart_from[[id[[i]]]])) {
-      crawler_of[[id[[i]]]]
-    } else if (identical(short[[i]], "bing")) {
-      id[[i]]
-    }
+    bing <- bing_apart[[k]]
     repeated_group_message(
       if (global[[i]]) "*" else token[[i]], line[[i]],
       if (!global[[i]]) ai_training_name(written[[id[[i]]]][[1L]]),
-      line[earlier], cap,
-      vapply(split_from, function(from) {
-        isTRUE(rank[[i]] >= from[[id[[i]]]])
-      }, NA) | c(FALSE, identical(short[[i]], "yandex")),
+      line[earlier], cap, splits[[k]],
       if (!is.null(bing)) bing_crawler_labels[[bing]],
       claude_user,
-      length(unique(named[as.character(group[c(earlier, i)])])) > 1L
+      length(unique(named[as.character(group[c(earlier, i)])])) > 1L,
+      said[[k]]
     )
   }, "")
-  check_rows("user_agent_repeated_group", line[later], message)
+  check_rows("user_agent_repeated_group", line[later[row]], message,
+             severity = ifelse(nzchar(said[row]), "warning", "info"))
 }
 
 # The Bing crawler each token goes by, from any of its lines, by token: Bing
@@ -7106,9 +7141,10 @@ bing_crawler_of_ids <- function(groups, agents, id) {
 # line `at`, which names `crawler`, NULL for a `*` line. `earlier`: the lines
 # naming it in earlier groups. `splits`: per engine but Google, whether it
 # does not merge these groups. `bing_apart`: the Bing crawler that does not
-# follow every one of them, or NULL.
+# follow every one of them, or NULL. `tie`: repeated_tie_sentences(), or "".
 repeated_group_message <- function(token, at, crawler, earlier, cap, splits,
-                                   bing_apart, claude_user, shared) {
+                                   bing_apart, claude_user, shared,
+                                   tie = "") {
   shown <- earlier[seq_len(min(cap, length(earlier)))]
   several <- length(earlier) > 1L
   limited <- any(splits)
@@ -7133,6 +7169,9 @@ repeated_group_message <- function(token, at, crawler, earlier, cap, splits,
     advice <- paste0(sprintf(
       "On Bing, %s does not follow every one of these groups. ", bing_apart
     ), advice)
+  }
+  if (nzchar(tie)) {
+    advice <- paste(tie, advice)
   }
   follows <- if (is.null(crawler)) {
     "those crawlers follow"
@@ -15570,6 +15609,15 @@ rule_value_leads <- function(bytes) {
   length(bytes) > 0L && bytes[[1L]] %in% charToRaw("/*")
 }
 
+# Whether a URL that a crawler sends can match the rule `value` (canonical): it
+# holds only bytes of a URL, and none of the findings on its value apply, a dot
+# segment for one.
+rule_value_sendable <- function(value) {
+  grepl("^([]A-Za-z0-9._~!$&'()*+,;=:@/?[-]|%[0-9A-F]{2})+$", value,
+        useBytes = TRUE) &&
+    length(rule_value_diagnostics(value)) == 0L
+}
+
 rule_value_diagnostics <- function(value, written = charToRaw(value)) {
   bytes <- charToRaw(value)
   found <- list()
@@ -15658,6 +15706,40 @@ rule_missing_slash_message <- function(bytes) {
     }
   }
   message
+}
+
+# What the rule_missing_leading_slash message adds for a `value` that reads as a
+# path without its first `/`: the path to write, as a guess, or NULL (#216).
+# Such a value holds a `/` (`private/`) or ends like a page (`wp-login.php`),
+# since one bare word can as well be a crawler's name or a number. It is not
+# one whose first part looks like a host (`example.com/private/`, an IP
+# address), nor a crawler with its version (`Foo/1.1`, `FooBot-Image/2`; but
+# `docs/1.2/a` goes on after the number, so it is a path). It holds only bytes
+# of a plain path: no space, and no colon, which other fields and hosts with a
+# port have, and no non-ASCII byte in the value as `written`. With its `/` it
+# must be a rule that can match a URL.
+rule_missing_slash_advice <- function(value, written) {
+  path <- sub("[?].*$", "", sub("[$]$", "", value, useBytes = TRUE),
+              useBytes = TRUE)
+  first <- sub("/.*$", "", path, useBytes = TRUE)
+  page <- "[.](php[0-9]?|phtml|[sx]?html?|aspx?|jspx?|cfm|cgi|xml|txt|pdf)[*]?$"
+  is_page <- function(x) {
+    grepl(page, x, ignore.case = TRUE, useBytes = TRUE)
+  }
+  plain <- nchar(value, "bytes") <= 200L &&
+    grepl("^[A-Za-z0-9_~-][]A-Za-z0-9._~!$&()+;=@%*?/[-]*$", value,
+          useBytes = TRUE)
+  host <- grepl(".", first, fixed = TRUE, useBytes = TRUE) && !is_page(first)
+  other <- grepl(paste0("//|^[^/]+/[0-9]+([.][0-9]+)+[^/.]*$|",
+                        "^[^/]*(bot|crawler|spider)([_-][^/]*)?/[0-9]"),
+                 path, ignore.case = TRUE, useBytes = TRUE)
+  if (!plain || host || other || any(written >= as.raw(0x80)) ||
+        !rule_value_sendable(paste0("/", value)) ||
+        !(grepl("/", path, fixed = TRUE, useBytes = TRUE) || is_page(path))) {
+    return(NULL)
+  }
+  sprintf(paste0(" If you meant the path '/%s', write that; the rule then ",
+                 "starts to apply."), value)
 }
 
 # The value rows that say which URLs a rule matches, and what an Allow whose
