@@ -137,6 +137,7 @@ gate_locale_tests:
   - tests/testthat/test-robots-capture.R
   - tests/testthat/test-robots-origin-vector.R
   - tests/testthat/test-robots_body.R
+  - tests/testthat/test-robots_parse_text.R
   - tests/testthat/test-spec-vendor-corpora.R
   - tests/testthat/test-ssrf-guard.R
   - tests/testthat/test-text-lookup.R

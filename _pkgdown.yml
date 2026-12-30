@@ -60,6 +60,13 @@ reference:
       - robots_compare_fetches
       - robots_body
 
+  - title: "Document contents"
+    desc: >
+      List the groups, rules, Sitemap lines and Crawl-delay values of a
+      robots.txt you hold, as one reader's parser reads them.
+    contents:
+      - robots_parse_text
+
   - title: "Document comparison"
     desc: >
       Compare robots.txt documents you hold or name, by bytes, by each

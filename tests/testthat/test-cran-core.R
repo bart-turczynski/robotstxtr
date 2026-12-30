@@ -22,8 +22,9 @@ cran_core <- c(
   "resolve-matcher-profile", "rfc9309-refused-rule",
   "rfc9309-schemeless-target", "robots-capture", "robots-origin-vector",
   "robots_body", "robots_compare_documents", "robots_compare_fetches",
-  "robots_validate", "robots_validate_url", "sitemap-escaped-whitespace",
-  "sitemap-host", "spec-bing-fields", "spec-reader-map", "spec-replay",
+  "robots_parse_text", "robots_validate", "robots_validate_url",
+  "sitemap-escaped-whitespace", "sitemap-host", "spec-bing-fields",
+  "spec-reader-map", "spec-replay",
   "text-lookup", "time-limits", "unicode-advice", "url-dot-removal",
   "validation-checks", "validator-message-paths", "validator-url-rules",
   "vendor-manifest-check"
