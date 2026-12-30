@@ -102,10 +102,11 @@ hexed = lambda s: "x" + s.encode().hex()
 is_set = lambda c: lambda r: r[c] != "NA"
 damage("urls", urls, "ours.tsv", cell(1, hexed("https://other.example/robots.txt"), is_set(1)), r"(?m)^1 key is another origin$")
 damage("urls", urls, "node.tsv", cell(1, "null", lambda r, k=iter(range(10 ** 9)): json.loads(r[1]) is not None and r[0] in {x.split("\t")[0] for x in open(urls + "/ours.tsv") if x.split("\t")[1] != "NA"}), r"(?m)^1 key for a URL that WHATWG refuses$")
-damage("urls", urls, "ours.tsv", cell(2, lambda v: v + "61", is_set(2)), r"(?m)^1 rfc3986 form$")
+damage("urls", urls, "ours.tsv", cell(2, lambda v: v + "61", is_set(1)), r"(?m)^1 rfc3986 form$")
 damage("urls", urls, "ours.tsv", cell(3, lambda v: v + "61", lambda r: r[3] != "NA" and r[1] != "NA"), rf"(?m)^{at['whatwg form'] + 1} whatwg form$")
+apart = {"TRUE": lambda r: r[6] == "FALSE" and r[1] != "NA", "FALSE": lambda r: r[6] == "TRUE" and r[4] != r[5]}
 for said in ("TRUE", "FALSE"):
-    damage("urls", urls, "ours.tsv", cell(6, flip, lambda r: r[6] == flip(said) and r[1] != "NA"), rf"(?m)^{at[f'flag {said} but the two decisions say otherwise'] + 1} flag {said} but the two decisions say otherwise$")
+    damage("urls", urls, "ours.tsv", cell(6, flip, apart[said]), rf"(?m)^{at[f'flag {said} but the two decisions say otherwise'] + 1} flag {said} but the two decisions say otherwise$")
 damage("urls", urls, "ours.tsv", lambda rows: rows[1:], "AssertionError")
 print(failed, "judges missed the damage")
 sys.exit(bool(failed))

@@ -22,7 +22,7 @@ one <- function(b) {
   if (b %% 2 == 0 && !any(body == 0)) body <- charToRaw(gsub("FooBot", sample(tokens[4:13], 1), rawToChar(body), fixed = TRUE, useBytes = TRUE))
   urls <- c(vapply(mine$url, text, "", USE.NAMES = FALSE), sample(odd_urls, 4))
   token <- sample(tokens, length(urls), TRUE)
-  out <- character()
+  out <- character(); changes <- 0
   quiet <- function(e) suppressWarnings(e)
   for (rd in readers) {
     how <- if (rd %in% c("chatgpt", "claude", "gemini")) NULL else sample(c("rfc3986", "whatwg", "none"), 1)
@@ -49,7 +49,7 @@ one <- function(b) {
   docs <- data.frame(document_id = c("x", "y"), order = 1:2); docs$body <- list(body, other)
   cmp <- quiet(robots_compare_documents(docs, tk, readers, urls = good, derive_probes = FALSE))
   cmp$cells <- dent("documents", cmp$cells, "url_decision")
-  if (broken == "changes") cmp$decision_changes <- cmp$decision_changes[-1, ]
+  if (broken == "changes") cmp$decision_changes <- cmp$decision_changes[0, ]
   given <- merge(cmp$document_cells, cmp$cells)
   for (rd in readers) for (t in tk) {
     e <- lapply(list(x = body, y = other), function(z) quiet(robots_evaluate_text_v1(z, good, t, reader = rd))$results)
@@ -62,14 +62,15 @@ one <- function(b) {
     ch <- cmp$decision_changes; ch <- ch[ch$from_reader == rd & ch$to_reader == rd & ch$token == t, ]
     said <- ch$probe_id[vapply(ch$change, function(k) "decision" %in% k, NA)]
     want <- probe[!mapply(identical, e$x$url_decision, e$y$url_decision)]
+    changes <- changes + length(want)
     if (!setequal(said, want)) out <- c(out, paste(b, "documents", rd, t, "decision changes", length(said), "said,", length(want), "found"))
   }
-  list(rows = length(urls) * (length(readers) + 1), out = out)
+  list(rows = length(urls) * (length(readers) + 1), changes = changes, out = out)
 }
-got <- parallel::mclapply(seq_len(min(n, nrow(bodies))), function(b) tryCatch(one(b), error = function(e) list(rows = 0, out = paste(b, "ERROR", conditionMessage(e)))), mc.cores = 4)
+got <- parallel::mclapply(seq_len(min(n, nrow(bodies))), function(b) tryCatch(one(b), error = function(e) list(rows = 0, changes = 0, out = paste(b, "ERROR", conditionMessage(e)))), mc.cores = 4)
 if (!all(vapply(got, is.list, NA))) stop("a worker died")
 out <- unlist(lapply(got, `[[`, "out"))
-cat(sum(vapply(got, `[[`, 0, "rows")), "rows,", length(got), "files,", length(out), "differences\n")
+cat(sum(vapply(got, `[[`, 0, "rows")), "rows,", sum(vapply(got, `[[`, 0, "changes")), "changed decisions between two documents,", length(got), "files,", length(out), "differences\n")
 kind <- sub("^\\d+ (\\S+).*?(\\S+)$", "\\1 \\2", out, perl = TRUE)
 print(sort(table(kind), decreasing = TRUE))
 writeLines(head(out[!duplicated(kind)], 40)); writeLines(head(out, 40))

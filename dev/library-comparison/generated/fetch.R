@@ -17,7 +17,10 @@ quiet <- suppressWarnings
 time_columns <- "fetched|date|expires|age|elapsed|time|input_id|source_id"
 same <- function(a, b) { k <- grep(time_columns, names(a), invert = TRUE, value = TRUE); a <- a[k]; b <- b[k]; rownames(a) <- rownames(b) <- NULL; k[!mapply(identical, a, b)] }
 bad <- 0
-for (rd in c("google", "bing", "yandex", "rfc9309", "assumed", "chatgpt", "claude", "gemini")) for (limit in c(5L, 12L)) {
+# With a backslash before the query, or a tab, robots_evaluate_url_v1() asks for no file, as its help says.
+apart <- grepl("^[^?]*\\\\|\t", q$url)
+readers <- if (nzchar(Sys.getenv("BREAK"))) "google" else c("google", "bing", "yandex", "rfc9309", "assumed", "chatgpt", "claude", "gemini")
+for (rd in readers) for (limit in c(5L, 12L)) {
   one <- function(u, t) quiet(if (rd == "assumed") robots_evaluate_url_v1(u, t, "assumed_rfc9309", "google", fetch_allow_ranges = "127.0.0.0/8", redirect_limit = limit) else
     robots_evaluate_url_v1(u, t, reader = rd, fetch_allow_ranges = "127.0.0.0/8", redirect_limit = limit))
   all <- one(q$url, q$token)$results
@@ -29,7 +32,7 @@ for (rd in c("google", "bing", "yandex", "rfc9309", "assumed", "chatgpt", "claud
     d <- same(all[i, ], one(q$url[[i]], q$token[[i]])$results)
     if (length(d)) { bad <- bad + 1; if (bad < 12) cat("DIFF", rd, limit, ports$kind[[q$i[[i]]]], encodeString(q$url[[i]]), d, "\n") }
   }
-  good <- which(ports$kind[q$i] == "200")
+  good <- which(ports$kind[q$i] == "200" & !apart)
   if (rd != "bing") for (i in good) {
     b <- base64enc::base64decode(bodies$body[bodies$id == ports$body[[q$i[[i]]]]])
     x <- quiet(if (rd == "assumed") robots_evaluate_text_v1(b, q$url[[i]], q$token[[i]], "assumed_rfc9309", "google") else robots_evaluate_text_v1(b, q$url[[i]], q$token[[i]], reader = rd))$results
