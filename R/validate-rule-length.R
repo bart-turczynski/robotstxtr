@@ -134,7 +134,8 @@ rule_length_folder_page <- function(allow, disallow) {
   if (!nzchar(rest) || grepl("[*][A-Za-z0-9%]", rest)) {
     return(character())
   }
-  paste0(folder, gsub("[*]+", "x", rest))
+  # None that a crawler resolves to another path, as `/shop/x/.?x`.
+  partial_allow_sendable(paste0(folder, gsub("[*]+", "x", rest)))
 }
 
 # The names each group's crawlers are read under: `*` as a name no group

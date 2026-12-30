@@ -380,7 +380,9 @@ test_that("odd inputs give no row and no error", {
       charToRaw("x\n")),
     # No crawler sends a raw space.
     length_body("User-agent: *", "Allow: /a b", "Disallow: /a b*"),
-    length_body("User-agent: *", "Allow: /a/../b", "Disallow: /a/../b*")
+    length_body("User-agent: *", "Allow: /a/../b", "Disallow: /a/../b*"),
+    # A crawler resolves `/shop/x/.?x` to `/shop/x/?x`.
+    length_body("User-agent: *", "Disallow: /shop/", "Allow: /*/.?x$")
   )
   for (txt in bodies) {
     expect_identical(nrow(length_rows(txt)), 0L)
