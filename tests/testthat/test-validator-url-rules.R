@@ -201,3 +201,57 @@ test_that("several rules' lines are not promised for one either", {
     )
   )
 })
+
+test_that("a path written without its first slash is suggested as a guess", {
+  said <- function(value, type = "Disallow") {
+    vu_check(sprintf("User-agent: *\n%s: %s\n", type, value),
+             "rule_missing_leading_slash", 2L)$message
+  }
+  paths <- c("private/", "d/index.html", "review/*", "wp-login.php", "a/b?c=d",
+             "index.php?id=", "old/page.html$", "queens.example.html",
+             "_index.php", "index.php/news", "2026/12", "docs/1.2/intro.html",
+             "api/2.0/users", "docs/1.2.html", "bottles/2")
+  for (type in c("Allow", "Disallow")) {
+    for (value in paths) {
+      expect_match(said(value, type), sprintf(
+        "never matches. If you meant the path '/%s', write that;", value
+      ), fixed = TRUE)
+    }
+  }
+  # With the slash the rule applies, for every reader.
+  for (value in c("private/", "d/index.html", "wp-login.php")) {
+    for (reader in c("google", "bing", "yandex", "rfc9309")) {
+      decide <- function(value) {
+        robots_evaluate_text_v1(
+          sprintf("User-agent: Foo\nDisallow: %s\n", value),
+          paste0("https://example.com/", sub("^/", "", value)), "Foo",
+          reader = reader
+        )$results$url_decision
+      }
+      expect_identical(decide(value), "allow")
+      expect_identical(decide(paste0("/", value)), "disallow")
+    }
+  }
+})
+
+test_that("a value that may be no path gets no path to write", {
+  for (value in c(
+    # A host, an address, a crawler, a number, a time or one bare word.
+    "example.com/private/", "example.com", "192.0.2.1", "192.0.2.1/a",
+    "http//example.com/a", "ExampleBot/1.1", "ExampleBot", "3600",
+    "02am - 6am", "private",
+    # Another field's text, a query, an ending, a dot, a non-ASCII byte.
+    "Disallow: /a", ": /images", "example.com:8080/a", "?comments=*", ".css",
+    "../a/", ",", "\u00e2/a", "private/\u00e9",
+    # A crawler with a short version, and a path that crawlers resolve.
+    "Googlebot/2", "ExampleBot/1.1-beta", "Googlebot-Image/1",
+    "AdsBot-Google/2", "private/../", "private/./",
+    paste0(strrep("a", 200L), "/"),
+    # A `#` cut what the author wrote.
+    "private/a#b"
+  )) {
+    row <- vu_check(sprintf("User-agent: *\nDisallow: %s\n", value),
+                    "rule_missing_leading_slash", 2L)
+    expect_no_match(row$message, "If you meant", fixed = TRUE, info = value)
+  }
+})

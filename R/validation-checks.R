@@ -67,7 +67,7 @@ validation_checks <- list(
   user_agent_repeated_group = list(
     codes = "user_agent_repeated_group",
     cut_safe = "no later line undoes that a group names a crawler again",
-    nul_sentence = TRUE, severity = "info", directive = "user-agent"
+    nul_sentence = TRUE, directive = "user-agent"
   ),
   user_agent_duplicate_in_group = list(
     codes = "user_agent_duplicate_in_group",
@@ -465,7 +465,16 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
                                owned = inheritance_lines,
                                claude_user = claude_user, has_bom = has_bom,
                                bing_follows = bing_follows, views = views,
-                               own = own)
+                               own = own, ties = function(...) {
+                                 repeated_tie_sentences(
+                                   ..., groups = groups, own = own,
+                                   views = views,
+                                   unread = known$repeat_limit$lines,
+                                   readings = function() {
+                                     rule_readings(bytes, groups, views)
+                                   }, truncated = body_truncated || over_window
+                                 )
+                               })
   ))
   # A name repeated within one group (ROBO-wnuttuit).
   run_check("user_agent_duplicate_in_group", check_frame(
