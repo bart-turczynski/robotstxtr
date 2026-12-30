@@ -711,7 +711,7 @@ on the first such Disallow, with a count of the other such lines. Not
 reported for a body cut at \code{max_bytes}, nor for a body that is
 not valid UTF-8, which Claude-User reads with each invalid sequence
 as U+FFFD (\code{reader = "claude"} of
-\link{robots_evaluation_details}). \cr
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). \cr
 \code{ai_training_preference} \tab info \tab
 A User-agent line names the AI-training policy token
 \code{__usage_ai-training}; the message lists its group's own rules.

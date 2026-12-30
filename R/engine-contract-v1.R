@@ -4717,7 +4717,7 @@ NULL
 #' table: that one labels a behavior deduced from verdicts, this one a row
 #' whose deciding case no probe covered.
 #'
-#' @section The chatgpt and claude readers:
+#' @section The chatgpt, claude and gemini readers:
 #' The `"chatgpt"` and `"claude"` readers are the presets of schema
 #' revisions `2026-11-28.1` and `2026-11-28.2` (`"chatgpt_user"` and
 #' `"claude_user"`), renamed. They read the file as one measured AI user
@@ -4834,7 +4834,6 @@ NULL
 #' bytes, before this decoding. Every other reader, and a call without one,
 #' still reads the bytes as Google's C++ does.
 #'
-#' @section The gemini reader:
 #' Since schema revision `2026-12-07.1` (ROBO-vawdllds), `"gemini"` is
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 #' `url_context` tool. Only its group binding was measured (agent-view's

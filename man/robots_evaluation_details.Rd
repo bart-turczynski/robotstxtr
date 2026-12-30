@@ -366,7 +366,7 @@ table: that one labels a behavior deduced from verdicts, this one a row
 whose deciding case no probe covered.
 }
 
-\section{The chatgpt and claude readers}{
+\section{The chatgpt, claude and gemini readers}{
 
 The \code{"chatgpt"} and \code{"claude"} readers are the presets of schema
 revisions \code{2026-11-28.1} and \code{2026-11-28.2} (\code{"chatgpt_user"} and
@@ -477,9 +477,6 @@ leading byte-order mark included, is read byte for byte as before.
 read the decoded body; the 500,000-byte refusal counts the served
 bytes, before this decoding. Every other reader, and a call without one,
 still reads the bytes as Google's C++ does.
-}
-
-\section{The gemini reader}{
 
 Since schema revision \code{2026-12-07.1} (ROBO-vawdllds), \code{"gemini"} is
 Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
