@@ -144,6 +144,8 @@
 
 * `disallow_tied_by_allow`, `duplicate_rule`, `disallow_tied_for_some` and `allow_opens_for_some` report rules that cancel or repeat each other, for all readers or for some.
 
+* `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
+
 * `accepted_directive_prefix` and its variants report a key such as `DisallowAITraining`, which Google reads as `Disallow`.
 
 * Body checks report HTML, XML, JSON, compressed and UTF-16 files, and one longer than Google or Claude's fetcher reads (`file_over_size_limit`).
