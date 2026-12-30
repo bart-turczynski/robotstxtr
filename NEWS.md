@@ -64,6 +64,8 @@
 
 * `robots_validate_full()` runs the twelve checks that can stop early on a large file without their limit.
 
+* `robots_parse_text()` lists a file's groups, rules, Sitemap lines and `Crawl-delay` values, with line numbers, as Google, Bing or Yandex reads them (#204).
+
 * `robots_origin_key()` gives the address of the robots.txt that governs a URL.
 
 * `robots_capture()` and `robots_capture_data()` keep the full record of a fetch, such as headers and curl's errors. It can hold secrets, so it is off unless you ask.

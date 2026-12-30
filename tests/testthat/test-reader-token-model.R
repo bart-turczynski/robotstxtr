@@ -30,8 +30,9 @@ test_that("chatgpt binds OAI-SearchBot only and keeps index.html & query /", {
 })
 
 test_that("claude binds Claude-User else *, strips trailing /, encodes ?/", {
-  # Claude-User falls back to *, strips non-root trailing /, encodes query /,
-  # and does NOT apply Google's index.html shortcut.
+  # Claude-User falls back to *, strips non-root trailing / and encodes query /.
+  # Google's index.html shortcut works for it on `/` only: any other folder has
+  # lost its final / by then, so `Allow: /dir/index.html` does not open /dir/.
   body <- paste0(
     "User-agent: *\n",
     "Disallow: /dir/\n",
