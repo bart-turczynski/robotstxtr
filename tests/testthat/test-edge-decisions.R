@@ -288,6 +288,21 @@ test_that("groups bind the crawlers their User-agent lines name", {
   ))
 })
 
+test_that("several `*` groups count as one, which RFC 9309 leaves open", {
+  # Section 2.2.1 combines the groups that match the token and says nothing
+  # of several `*` groups (design/rfc9309-matcher.md, `wildcard_groups`).
+  body <- "User-agent: *\nDisallow: /a\n\nUser-agent: *\nDisallow: /b\n"
+  dec_check(list(two_stars = list(
+    body, dec_row(c("/a", "/b"), "disallow", "disallow")
+  )))
+  got <- robots_evaluate_text_v1(
+    body, "https://example.com/b", "FooBot", reader = "rfc9309"
+  )$results
+  expect_identical(got$matched_line, 5L)
+  expect_identical(got$rfc9309_basis, "choice")
+  expect_identical(got$rfc9309_basis_points, "wildcard_groups")
+})
+
 test_that("RFC 9309 always allows /robots.txt itself, Google does not", {
   # Section 2.2.2: "The /robots.txt URI is implicitly allowed." A query names
   # another resource (design/rfc9309-matcher.md, `robots_txt_query`).
