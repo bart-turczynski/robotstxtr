@@ -452,7 +452,7 @@ usable
 With `per_line = TRUE` the report also gives the findings on the other lines,
 and the status can then be `"error"`.
 
-The "Diagnostic codes" section of `?robots_validate_text` lists every code.
+`?robots_validation_codes` lists every code.
 
 ### A guarded fetch
 

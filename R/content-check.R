@@ -47,8 +47,6 @@ content_check_bytes <- 4096L
 content_invalid_utf8_share <- 0.1
 content_min_invalid_bytes <- 8L
 
-content_flag_values <- c("binary", "html", "xml", "json")
-
 robots_content_flag <- function(body) {
   if (is.null(body) || length(body) == 0L) {
     return(NA_character_)

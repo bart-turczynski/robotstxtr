@@ -374,10 +374,6 @@ engine_policy_revisions_v1 <- function() {
   )
 }
 
-engine_matcher_availability_v1 <- function() {
-  matcher_registry_field_v1(validated_matcher_registry_v1(), "availability")
-}
-
 # The recorded matcher-profile selectors for one `recorded_profiles` backend.
 #
 # A `recorded_profiles` backend publishes a closed, tiny set of recorded
@@ -4371,6 +4367,19 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' rather than silently using Google's matcher.
 #'
 #' @details
+#' [robots_evaluation_details] says how each backend chooses a group for a
+#' crawler name, which names are refused, how a URL is read before matching,
+#' what each `reader` stands for and what a file over the size limit does.
+#'
+#' @name robots_evaluate_text_v1
+NULL
+
+#' How the engine-aware functions reach a decision
+#'
+#' Details of [robots_evaluate_text_v1()] and [robots_evaluate_url_v1()], and
+#' of the columns in their results.
+#'
+#' @section Crawler names and groups:
 #' The `robots_product_token` is used ONLY for robots user-agent group
 #' selection; it is never sent as an HTTP header. Each matcher backend is
 #' authoritative only for its own vendor semantics: `google` for Google,
@@ -4402,6 +4411,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `YandexAdditionalBot/1` or `YandexAdditionalBot/1.`, in any ASCII case, and
 #' never `*` (`"ranked_names_only"`); before, only the exact name.
 #'
+#' @section The rfc9309 matcher:
 #' Since schema revision `2026-12-04.1` the `rfc9309` backend has a matcher
 #' (`design/rfc9309-matcher.md`). It decides every row that reaches
 #' matching, `allow` or `disallow`, under one reading of RFC 9309 that
@@ -4427,6 +4437,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' target `/robots.txt` is allowed with `reason = "robots_txt_implicit_allow"`
 #' (RFC 9309 section 2.2.2).
 #'
+#' @section Names that are refused:
 #' Since schema revision `2026-11-22.1` on the `google` and `rfc9309`
 #' backends, and since `2026-11-28.3` on every backend, a row whose token is
 #' not one or more ASCII letters, `_` or `-` (the `identifier` rule of
@@ -4450,6 +4461,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' [allowed_by_robots_text()] and [allowed_by_robots_url()] read any token
 #' as before.
 #'
+#' @section Google's crawlers:
 #' Under the `google` ruleset with the `google` backend, the result is also a
 #' crawler-aware layer above the matcher for the Google crawler tokens
 #' published as `matcher_capability$google$crawler_tokens` (schema revision
@@ -4480,6 +4492,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' [allowed_by_robots_text()] and [allowed_by_robots_url()] apply none of
 #' this layer.
 #'
+#' @section Crawlers that ignore robots.txt:
 #' Some crawlers ignore robots.txt, say their operators: always (`Slackbot`,
 #' and `APIs-Google`, `Google-Safety`, `GoogleDocs` and others of Google's) or
 #' generally (`Perplexity-User`, and Google's user-triggered fetchers, such as
@@ -4495,6 +4508,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' schema revision `2026-12-26.2` `APIs-Google` was one of the crawlers above
 #' that ignore only `*`.
 #'
+#' @section What a Yandex row reports:
 #' The Yandex backend is active (since schema revision `2026-07-18.2`). An
 #' evaluated Yandex row publishes `reason` as one of `default_allow`,
 #' `rule_allow`, `rule_disallow`, or `effective_empty_disallow`; a non-evaluated
@@ -4512,6 +4526,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' vendored-matcher identity is published as
 #' `robots_engine_contract_v1()$matcher_identity$yandex`.
 #'
+#' @section Rules with an empty value:
 #' A Google row reports no line for a rule with an empty value: when the
 #' selected rule is an `Allow:` or `Disallow:` with nothing after the colon,
 #' the row reports `url_decision = "allow"` with `reason = "default_allow"`,
@@ -4521,6 +4536,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' "Match metadata rules"). When a Yandex row's selected rule is an empty
 #' `Disallow`, it instead reports `effective_empty_disallow` with that line.
 #'
+#' @section How much of a file is read:
 #' The Google backend reads the first 512,000 bytes of a body (Google's
 #' documented 500 KiB limit) and matches their complete lines: a rule after
 #' byte 512,000, or a line that byte splits, is not read. It looks one byte
@@ -4535,6 +4551,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' the complete lines of its `max_bytes` cut, 512,000 bytes by default
 #' (`design/engine-profiles.md` section 7).
 #'
+#' @section How the URL is read:
 #' Since schema revision `2026-11-21.1`, `url_normalization` decides which
 #' URL the matcher reads (`design/adr/0002-evaluator-url-preprocessing.md`).
 #' Under `"rfc3986"`, the default, the URL is split the RFC 3986 way and
@@ -4585,6 +4602,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' length, and its cost grows faster than linearly on a long path with many
 #' dot segments (in `rurl::serialize_url()`).
 #'
+#' @section Where the two URL readings disagree:
 #' Under `"rfc3986"` and `"whatwg"`, `preprocessing_disagreement` compares
 #' the URL the matcher reads under `"rfc3986"` with the one it reads under
 #' `"whatwg"`, on the rows the matcher decided (`url_decision` not `NA`).
@@ -4632,6 +4650,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `not compared: URL longer than 2048 bytes`. Under `"whatwg"` every length
 #' is compared.
 #'
+#' @section Readers:
 #' Since schema revision `2026-11-28.3`, `reader` names a parser together
 #' with its policy cells (`design/reader-token-model.md`): `"google"`,
 #' `"bing"`, `"yandex"` and `"rfc9309"` are those engines' own ruleset and
@@ -4698,6 +4717,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' table: that one labels a behavior deduced from verdicts, this one a row
 #' whose deciding case no probe covered.
 #'
+#' @section The chatgpt and claude readers:
 #' The `"chatgpt"` and `"claude"` readers are the presets of schema
 #' revisions `2026-11-28.1` and `2026-11-28.2` (`"chatgpt_user"` and
 #' `"claude_user"`), renamed. They read the file as one measured AI user
@@ -4814,6 +4834,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' bytes, before this decoding. Every other reader, and a call without one,
 #' still reads the bytes as Google's C++ does.
 #'
+#' @section The gemini reader:
 #' Since schema revision `2026-12-07.1` (ROBO-vawdllds), `"gemini"` is
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 #' `url_context` tool. Only its group binding was measured (agent-view's
@@ -4843,6 +4864,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' comes from a stored copy or a later check (inferred: no robots.txt read
 #' came near the asks); neither is modeled.
 #'
+#' @section What a robots.txt over the limit does:
 #' What a robots.txt over the limit does, per reader, with its evidence
 #' (`design/engine-profiles.md` section 7): Google ignores content after
 #' 500 KiB and parses the first part (documented); robotstxtr matches the
@@ -4851,7 +4873,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' body within the ten redirects Bingbot follows stays
 #' `incomplete_evidence`, and the `bing` matcher has limits of
 #' its own, the package's and not Bing's (see "Limits of the Bing matcher"
-#' below). Yandex documents a 500 KB limit with no unit, over which the
+#' in [robots_evaluate_text_v1()]). Yandex documents a 500 KB limit with no unit, over which the
 #' site is open (documented); a Yandex tester run of 2026-07-17
 #' (`YDX-zhkgttrw`) showed no size message up to 512,000 bytes, its first
 #' at 512,001, and every rule still evaluated (tester). robotstxtr takes
@@ -4881,6 +4903,11 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' size refusal on `claude.ai`) but no complete probe matrix, so the
 #' two readers are scoped to the two APIs.
 #'
+#' @seealso [robots_engine_contract_v1()], which publishes these facts as data
+#' @name robots_evaluation_details
+NULL
+
+#' @rdname robots_evaluate_text_v1
 #' @param robots_txt The robots.txt body: a raw vector of its bytes, or a
 #'   single, non-missing character value. A raw vector is used byte for byte,
 #'   NUL bytes included, so each backend reads it as it reads the same bytes
@@ -4903,10 +4930,12 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   The Google backend accepts any valid Google robots product token and
 #'   yields Google semantics for it. A token that is not an RFC 9309
 #'   identifier (ASCII letters, `_` and `-`) leaves its row refused as input
-#'   on every backend and under every reader (see Details).
+#'   on every backend and under every reader (see
+#'   [robots_evaluation_details]).
 #'   Under the `"google"` ruleset, a token in
 #'   `matcher_capability$google$crawler_tokens` also selects its group as
-#'   Google documents for that crawler (see Details); any other token, or any
+#'   Google documents for that crawler (see
+#'   [robots_evaluation_details]); any other token, or any
 #'   other ruleset, is not a prediction of the named crawler. The
 #'   `"yandex"` and `"bing"` backends decide their recorded profiles,
 #'   published on the engine contract as
@@ -4929,7 +4958,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   encodes, decodes or case-folds a byte, so `%2e` is kept; `"whatwg"`
 #'   reads it as the WHATWG URL Standard serializes it, so `%2e` segments
 #'   are removed and the encoding may change; `"none"` hands the URL to the
-#'   matcher as given. See Details. Leave it out under
+#'   matcher as given. See [robots_evaluation_details]. Leave it out under
 #'   `reader = "chatgpt"`, `"claude"` or `"gemini"`, and when `url_steps` is
 #'   given.
 #' @param reader `NULL` (the default) for none, or one reader, a parser with
@@ -4938,7 +4967,8 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #'   Responses API `web_search`), `"claude"` (Claude-User, Claude API
 #'   `web_fetch`) or `"gemini"` (GoogleAgent-URLContext, Gemini API
 #'   `url_context`), which also fix the URL steps and the status and size
-#'   cells. It replaces the unreleased `preset`. See Details.
+#'   cells. It replaces the unreleased `preset`. See
+#'   [robots_evaluation_details].
 #' @param url_steps Experimental. `NULL` (the default) for the reader's own
 #'   URL steps, or a character vector of step names from
 #'   `robots_engine_contract_v1()$url_steps`, which replaces them;
@@ -5057,7 +5087,7 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
 #' `error_class = "robots_matcher_work_limit_exceeded"`. The third status of
 #' this matcher that the contract lists, `unsupported_profile`, is for a token
 #' outside the identifier rule, which is refused as input before it gets there
-#' (see Details).
+#' (see [robots_evaluation_details]).
 #'
 #' @section Experimental URL steps:
 #' `url_steps` (since schema revision `2026-12-03.1`,
@@ -5276,7 +5306,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' the `google` backend and the `rfc9309` ruleset with the `rfc9309` backend,
 #' and only when it stored at least 512,000 bytes; a smaller cut is
 #' `incomplete_evidence`. What the other rulesets make of a cut is in
-#' [robots_evaluate_text_v1()], under "What a robots.txt over the limit does".
+#' [robots_evaluation_details], under "What a robots.txt over the limit does".
 #'
 #' `url_normalization` decides the URL the matcher reads, as in
 #' [robots_evaluate_text_v1()]. The `/robots.txt` to fetch is built from the
@@ -5359,7 +5389,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' budget, a transport failure and a `body_too_large` row keep the cells
 #' above. Each source is counted on its own: only the rows of a source over
 #' the limit are refused. What a file over the limit does for the other
-#' readers is set out in [robots_evaluate_text_v1()].
+#' readers is set out in [robots_evaluation_details].
 #'
 #' @inheritParams robots_evaluate_text_v1
 #' @inheritParams robots_fetch

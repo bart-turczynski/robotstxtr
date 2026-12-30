@@ -307,7 +307,7 @@ test_that("NATIVE-SURFACE hidden Bing routines are registered", {
 
 test_that("DATA-ONLY Yandex available, schema bumped", {
   expect_identical(
-    engine_matcher_availability_v1()[["yandex"]],
+    robots_engine_contract_v1()$matcher_availability[["yandex"]],
     "available"
   )
   expect_identical(engine_schema_revision_v1(), "2026-12-29.1")

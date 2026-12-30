@@ -3,7 +3,7 @@
 # robots_validate_full() and robots_validate_url() on one body, the work
 # budget robots_validate_full() lifts, and the five-item lists messages
 # elide. Expected values come from the "Diagnostic codes" section of
-# ?robots_validate_text and the documentation of robots_validate_full() and
+# ?robots_validation_codes and the documentation of robots_validate_full() and
 # robots_validate_url().
 
 # Every code the validator documents, with its documented severity

@@ -35,6 +35,10 @@
     {
       "@type": "Organization",
       "name": "Google LLC"
+    },
+    {
+      "@type": "Organization",
+      "name": "Unicode, Inc."
     }
   ],
   "maintainer": [

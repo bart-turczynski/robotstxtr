@@ -75,7 +75,7 @@ validation_unsupported <- c(
 #' `error_count` in `documents` count the rows returned, so they are smaller
 #' where a summary row is given; the other columns do not change, but for
 #' `validation_status` on an HTML body. The limit of
-#' 100 rows on the Unicode advisories (see "Diagnostic codes") holds with
+#' 100 rows on the Unicode advisories (see [robots_validation_codes]) holds with
 #' `per_line = TRUE` too, and the summary row counts the lines past it.
 #'
 #' @section HTML bodies:
@@ -110,6 +110,21 @@ validation_unsupported <- c(
 #' HTML body is `"warning"` by default (`"error"` only where a line a reader
 #' acts on holds a NUL byte) and can be `"error"` with `per_line = TRUE`. To
 #' catch an HTML page, test for the `html_body` code, not for the status.
+#'
+#' @section Diagnostic codes:
+#' [robots_validation_codes] lists every `code`, with its severity, its
+#' meaning and how the check decides.
+#'
+#' @name robots_validate_text
+NULL
+
+#' The codes of the robots.txt validator
+#'
+#' What each `code` in the `diagnostics` of [robots_validate_text()],
+#' [robots_validate_url()] and [robots_validate_full()] means, and how the
+#' check behind it decides. `max_bytes`, `per_line` and `extra_crawlers` are
+#' arguments of those functions. "Many rows of one code" and "HTML bodies" are
+#' sections of [robots_validate_text()].
 #'
 #' @section Diagnostic codes:
 #' Every `code` the validator emits, by the order a document is read. The
@@ -811,7 +826,7 @@ validation_unsupported <- c(
 #'     reported for a body cut at \code{max_bytes}, nor for a body that is
 #'     not valid UTF-8, which Claude-User reads with each invalid sequence
 #'     as U+FFFD (\code{reader = "claude"} of
-#'     [robots_evaluate_text_v1()]). \cr
+#'     [robots_evaluation_details]). \cr
 #'   \code{ai_training_preference} \tab info \tab
 #'     A User-agent line names the AI-training policy token
 #'     \code{__usage_ai-training}; the message lists its group's own rules.
@@ -1270,6 +1285,7 @@ validation_unsupported <- c(
 #'     \code{message}.
 #' }
 #'
+#' @section How the checks decide:
 #' For `accepted_directive_prefix`, Google's parser accepts any key that
 #' starts with `allow`, `disallow` or `user-agent`, ignoring ASCII case, so
 #' `DisallowAITraining: /` is read as `Disallow: /` and blocks the group's
@@ -2187,6 +2203,11 @@ validation_unsupported <- c(
 #' normalization and the intended original text are out of scope, and
 #' nothing is repaired.
 #'
+#' @seealso [robots_validate_text()], [robots_inspect_user_agents()]
+#' @name robots_validation_codes
+NULL
+
+#' @rdname robots_validate_text
 #' @param robots_txt A single non-missing character string or a raw vector.
 #' @param source_id A single non-empty character string identifying the supplied
 #'   document. Defaults to `"supplied"`.
@@ -16167,6 +16188,41 @@ rule_placeholder_sentences <- function(name) {
   )
 }
 
+# The `%` at each of the places `first` in `bytes`, with the two bytes after
+# it, quoted: ten at most, then a count.
+rule_percent_listed <- function(bytes, first, cap = 10L) {
+  k <- length(first)
+  items <- vapply(first[seq_len(min(k, cap))], function(p) {
+    ctx <- as.integer(bytes[p:min(p + 2L, length(bytes))])
+    shown <- ifelse(ctx < 0x20L | ctx >= 0x7fL | ctx == 0x27L,
+                    sprintf("\\x%02X", ctx),
+                    rawToChar(as.raw(ctx), multiple = TRUE))
+    paste0("'", paste(shown, collapse = ""), "'")
+  }, "")
+  listed <- toString(items)
+  if (k > cap) {
+    listed <- sprintf("%s, and %d more", listed, k - cap)
+  }
+  listed
+}
+
+# rule_invalid_percent_escape_message() for a value that matches no path.
+rule_percent_no_path_message <- function(listed, open, placeholder) {
+  paste0(
+    "Pattern holds ", listed, ": ",
+    if (open) {
+      "'%' cut short by a '*' or by the pattern's end."
+    } else {
+      "'%' that starts no two-hex-digit escape."
+    },
+    if (!is.null(placeholder)) {
+      paste0(" '", placeholder, "' looks like an unfilled template ",
+             "placeholder.")
+    },
+    " Write '%25' for a literal '%'."
+  )
+}
+
 # Each stray `%` with up to two bytes after it, distinct, up to ten, as
 # rule_control_character_message() lists, quoted from the value as written
 # (`bytes`). Class (a) items come first, each class in value order, so the
@@ -16185,36 +16241,12 @@ rule_invalid_percent_escape_message <- function(bytes, stray, open, nul_cut) {
   }
   key <- at(1L) * 257L + at(2L)
   first <- stray[!duplicated(key)]
-  cap <- 10L
-  k <- length(first)
-  items <- vapply(first[seq_len(min(k, cap))], function(p) {
-    ctx <- as.integer(bytes[p:min(p + 2L, n)])
-    shown <- ifelse(ctx < 0x20L | ctx >= 0x7fL | ctx == 0x27L,
-                    sprintf("\\x%02X", ctx),
-                    rawToChar(as.raw(ctx), multiple = TRUE))
-    paste0("'", paste(shown, collapse = ""), "'")
-  }, "")
-  listed <- toString(items)
-  if (k > cap) {
-    listed <- sprintf("%s, and %d more", listed, k - cap)
-  }
+  listed <- rule_percent_listed(bytes, first)
   placeholder <- rule_written_placeholder(bytes)
   blanks <- as.raw(c(0x20, 0x09, 0x0b, 0x0c))
   if (!rule_value_leads(bytes[!bytes %in% blanks])) {
     # The value matches no path: its own row says so (#135).
-    return(paste0(
-      "Pattern holds ", listed, ": ",
-      if (open) {
-        "'%' cut short by a '*' or by the pattern's end."
-      } else {
-        "'%' that starts no two-hex-digit escape."
-      },
-      if (!is.null(placeholder)) {
-        paste0(" '", placeholder, "' looks like an unfilled template ",
-               "placeholder.")
-      },
-      " Write '%25' for a literal '%'."
-    ))
+    return(rule_percent_no_path_message(listed, open, placeholder))
   }
   if (open && is.null(placeholder)) {
     # Google and Bing compare a cut-short escape's digit case by case; the
@@ -17784,19 +17816,22 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
   }
   allow <- states$tied_allow[[line]]
   if (!is.na(allow)) {
-    return(sprintf(
-      paste0("It has no effect now: the Allow on line %d has the identical ",
-             "pattern and Allow wins ties; removing %s would make it block."),
-      allow, if (states$tied_more[[line]]) {
-        "that Allow and any other identical one"
-      } else {
-        "that Allow"
-      }
-    ))
+    return(prefix_rule_tied_sentence(allow, states$tied_more[[line]]))
   }
   if (truncated && !states$unread[[line]]) {
     prefix_rule_applied_sentence(value, i, neighbors, cap)
   }
+}
+
+# prefix_rule_state_sentence() for a line that the Allow on line `allow` ties,
+# with `more` identical Allows or not.
+prefix_rule_tied_sentence <- function(allow, more) {
+  sprintf(
+    paste0("It has no effect now: the Allow on line %d has the identical ",
+           "pattern and Allow wins ties; removing %s would make it block."),
+    allow,
+    if (more) "that Allow and any other identical one" else "that Allow"
+  )
 }
 
 # prefix_rule_state_sentence() for a line that applies on Google, on a cut
