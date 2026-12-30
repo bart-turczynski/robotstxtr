@@ -69,10 +69,11 @@ rule_length_allows <- function(rules, shape, d) {
 }
 
 # The candidate paths of each pair, a list parallel to the rows of `pairs`:
-# the paths wildcard_reopen_paths() builds for the two that Google's matcher
-# finds both rules match, each read under the rule alone, as a crawler can
-# send them (url_safe_path(), a lone `%` as `%25`), without `//` first, then
-# the shortest, then in byte order, `keep` at most.
+# the paths wildcard_reopen_paths() builds for the two and the page of
+# rule_length_folder_page(), those that Google's matcher finds both rules
+# match, each read under the rule alone, as a crawler can send them
+# (url_safe_path(), a lone `%` as `%25`), without `//` first, then the
+# shortest, then in byte order, `keep` at most.
 rule_length_paths <- function(rules, pairs, keep = 2L) {
   value <- rules$value
   safe <- !grepl("[\001-\040\177]", value, useBytes = TRUE)
@@ -82,7 +83,8 @@ rule_length_paths <- function(rules, pairs, keep = 2L) {
     if (!safe[[d]] || !safe[[a]]) {
       return(character())
     }
-    out <- wildcard_reopen_paths(value[[a]], value[[d]])[[1L]]
+    out <- c(wildcard_reopen_paths(value[[a]], value[[d]])[[1L]],
+             rule_length_folder_page(value[[a]], value[[d]]))
     # A `%` that starts no escape matches the `%` of an escape a crawler
     # sends for it: `*%*` matches `/%25`.
     out <- unique(gsub("%(?![0-9A-Fa-f]{2})", "%25", out, perl = TRUE))
@@ -104,6 +106,35 @@ rule_length_paths <- function(rules, pairs, keep = 2L) {
                         method = "radix")]
            utils::head(p, keep)
          })
+}
+
+# A page in the folder the Disallow names, with the ending the Allow asks for:
+# `/shop/x.pdf` for `Disallow: /shop/` and `Allow: /*.pdf$`. Only for a
+# Disallow that is a plain folder, written with its last `/` or without one
+# (`/cgi-bin`), a final `*` aside. A Disallow with another `*`, a `$` or a `?`,
+# or whose last part looks like a file (`/xmlrpc.php`) or a cut name (`/wp-`),
+# gets none: the only URLs that `/*/media/oembed` shares with
+# `/profiles/*.js$` are ones like `/profiles/media/oembed.js`, which no reader
+# would expect on a site (#211). Nor does an Allow whose `*` runs into a word
+# (`/*gclid`), as it was written for a longer URL.
+rule_length_folder_page <- function(allow, disallow) {
+  folder <- sub("[*]+$", "", disallow)
+  plain <- grepl("^/([^*?$]*/)?([A-Za-z0-9_%~-]*[A-Za-z0-9])?$", folder)
+  if (!plain || !grepl("*", allow, fixed = TRUE)) {
+    return(character())
+  }
+  folder <- sub("([^/])$", "\\1/", folder)
+  start <- wildcard_literal(allow)
+  # An Allow that names the folder itself has its paths already.
+  if (!startsWith(folder, start) || start == folder) {
+    return(character())
+  }
+  rest <- sub("[*]*[$]?$", "", substring(allow, nchar(start, "bytes") + 1L))
+  rest <- gsub("[?][*]+", "?", rest)
+  if (!nzchar(rest) || grepl("[*][A-Za-z0-9%]", rest)) {
+    return(character())
+  }
+  paste0(folder, gsub("[*]+", "x", rest))
 }
 
 # The names each group's crawlers are read under: `*` as a name no group

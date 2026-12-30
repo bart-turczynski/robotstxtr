@@ -602,6 +602,12 @@ The third gets one too, on `/%25`, the escape a crawler sends for a literal
 that way. On that path the RFC 9309 matcher blocks, by the Disallow, with
 Google and Bing, so the message names it on their side.
 
+The path is built from the two rules, never searched for. For a Disallow that
+is a plain folder it is a page there with the ending the Allow asks for
+(`/shop/x.pdf` for `Disallow: /shop/` / `Allow: /*.pdf$`). A pair that meets
+only in a URL no reader would expect gets no row: `Disallow: /*/media/oembed`
+/ `Allow: /profiles/*.js$` share `/profiles/media/oembed.js` and the like (#211).
+
 Verdict: EXPECTED-SOURCED. The accepted Yandex corpus:
 `ydx-wildcard-specificity-matrix-v1` (`Disallow: /spec/literal/ab*` beats
 `Allow: /spec/literal/a**`; observations 2026-07-16 and 2026-07-17) and

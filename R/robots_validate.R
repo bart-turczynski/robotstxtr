@@ -1739,7 +1739,12 @@ NULL
 #' reading: RFC 9309 does not say. A pair is a candidate when the winner
 #' (Allow on a tie) changes once `*` and a final `$` are left out of both
 #' lengths, and both rules match a common path, as Google's matcher reads each
-#' alone. The row needs such a path, with no dot segment, that Google's
+#' alone. The validator builds that path from the start of one rule and the
+#' rest of the other: `/shop/x.pdf` for `Disallow: /shop/` and
+#' `Allow: /*.pdf$`. Two rules that meet only in an unlikely URL, such as
+#' `/profiles/media/oembed.js` for `Disallow: /*/media/oembed` and
+#' `Allow: /profiles/*.js$`, get no row.
+#' The row needs such a path, with no dot segment, that Google's
 #' matcher, for every crawler the group names, decides by one line of the
 #' pair, and Yandex's crawlers (`YandexBot`, `Yandex`, `YandexAdditionalBot`)
 #' by the other, under every rule of the file; a Yandex crawler that selects
