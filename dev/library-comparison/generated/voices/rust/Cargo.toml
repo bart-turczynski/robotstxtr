@@ -1,0 +1,10 @@
+[package]
+name = "compare"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+texting_robots = "=0.2.2"
+robotstxt = "=0.3.0"
+robotxt = "=0.7.0"
+base64 = "=0.22.1"

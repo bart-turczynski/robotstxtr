@@ -61,7 +61,8 @@ repos:
   # byte-pinned conformance corpora, vendored upstream code (src/vendor/,
   # and the four Google matcher files inst/PROVENANCE lists), and the verbatim
   # copy of robotstxt-cpp-bing's spec (design/robotstxtbing-v2-spec.md,
-  # ROBO-wlhiavfz). SEOR-xtmnpmae.
+  # ROBO-wlhiavfz), and a Rust lock file, which names the crate `writeable`.
+  # SEOR-xtmnpmae.
   - repo: https://github.com/codespell-project/codespell
     rev: v2.4.3
     hooks:
@@ -76,6 +77,7 @@ repos:
             \.fleet-ci/|
             man/|
             design/robotstxtbing-v2-spec\.md$|
+            dev/library-comparison/generated/voices/rust/Cargo\.lock$|
             inst/(bing|yandex)-corpus/|
             src/vendor/|
             src/(reporting_)?robots\.(cc|h)$|
