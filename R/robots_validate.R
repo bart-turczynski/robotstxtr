@@ -4022,15 +4022,18 @@ user_agent_cut_ignore_star <- function(group, all_agents,
                                        over_window = FALSE) {
   table <- google_crawler_tokens_v1()
   ignore_star <- table$crawler_token[table$group_selection == "exact_only"]
-  missed <- lapply(group, function(g) {
-    own <- if (over_window) {
-      character()
-    } else {
-      all_agents$key[all_agents$group == g]
-    }
-    ignore_star[!ascii_lower(ignore_star) %in% own]
-  })
-  count <- lengths(missed)
+  folded <- ascii_lower(ignore_star)
+  # Once per group, with the lines sorted into groups in one pass, so the
+  # cost stays linear in the lines (#218).
+  each <- unique(group)
+  at <- match(group, each)
+  own <- if (over_window) {
+    rep(list(character()), length(each))
+  } else {
+    unname(split(all_agents$key, factor(match(all_agents$group, each),
+                                        levels = seq_along(each))))
+  }
+  missed <- lapply(own, function(keys) ignore_star[!folded %in% keys])
   crawlers <- vapply(missed, function(names) {
     if (length(names) == 0L) {
       ""
@@ -4041,7 +4044,7 @@ user_agent_cut_ignore_star <- function(group, all_agents,
              ")")
     }
   }, "", USE.NAMES = FALSE)
-  list(crawlers = crawlers, one = count == 1L)
+  list(crawlers = crawlers[at], one = lengths(missed)[at] == 1L)
 }
 
 # Which wording and severity a cut User-agent row gets (ROBO-jsecjjyo),
@@ -4341,12 +4344,15 @@ user_agent_cut_reach <- function(token, group, kept, all_agents,
   exact_only <- !is.na(row) & table$group_selection[row] == "exact_only"
   named <- paste(all_agents$group, all_agents$key, sep = "\n")
   # Whether a group other than the row's names `token`: Google then gives
-  # the crawler that group, not this one through its `*` line.
+  # the crawler that group, not this one through its `*` line. So a key in
+  # two groups (`shared`) is always named elsewhere, and any other key only
+  # where its one group is not the row's. One pass over the lines (#218).
+  first <- all_agents$group[match(all_agents$key, all_agents$key)]
+  shared <- all_agents$key[all_agents$group != first]
   elsewhere <- function(token) {
-    vapply(seq_along(token), function(k) {
-      !over_window && !is.na(token[[k]]) &&
-        any(all_agents$key == token[[k]] & all_agents$group != group[[k]])
-    }, logical(1L))
+    at <- match(token, all_agents$key)
+    !over_window & !is.na(token) & !is.na(at) &
+      (token %in% shared | all_agents$group[at] != group)
   }
   token_elsewhere <- elsewhere(folded)
   parent_elsewhere <- elsewhere(parent)
