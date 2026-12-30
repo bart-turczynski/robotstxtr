@@ -122,9 +122,9 @@ NULL
 #'
 #' What each `code` in the `diagnostics` of [robots_validate_text()],
 #' [robots_validate_url()] and [robots_validate_full()] means, and how the
-#' check behind it decides. `max_bytes`, `per_line` and `extra_crawlers` are
-#' arguments of those functions. "Many rows of one code" and "HTML bodies" are
-#' sections of [robots_validate_text()].
+#' check behind it decides. `per_line` and `extra_crawlers` are arguments of
+#' those functions, and `max_bytes` of [robots_validate_url()] alone. "Many rows
+#' of one code" and "HTML bodies" are sections of [robots_validate_text()].
 #'
 #' @section Diagnostic codes:
 #' Every `code` the validator emits, by the order a document is read. The

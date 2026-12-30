@@ -448,7 +448,8 @@ call raises one warning of class \code{robotstxtr_claude_host_refused} naming
 each refused source, which adds that the refusal is assumed for a token
 other than Claude-User when one is refused. A body of exactly 500,000
 bytes reads its rules.
-The size is the body's bytes after the text encoding above, so a
+The size is the body's bytes after the text encoding (see \code{robots_txt} in
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}), so a
 two-byte character counts
 twice. The gzip twins support counting decoded bytes (inferred,
 2026-12-07). Refusal for an encoded-only oversized gzip body was also

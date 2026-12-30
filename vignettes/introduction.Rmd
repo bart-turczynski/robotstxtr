@@ -199,7 +199,8 @@ The checks go further than syntax. Among other things, they report:
 - a named group that lacks rules of `User-agent: *`, which it replaces for its
   crawler instead of adding to them;
 - a line or a group that crawlers read differently, such as a `ChatGPT-User`
-  group, which ChatGPT's page fetches don't follow;
+  group that does not name `OAI-SearchBot`, which ChatGPT's page fetches don't
+  follow;
 - a body that is no robots.txt: an HTML page, XML, JSON, or data that is still
   compressed, such as a file saved by a client that did not decode it.
 

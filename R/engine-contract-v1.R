@@ -4804,7 +4804,8 @@ NULL
 #' each refused source, which adds that the refusal is assumed for a token
 #' other than Claude-User when one is refused. A body of exactly 500,000
 #' bytes reads its rules.
-#' The size is the body's bytes after the text encoding above, so a
+#' The size is the body's bytes after the text encoding (see `robots_txt` in
+#' [robots_evaluate_text_v1()]), so a
 #' two-byte character counts
 #' twice. The gzip twins support counting decoded bytes (inferred,
 #' 2026-12-07). Refusal for an encoded-only oversized gzip body was also

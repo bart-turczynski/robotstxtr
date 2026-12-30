@@ -6,9 +6,9 @@
 \description{
 What each \code{code} in the \code{diagnostics} of \code{\link[=robots_validate_text]{robots_validate_text()}},
 \code{\link[=robots_validate_url]{robots_validate_url()}} and \code{\link[=robots_validate_full]{robots_validate_full()}} means, and how the
-check behind it decides. \code{max_bytes}, \code{per_line} and \code{extra_crawlers} are
-arguments of those functions. "Many rows of one code" and "HTML bodies" are
-sections of \code{\link[=robots_validate_text]{robots_validate_text()}}.
+check behind it decides. \code{per_line} and \code{extra_crawlers} are arguments of
+those functions, and \code{max_bytes} of \code{\link[=robots_validate_url]{robots_validate_url()}} alone. "Many rows
+of one code" and "HTML bodies" are sections of \code{\link[=robots_validate_text]{robots_validate_text()}}.
 }
 \section{Diagnostic codes}{
 
