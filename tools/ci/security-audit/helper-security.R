@@ -27,7 +27,7 @@
 # that version on it is an ordinary row, and stale once it is not reported.
 # Set it only from a measurement on both sides of the boundary.
 #
-# Most reasons cite the CVE's section in seor's
+# Most reasons cite the CVE's section in rseo's
 # design/oss-index-advisories.md, which holds the libcurl facts shared across
 # the fleet (weakness, affected range, prerequisites, why R's curl can or
 # cannot reach it); one with no section there cites curl.se. Each argues only
@@ -63,7 +63,7 @@ oss_index_allowlist <- list(
     version_seen = "8.3.0",
     review = as.Date("2027-03-01"),
     reason = paste(
-      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-18924.",
+      "libcurl facts: rseo design/oss-index-advisories.md#cve-2026-18924.",
       "robotstxtr fetches only through ssrfr's transport; like any R caller",
       "that route cannot set CURLMOPT_PUSHFUNCTION, so server push stays",
       "off. Re-check the record's two curl calls before renewing this row."
@@ -75,7 +75,7 @@ oss_index_allowlist <- list(
     version_seen = "8.3.0",
     review = as.Date("2027-03-01"),
     reason = paste(
-      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-3783.",
+      "libcurl facts: rseo design/oss-index-advisories.md#cve-2026-3783.",
       "ssrfr's transport sets followlocation = 0L, so libcurl follows no",
       "redirect itself, and robotstxtr sends no Authorization header at",
       "all: acquire_robots()",
@@ -94,7 +94,7 @@ oss_index_allowlist <- list(
     version_seen = "8.3.0",
     review = as.Date("2027-03-01"),
     reason = paste(
-      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-86410.",
+      "libcurl facts: rseo design/oss-index-advisories.md#cve-2026-86410.",
       "robotstxtr never runs the curl tool and requests http/https only.",
       "Re-check before renewing this row: `grep -rn",
       "'system2\\|system(\\|processx' R/` (no hits), `grep -n 'https?://'",
@@ -111,7 +111,7 @@ oss_index_allowlist <- list(
     version_seen = "8.3.0",
     review = as.Date("2027-03-01"),
     reason = paste(
-      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-86414.",
+      "libcurl facts: rseo design/oss-index-advisories.md#cve-2026-86414.",
       "robotstxtr uses no proxy and holds no origin credentials to leak:",
       "ssrfr's transport sets proxy = \"\" and noproxy = \"*\" whatever the",
       "environment says, and netrc = 0L; robots_origin() drops the caller's",
@@ -127,7 +127,7 @@ oss_index_allowlist <- list(
     version_seen = "8.3.0",
     review = as.Date("2027-03-01"),
     reason = paste(
-      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-87865.",
+      "libcurl facts: rseo design/oss-index-advisories.md#cve-2026-87865.",
       "robotstxtr makes no SFTP or SCP request and sets no SSH option.",
       "Re-check with `grep -rni 'ssh' R/` (no hits) and the scheme greps",
       "(https?://, allow_schemes, ssrf_prepare_hop) in the CVE-2026-86410",
@@ -140,7 +140,7 @@ oss_index_allowlist <- list(
     version_seen = "8.3.0",
     review = as.Date("2027-03-01"),
     reason = paste(
-      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-87864.",
+      "libcurl facts: rseo design/oss-index-advisories.md#cve-2026-87864.",
       "robotstxtr makes no IMAP request, uploads nothing and never sets",
       "crlf. Re-check with `grep -rniE 'crlf *=|imap' R/` and `grep -rniE",
       "'upload|readfunction|postfield' R/` (no hits each) and the scheme",
@@ -155,7 +155,7 @@ oss_index_allowlist <- list(
     version_seen = "8.3.0",
     review = as.Date("2027-03-01"),
     reason = paste(
-      "libcurl facts: seor design/oss-index-advisories.md#cve-2026-87863.",
+      "libcurl facts: rseo design/oss-index-advisories.md#cve-2026-87863.",
       "The flaw needs an HSTS cache file (CURLOPT_HSTS), which libcurl",
       "never writes by default. robotstxtr reaches curl only through",
       "ssrfr's transport, which lists hsts and hsts_ctrl among the options",

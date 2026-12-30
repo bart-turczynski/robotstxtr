@@ -1,6 +1,6 @@
 # The fleet-ci local gate's settings: T0 (docs) and T1 (full) before every
 # push, run by .fleet-ci/gate in the fleet image (fleet-ci README, "The
-# .fleet-ci.yml file"; seor ADR 0012). Read from the pushed commit. The
+# .fleet-ci.yml file"; rseo ADR 0012). Read from the pushed commit. The
 # t2-locale and pages CI jobs read it too.
 version: 1
 
@@ -56,7 +56,7 @@ host_gates:
 # Then what cpp11::cpp_register() needs and robotstxtr does not declare
 # (cpp11's own Config/Needs/cpp11/cpp_register), into the run library, so
 # man/, NAMESPACE and DESCRIPTION can be checked against a fresh roxygen2 run
-# (seor's scripts/check-docs-drift.R, unchanged), which compiles src/ and
+# (rseo's scripts/check-docs-drift.R, unchanged), which compiles src/ and
 # runs cpp11::cpp_register() in the export; its wrapper fails when that
 # rewrote the committed R/cpp11.R or src/cpp11.cpp, so stale glue is caught
 # rather than regenerated ahead of R CMD check (both scripts pslr's). Then

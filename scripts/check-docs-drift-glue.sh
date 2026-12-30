@@ -8,7 +8,7 @@
 # Run after scripts/cpp-register-needs.R, which installs what
 # cpp11::cpp_register() needs. Ported from pslr's copy.
 #
-# scripts/check-docs-drift.R (seor's copy, not edited here) runs roxygen2,
+# scripts/check-docs-drift.R (rseo's copy, not edited here) runs roxygen2,
 # which loads robotstxtr with pkgload, which compiles src/ and runs
 # cpp11::cpp_register(). That rewrites R/cpp11.R and src/cpp11.cpp in place,
 # and the gate runs it in its export of the pushed commit, ahead of R CMD
