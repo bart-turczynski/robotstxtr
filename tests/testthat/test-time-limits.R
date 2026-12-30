@@ -153,11 +153,11 @@ test_that("no other function catches every error", {
   code <- lapply(functions, function(f) as.call(c(quote(f), as.list(f))))
   expect_setequal(
     names(which(vapply(code, catches_all, NA))),
-    # The last six ask whether jsonlite is there, and end with an error of
+    # The last five ask whether jsonlite is there, and end with an error of
     # their own where it is not. Only the package's own checks call them.
     c("catch_error",
       paste0(c("bing", "yandex"), "_corpus_serialize"),
-      paste0("read_", c("bing", "yandex"), "_corpus"),
+      "read_bing_corpus",
       paste0("verify_", c("bing", "yandex"), "_corpus"))
   )
 })

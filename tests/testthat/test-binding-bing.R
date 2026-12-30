@@ -619,3 +619,13 @@ test_that("allowed_by_robots_text() keeps Google's answer for these names", {
     }
   }
 })
+
+# --- Compiled identity ------------------------------------------------------
+
+test_that("the recorded Bing identity is the compiled library's", {
+  compiled <- bing_native_contract_info()
+  recorded <- bing_matcher_identity_v1()
+  # The library doesn't know the commit it was taken from.
+  expect_setequal(names(recorded), c(names(compiled), "payload_commit"))
+  expect_identical(unlist(recorded[names(compiled)]), compiled)
+})

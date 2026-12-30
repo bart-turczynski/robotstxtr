@@ -248,7 +248,6 @@ test_that("PRIVATE-API internal / vendor / native symbols are unexported", {
     "match_bing_v1",
     "verify_yandex_vendor_tree",
     "verify_bing_vendor_tree",
-    "read_yandex_corpus",
     "verify_yandex_corpus",
     "read_bing_corpus",
     "verify_bing_corpus",
