@@ -73,7 +73,8 @@ rule_length_allows <- function(rules, shape, d) {
 # rule_length_folder_page(), those that Google's matcher finds both rules
 # match, each read under the rule alone, as a crawler can send them
 # (url_safe_path(), a lone `%` as `%25`), without `//` first, then the
-# shortest, then in byte order, `keep` at most.
+# shortest, then in byte order, `keep` at most. The page comes last, so that
+# it takes no other path's place.
 rule_length_paths <- function(rules, pairs, keep = 2L) {
   value <- rules$value
   safe <- !grepl("[\001-\040\177]", value, useBytes = TRUE)
@@ -83,11 +84,14 @@ rule_length_paths <- function(rules, pairs, keep = 2L) {
     if (!safe[[d]] || !safe[[a]]) {
       return(character())
     }
-    out <- c(wildcard_reopen_paths(value[[a]], value[[d]])[[1L]],
-             rule_length_folder_page(value[[a]], value[[d]]))
+    old <- wildcard_reopen_paths(value[[a]], value[[d]])[[1L]]
+    out <- c(old, rule_length_folder_page(value[[a]], value[[d]]))
     # A `%` that starts no escape matches the `%` of an escape a crawler
     # sends for it: `*%*` matches `/%25`.
-    out <- unique(gsub("%(?![0-9A-Fa-f]{2})", "%25", out, perl = TRUE))
+    out <- gsub("%(?![0-9A-Fa-f]{2})", "%25", out, perl = TRUE)
+    out <- unique(out[order(seq_along(out) > length(old),
+                            grepl("//", out, fixed = TRUE),
+                            nchar(out, "bytes"), out, method = "radix")])
     out[url_safe_path("", out)]
   })
   flat <- unlist(paths, use.names = FALSE)
@@ -100,12 +104,8 @@ rule_length_paths <- function(rules, pairs, keep = 2L) {
   hit <- !wildcard_witness_eval(
     bodies, match(pairs$disallow[owner], used), flat
   ) & !wildcard_witness_eval(bodies, match(pairs$allow[owner], used), flat)
-  lapply(split(flat[hit], factor(owner[hit], seq_along(paths))),
-         function(p) {
-           p <- p[order(grepl("//", p, fixed = TRUE), nchar(p, "bytes"), p,
-                        method = "radix")]
-           utils::head(p, keep)
-         })
+  lapply(split(flat[hit], factor(owner[hit], seq_along(paths))), utils::head,
+         keep)
 }
 
 # A page in the folder the Disallow names, with the ending the Allow asks for:
@@ -440,13 +440,16 @@ rule_length_rows <- function(bytes, rules, hit, tokens) {
 }
 
 # The row's text: the path, which readers allow it and by which line, which
-# block it, and why. `google_allows`: whether Google's (and Bing's) matcher
+# block it, and why. A reader may try the path, so it is shown whole up to 100
+# bytes, a rule up to 40. `google_allows`: whether Google's (and Bing's) matcher
 # allows the path; `rfc`: the RFC 9309 matcher's side, "allow", "block" or NA
 # where it decides the path by another line or not alike for every crawler;
 # `bing`: whether Bing's crawlers select the group, to name its matcher.
 rule_length_message <- function(path, d, d_value, a, a_value, google_allows,
                                 rfc, bing = TRUE) {
-  shown <- function(x) query_parameter_render(query_parameter_cap(x, 40L))
+  shown <- function(x, cap = 40L) {
+    query_parameter_render(query_parameter_cap(x, cap))
+  }
   allow_by <- sprintf("by the Allow on line %d ('%s')", a, shown(a_value))
   block_by <- sprintf("by this Disallow (line %d, '%s')", d, shown(d_value))
   # Where the RFC 9309 matcher sides with Yandex, as it does by its default
@@ -467,7 +470,7 @@ rule_length_message <- function(path, d, d_value, a, a_value, google_allows,
            ifelse(several, "", "s"), " it ", ifelse(allows, allow_by, block_by))
   }
   paste0(
-    "Readers disagree on the path '", shown(path), "': ",
+    "Readers disagree on the path '", shown(path, 100L), "': ",
     clause(google_who, nzchar(beside), google_allows), ", and ",
     clause(yandex_who, with_yandex, !google_allows), ". ",
     "Google and Bing count each '*' and a final '$' in a rule's length and ",

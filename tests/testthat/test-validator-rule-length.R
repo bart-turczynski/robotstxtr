@@ -398,6 +398,23 @@ test_that("runs of `*` and a long pattern are read and shown elided", {
   rows <- length_rows(txt)
   expect_identical(rows$line, 3L)
   expect_match(rows$message,
-               paste0("on the path '/", strrep("b", 35L), "...'"),
+               paste0("on the path '/", strrep("b", 95L), "...'"),
                fixed = TRUE)
+  # The path shown is one to try: the page `x.bbb`, not a cut piece of it.
+  txt <- length_body("User-agent: *",
+                     paste0("Disallow: /", strrep("a", 20L), "/"),
+                     paste0("Allow: /*.", strrep("b", 19L), "$"))
+  rows <- length_rows(txt)
+  expect_identical(rows$line, 2L)
+  expect_sides_match(txt, rows$message)
+})
+
+test_that("a page in the folder takes no other path's place", {
+  # Readers agree on `/xx/x`, which the second Allow opens, and on the page.
+  txt <- length_body("User-agent: *", "Disallow: /xx*", "Allow: /*/*",
+                     "Allow: /xx/x")
+  rows <- length_rows(txt)
+  expect_identical(rows$line, 2L)
+  expect_match(rows$message, "on the path '/xxx/x'", fixed = TRUE)
+  expect_sides_match(txt, rows$message)
 })
