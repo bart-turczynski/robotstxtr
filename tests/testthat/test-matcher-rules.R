@@ -4,9 +4,10 @@
 # design/reserved-escapes.md and design/rfc9309-matcher.md section 4, and never
 # from a run. dev/matcher-faults/ breaks the rules one by one to check this.
 #
+# Google's index-page rule has its rows in tests/spec/compliance.jsonl (#206).
 # Left out, because the answer is about to change or is not known: an index
-# page on Google (#206) and Bing (#81), a `User-agent:` line without a name on
-# Bing (#174), and Yandex's list of names around a line without a colon (#203).
+# page on Bing (#81), a `User-agent:` line without a name after a rule on Bing
+# (#174), and Yandex's list of names around a line without a colon (#203).
 
 skip_on_cran()
 
@@ -128,6 +129,11 @@ test_that("a line ends at a CR, an LF or both, and `#` starts a comment", {
     c("User-agent: *|Disallow: /a#b", "/a", "DDDD"),
     c("User-agent: *|# Disallow: /a", "/a", "AAAA")
   )
+  # Class 7: CR CR LF is two line ends, so the rule is line 3.
+  for (reader in mr_agents$reader) {
+    row <- mr_rows("User-agent: *\r\r|Disallow: /a\r\r", "/a", reader)
+    expect_identical(row$matched_line, 3L, info = reader)
+  }
   # A CRLF is one line end, and a blank line counts.
   for (reader in mr_agents$reader) {
     row <- mr_rows("User-agent: *\r||\r|Disallow: /a\r", "/a", reader)
@@ -205,6 +211,9 @@ test_that("what stands between two User-agent lines ends the list or not", {
     c(between("Crawl-delay: 5"), "/a", "DAAD"),
     c(between("Clean-param: x /"), "/a", "DAAD"),
     c(between("Foo: bar"), "/a", "DAAD"),
+    # Class 1b: the same for a `*` list before a policy token.
+    c(paste0("User-agent: *|Content-Signal: ai-train=no|",
+             "User-agent: __usage_ai-training|Disallow: /"), "/", "DAAD"),
     # The group itself goes on.
     c("User-agent: <me>||Disallow: /a", "/a", "DDDD"),
     c("User-agent: <me>|Crawl-delay: 5|Disallow: /a", "/a", "DDDD")

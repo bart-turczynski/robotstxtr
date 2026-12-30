@@ -5,10 +5,11 @@
 # the ones that no longer do. `probes` are the small files on which the fault
 # must change an answer.
 #
-# Left out, because an open ticket covers or changes the rule: Google's
-# index-page rule (#206), Bing's reading of an index page (#81), a bare
-# `User-agent:` after a rule on Bing (#174), `AllowAITraining` (#173), and
-# Yandex's reading of a line without a colon between two names (#203).
+# Left out: Google's index-page rule, whose rows #206 wrote; and, because an
+# open ticket covers or changes the rule, Bing's reading of an index page
+# (#81), a bare `User-agent:` after a rule on Bing (#174), `AllowAITraining`
+# (#173), and Yandex's reading of a line without a colon between two names
+# (#203).
 #
 # Also left out, because lines_for_agent() in src/matcher_binding.cpp holds
 # them a second time, so that one fault changes no answer: Google's rules that
