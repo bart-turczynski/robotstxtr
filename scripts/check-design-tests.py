@@ -26,7 +26,8 @@ def dead_names(text, tracked, page="design/x.md"):
             path = folder + name
             beside = posixpath.join(posixpath.dirname(page), path)
             if folder:
-                found = path in tracked or posixpath.normpath(beside) in tracked
+                found = any(posixpath.normpath(p) in tracked
+                            for p in (path, beside))
             else:
                 found = name in bare
             if not found:
@@ -41,7 +42,8 @@ def self_test():
     text = "x\n`test-gone.R`, tests/testthat/test-b.R (helper-c.R)"
     assert dead_names(text, tracked) == [
         (2, "test-gone.R"), (2, "tests/testthat/test-b.R"), (2, "helper-c.R")]
-    text = "[a](../tests/testthat/test-a.R) [b](../tests/no/test-a.R)"
+    text = ("./tests/testthat/test-a.R [a](../tests/testthat/test-a.R) "
+            "[b](../tests/no/test-a.R)")
     assert dead_names(text, tracked) == [(1, "../tests/no/test-a.R")]
     assert dead_names("test-*.R, a-test-x.R, test-a", tracked) == []
 
