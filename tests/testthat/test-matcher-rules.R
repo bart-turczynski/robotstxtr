@@ -166,7 +166,8 @@ test_that("Google reads a longer key by its start, Yandex a key as a whole", {
     c("DisallowAITraining: /a", "/a", "DDAA"),
     c("Disallow: /|Allowed: /a", "/a", "AADD"),
     c("Disallow /a", "/a", "DDAA"),
-    c("Disallow /a b", "/a", "A.AA")
+    c("Disallow /a b", "/a", "A.AA"),
+    c("Disallow /a b", "/a b", "A.AA")
   )
   mr_check(c("User-agents: *|Disallow: /a", "/a", "DDAA"))
   # Google's own misspellings.
@@ -485,14 +486,38 @@ test_that("a user name in the URL, `;` included, is no part of the path", {
 
 # --- The points that RFC 9309 leaves open -------------------------------------
 
-test_that("rfc9309 reads 512,000 bytes, up to the last one", {
-  # Section 4.3: a rule that ends the 512,000th byte counts.
-  start <- "User-agent: *\n#"
-  rule <- "\nDisallow: /a\n"
-  fill <- strrep("x", 512000L - nchar(start) - nchar(rule))
-  body <- charToRaw(paste0(start, fill, rule))
-  expect_length(body, 512000L)
-  expect_identical(mr_letter(mr_rows(body, "/a", "rfc9309")), "D")
+test_that("rfc9309 reads 512,000 bytes and drops the line that this cuts", {
+  # Section 4.3. A body of `size` bytes that ends in `rule`.
+  read <- function(size, rule, path) {
+    start <- "User-agent: *\n#"
+    fill <- strrep("x", size - nchar(start) - nchar(rule))
+    body <- charToRaw(paste0(start, fill, rule))
+    expect_length(body, size)
+    mr_rows(body, path, "rfc9309")
+  }
+  row <- read(512000L, "\nDisallow: /a\n", "/a")
+  expect_identical(mr_letter(row), "D")
+  expect_identical(row$rfc9309_basis, "required")
+  row <- read(512004L, "\nDisallow: /abcdef\n", "/abcd")
+  expect_identical(mr_letter(row), "A")
+  expect_identical(row$rfc9309_basis, "choice")
+  expect_match(row$rfc9309_basis_points, "parse_limit", fixed = TRUE)
+  # Past the limit the answer is a choice, whatever stands there.
+  row <- mr_rows(paste0("User-agent: *|Disallow: /a|#", strrep("x", 512000L)),
+                 "/a", "rfc9309")
+  expect_identical(mr_letter(row), "D")
+  expect_match(row$rfc9309_basis_points, "parse_limit", fixed = TRUE)
+})
+
+test_that("rfc9309: a control octet in a comment changes nothing", {
+  row <- mr_rows("User-agent: *|Disallow: /a # \001", "/a", "rfc9309")
+  expect_identical(mr_letter(row), "D")
+})
+
+test_that("rfc9309: a rule's length is that of its decoded form", {
+  # Section 4.6, `specificity`: `%2F` counts as three octets.
+  body <- "User-agent: *|Disallow: /a%2F|Allow: /*bcd"
+  expect_identical(mr_letter(mr_rows(body, "/a%2Fbcd", "rfc9309")), "D")
 })
 
 test_that("rfc9309 names the open point that its answer rests on", {
