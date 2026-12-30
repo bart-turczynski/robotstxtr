@@ -470,6 +470,19 @@ test_that("the fragment of a URL is not matched, and `%23` is no fragment", {
   )
 })
 
+test_that("a user name in the URL, `;` included, is no part of the path", {
+  for (url in c("https://u;v@example.com/x", "https://u%3Bv@example.com/x")) {
+    for (reader in mr_agents$reader) {
+      agent <- mr_agents[mr_agents$reader == reader, ]
+      row <- robots_evaluate_text_v1(
+        mr_bytes("User-agent: *|Disallow: /x$", ""), url, agent$token,
+        reader = reader
+      )$results
+      expect_identical(mr_letter(row), "D", info = paste(reader, url))
+    }
+  }
+})
+
 # --- The points that RFC 9309 leaves open -------------------------------------
 
 test_that("rfc9309 names the open point that its answer rests on", {

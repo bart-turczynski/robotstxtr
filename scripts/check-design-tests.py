@@ -2,12 +2,13 @@
 """Every test file that a page in design/ names must exist.
 
 A page is a .md or .tsv file git tracks under design/. A name is `test-*.R` or
-`helper-*.R`, with or without a path. With a path that starts at the package
-root, that file must exist; without one, any tracked file of that name will do.
+`helper-*.R`, with or without a path. A path counts from the package root or
+from the page; without one, any tracked file of that name will do.
 design/test-refactor-spec.md is left out: it is the record of the old suite.
 
 Usage: check-design-tests.py [--self-test]. Exit status 1 when a name is dead.
 """
+import posixpath
 import re
 import subprocess
 import sys
@@ -16,18 +17,20 @@ LEFT_OUT = {"design/test-refactor-spec.md"}
 NAME = re.compile(r"(?<![\w*-])((?:[\w.-]+/)*)((?:test|helper)-[\w-]+\.R)\b")
 
 
-def dead_names(text, tracked):
+def dead_names(text, tracked, page="design/x.md"):
     """The (line number, name) pairs of `text` that no tracked file has."""
     bare = {path.rsplit("/", 1)[-1] for path in tracked}
     dead = []
     for number, line in enumerate(text.splitlines(), 1):
         for folder, name in NAME.findall(line):
-            if folder.startswith(("tests/", "tools/", "dev/")):
-                found = folder + name in tracked
+            path = folder + name
+            beside = posixpath.join(posixpath.dirname(page), path)
+            if folder:
+                found = path in tracked or posixpath.normpath(beside) in tracked
             else:
                 found = name in bare
             if not found:
-                dead.append((number, folder + name))
+                dead.append((number, path))
     return dead
 
 
@@ -38,6 +41,8 @@ def self_test():
     text = "x\n`test-gone.R`, tests/testthat/test-b.R (helper-c.R)"
     assert dead_names(text, tracked) == [
         (2, "test-gone.R"), (2, "tests/testthat/test-b.R"), (2, "helper-c.R")]
+    text = "[a](../tests/testthat/test-a.R) [b](../tests/no/test-a.R)"
+    assert dead_names(text, tracked) == [(1, "../tests/no/test-a.R")]
     assert dead_names("test-*.R, a-test-x.R, test-a", tracked) == []
 
 
@@ -53,7 +58,7 @@ def main():
     bad = 0
     for page in pages:
         with open(page, encoding="utf-8") as file:
-            for number, name in dead_names(file.read(), tracked):
+            for number, name in dead_names(file.read(), tracked, page):
                 print(f"{page}:{number}: no such test file: {name}")
                 bad = 1
     if bad:

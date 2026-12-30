@@ -69,7 +69,7 @@ words of the day of the audit.
 | colon: colon-50, colon-53, review-whitespace-114 and 115 | newly pinned | gf `whitespace` |
 | priority: review-star-107 to 109, wildcard-83, wildcard-84 | newly pinned | gf `priority` |
 | priority: wildcard-82 | already covered | `wc-star-vs-allow` in `dev/library-comparison/fixtures/classes/` (`design/library-comparison.md` class 9) |
-| url: review-userinfo-116, review-userinfo-117 | newly pinned on the legacy paths | gf `userinfo`; the path that each matcher gets: `test-rfc9309-schemeless-target.R` |
+| url: review-userinfo-116, review-userinfo-117 | newly pinned on the legacy paths | gf `userinfo`; every matcher on v1: `test-matcher-rules.R` |
 
 The newly pinned families, in the reference's words:
 

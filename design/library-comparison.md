@@ -527,9 +527,9 @@ up to and including that `/`, plus `$`, on the same line. So:
   [tester-shape-coverage.md](tester-shape-coverage.md).
 
 Fixtures and the reference's recorded answers: the `index` family of
-`dev/google-fidelity/fixtures/cases.R`. The suite holds the basic case, with
-the Bing and Yandex answers beside it: `index-html-fallback` in
-`tests/spec/compliance.jsonl`.
+`dev/google-fidelity/fixtures/cases.R`. The suite holds the rule for Google and
+RFC 9309: `index-html-fallback` and the `index-fallback-*` cases in
+`tests/spec/compliance.jsonl`. No test holds the Bing and Yandex answers.
 
 ### 23. Lines `go`'s tokenizer reads differently
 

@@ -88,6 +88,13 @@ build <- function(log) {
                             overwrite = TRUE)
 }
 
+# Puts the library's own shared object back, so that no fault outlives its turn.
+restore <- function() {
+  stopifnot(file.copy(file.path(lib, "robotstxtr", "sound.so"),
+                      file.path(lib, "robotstxtr", "libs", "robotstxtr.so"),
+                      overwrite = TRUE))
+}
+
 child <- function(id, job, timeout = 1200) {
   files <- file.path(work, paste0(id, c("-in.rds", "-out.rds")))
   job <- utils::modifyList(list(lib = lib, source = tree, all = FALSE), job)
@@ -121,6 +128,8 @@ edited <- function(text, edits) {
 
 message("without a fault")
 if (!build(file.path(out_dir, "build.log"))) stop("the tree doesn't build")
+stopifnot(file.copy(file.path(lib, "robotstxtr", "libs", "robotstxtr.so"),
+                    file.path(lib, "robotstxtr", "sound.so")))
 backends <- unique(vapply(faults, `[[`, "", "backend"))
 known <- list()
 sound <- list()
@@ -155,13 +164,17 @@ run_fault <- function(f) {
   text <- read_text(path)
   new <- edited(text, f$edits)
   if (is.null(new)) return(row("no text"))
-  job <- list(backend = f$backend, probes = f$probes, known = known[[f$backend]],
+  job <- list(backend = f$backend, probes = f$probes,
+              known = known[[f$backend]],
               tests = matcher_tests[[f$backend]])
   if (endsWith(f$file, ".R")) {
     job$r_file <- file.path(work, "fault.R")
     write_text(new, job$r_file)
   } else {
-    on.exit(write_text(text, path))
+    on.exit({
+      write_text(text, path)
+      restore()
+    })
     write_text(new, path)
     log <- file.path(out_dir, paste0(f$id, "-build.log"))
     if (!build(log)) return(row("no build"))
