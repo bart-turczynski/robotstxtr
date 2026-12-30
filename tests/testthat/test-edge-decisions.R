@@ -272,8 +272,54 @@ test_that("groups bind the crawlers their User-agent lines name", {
     crawl_delay_between_agents = list(
       "User-agent: FooBot\nCrawl-delay: 5\nUser-agent: BarBot\nDisallow: /x\n",
       dec_row("/x", "disallow", "disallow", c("FooBot", "BarBot"))
+    ),
+    # Sections 2.2.1 and 2.2.2: the `*` group is for crawlers no group names,
+    # and a group without rules allows every URL.
+    own_group_beside_star = list(
+      "User-agent: *\nDisallow: /x\n\nUser-agent: FooBot\nDisallow: /y\n",
+      dec_row("/x", "allow", "allow"), dec_row("/y", "disallow", "disallow"),
+      dec_row("/x", "disallow", "disallow", "BarBot")
+    ),
+    empty_own_group_beside_star = list(
+      "User-agent: *\nDisallow: /x\n\nUser-agent: FooBot\n",
+      dec_row("/x", "allow", "allow"),
+      dec_row("/x", "disallow", "disallow", "BarBot")
     )
   ))
+})
+
+test_that("several `*` groups count as one, which RFC 9309 leaves open", {
+  # Section 2.2.1 combines the groups that match the token and says nothing
+  # of several `*` groups (design/rfc9309-matcher.md, `wildcard_groups`).
+  body <- "User-agent: *\nDisallow: /a\n\nUser-agent: *\nDisallow: /b\n"
+  dec_check(list(two_stars = list(
+    body, dec_row(c("/a", "/b"), "disallow", "disallow")
+  )))
+  got <- robots_evaluate_text_v1(
+    body, "https://example.com/b", "FooBot", reader = "rfc9309"
+  )$results
+  expect_identical(got$matched_line, 5L)
+  expect_identical(got$rfc9309_basis, "choice")
+  expect_identical(got$rfc9309_basis_points, "wildcard_groups")
+})
+
+test_that("RFC 9309 always allows /robots.txt itself, Google does not", {
+  # Section 2.2.2: "The /robots.txt URI is implicitly allowed." A query names
+  # another resource (design/rfc9309-matcher.md, `robots_txt_query`).
+  body <- dec_star("Disallow: /")
+  dec_check(list(robots_txt = list(
+    body,
+    dec_row("/robots.txt", "disallow", "allow"),
+    dec_row(c("/robots.txt?x=1", "/robots.txt.bak"), "disallow", "disallow")
+  )))
+  got <- robots_evaluate_text_v1(
+    body, paste0("https://example.com/robots.txt", c("", "?x=1")), "FooBot",
+    reader = "rfc9309"
+  )$results
+  expect_identical(got$reason, c("robots_txt_implicit_allow", "rule_disallow"))
+  expect_identical(got$matched_line, c(NA, 2L))
+  expect_identical(got$rfc9309_basis, c("required", "choice"))
+  expect_identical(got$rfc9309_basis_points, c(NA, "robots_txt_query"))
 })
 
 test_that("Google cuts a User-agent value to its token, RFC 9309 drops it", {
