@@ -41,7 +41,7 @@ else those named \code{YandexAdditional}, \verb{YandexAdditional/},
 never \code{*} (\code{"ranked_names_only"}); before, only the exact name.
 }
 
-\section{The rfc9309 matcher}{
+\section{The RFC 9309 matcher}{
 
 Since schema revision \code{2026-12-04.1} the \code{rfc9309} backend has a matcher
 (\code{design/rfc9309-matcher.md}). It decides every row that reaches
@@ -366,7 +366,7 @@ table: that one labels a behavior deduced from verdicts, this one a row
 whose deciding case no probe covered.
 }
 
-\section{The chatgpt, claude and gemini readers}{
+\section{The ChatGPT, Claude and Gemini readers}{
 
 The \code{"chatgpt"} and \code{"claude"} readers are the presets of schema
 revisions \code{2026-11-28.1} and \code{2026-11-28.2} (\code{"chatgpt_user"} and
@@ -518,7 +518,8 @@ behavior is recorded (documentation gap); a \code{bing} ruleset row of a cut
 body within the ten redirects Bingbot follows stays
 \code{incomplete_evidence}, and the \code{bing} matcher has limits of
 its own, the package's and not Bing's (see "Limits of the Bing matcher"
-in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). Yandex documents a 500 KB limit with no unit, over which the
+in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). Yandex documents a 500 KB limit with no
+unit, over which the
 site is open (documented); a Yandex tester run of 2026-07-17
 (\code{YDX-zhkgttrw}) showed no size message up to 512,000 bytes, its first
 at 512,001, and every rule still evaluated (tester). robotstxtr takes

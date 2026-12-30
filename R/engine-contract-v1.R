@@ -4411,7 +4411,7 @@ NULL
 #' `YandexAdditionalBot/1` or `YandexAdditionalBot/1.`, in any ASCII case, and
 #' never `*` (`"ranked_names_only"`); before, only the exact name.
 #'
-#' @section The rfc9309 matcher:
+#' @section The RFC 9309 matcher:
 #' Since schema revision `2026-12-04.1` the `rfc9309` backend has a matcher
 #' (`design/rfc9309-matcher.md`). It decides every row that reaches
 #' matching, `allow` or `disallow`, under one reading of RFC 9309 that
@@ -4717,7 +4717,7 @@ NULL
 #' table: that one labels a behavior deduced from verdicts, this one a row
 #' whose deciding case no probe covered.
 #'
-#' @section The chatgpt, claude and gemini readers:
+#' @section The ChatGPT, Claude and Gemini readers:
 #' The `"chatgpt"` and `"claude"` readers are the presets of schema
 #' revisions `2026-11-28.1` and `2026-11-28.2` (`"chatgpt_user"` and
 #' `"claude_user"`), renamed. They read the file as one measured AI user
@@ -4872,7 +4872,8 @@ NULL
 #' body within the ten redirects Bingbot follows stays
 #' `incomplete_evidence`, and the `bing` matcher has limits of
 #' its own, the package's and not Bing's (see "Limits of the Bing matcher"
-#' in [robots_evaluate_text_v1()]). Yandex documents a 500 KB limit with no unit, over which the
+#' in [robots_evaluate_text_v1()]). Yandex documents a 500 KB limit with no
+#' unit, over which the
 #' site is open (documented); a Yandex tester run of 2026-07-17
 #' (`YDX-zhkgttrw`) showed no size message up to 512,000 bytes, its first
 #' at 512,001, and every rule still evaluated (tester). robotstxtr takes

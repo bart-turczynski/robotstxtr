@@ -73,7 +73,7 @@ Authors:
 Other contributors:
 \itemize{
   \item Google LLC (Bundled 'robots.txt' matcher: src/robots.cc, src/robots.h, src/reporting_robots.cc, src/reporting_robots.h) [copyright holder]
-  \item Unicode, Inc. (Unicode Character Database: the table in R/invisible-class-ucd.R) [copyright holder, data contributor]
+  \item Unicode, Inc. (Unicode Character Database: a table of characters for the validator) [copyright holder, data contributor]
 }
 
 }

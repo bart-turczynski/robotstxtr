@@ -9,7 +9,7 @@ Authors@R:
       person("Google LLC", role = "cph",
              comment = "Bundled 'robots.txt' matcher: src/robots.cc, src/robots.h, src/reporting_robots.cc, src/reporting_robots.h"),
       person("Unicode, Inc.", role = c("cph", "dtc"),
-             comment = "Unicode Character Database: the table in R/invisible-class-ucd.R"))
+             comment = "Unicode Character Database: a table of characters for the validator"))
 Description: Evaluates whether URLs may be crawled according to 'robots.txt'
     rules. A versioned engine-aware facade keeps neutral fetch evidence,
     per-engine status policy, robots product tokens, and matcher capabilities
