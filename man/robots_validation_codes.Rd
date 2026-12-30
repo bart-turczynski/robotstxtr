@@ -450,7 +450,9 @@ A pattern not led by \code{/} or \code{*}; it never matches. A full
 \code{http} or \code{https} URL gets a message naming the path and
 query to write instead; under \code{\link[=robots_validate_url]{robots_validate_url()}} it also says
 when the URL's origin differs from the robots.txt origin, naming a
-non-ASCII host by its A-label (punycode). \cr
+non-ASCII host by its A-label (punycode). A value that reads as a path
+without its first \code{/}, such as \code{private/} or
+\code{index.php}, gets that path as a guess. \cr
 \code{rule_cut_by_comment} \tab warning \tab
 A \code{#} with no space or tab before it starts a comment inside an
 Allow or Disallow value, cutting the rule at the \code{#}. A vertical

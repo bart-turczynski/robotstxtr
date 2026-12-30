@@ -565,7 +565,9 @@ NULL
 #'     \code{http} or \code{https} URL gets a message naming the path and
 #'     query to write instead; under [robots_validate_url()] it also says
 #'     when the URL's origin differs from the robots.txt origin, naming a
-#'     non-ASCII host by its A-label (punycode). \cr
+#'     non-ASCII host by its A-label (punycode). A value that reads as a path
+#'     without its first \code{/}, such as \code{private/} or
+#'     \code{index.php}, gets that path as a guess. \cr
 #'   \code{rule_cut_by_comment} \tab warning \tab
 #'     A \code{#} with no space or tab before it starts a comment inside an
 #'     Allow or Disallow value, cutting the rule at the \code{#}. A vertical
@@ -15704,6 +15706,40 @@ rule_missing_slash_message <- function(bytes) {
     }
   }
   message
+}
+
+# What the rule_missing_leading_slash message adds for a `value` that reads as a
+# path without its first `/`: the path to write, as a guess, or NULL (#216).
+# Such a value holds a `/` (`private/`) or ends like a page (`wp-login.php`),
+# since one bare word can as well be a crawler's name or a number. It is not
+# one whose first part looks like a host (`example.com/private/`, an IP
+# address), nor a crawler with its version (`Foo/1.1`, `FooBot-Image/2`; but
+# `docs/1.2/a` goes on after the number, so it is a path). It holds only bytes
+# of a plain path: no space, and no colon, which other fields and hosts with a
+# port have, and no non-ASCII byte in the value as `written`. With its `/` it
+# must be a rule that can match a URL.
+rule_missing_slash_advice <- function(value, written) {
+  path <- sub("[?].*$", "", sub("[$]$", "", value, useBytes = TRUE),
+              useBytes = TRUE)
+  first <- sub("/.*$", "", path, useBytes = TRUE)
+  page <- "[.](php[0-9]?|phtml|[sx]?html?|aspx?|jspx?|cfm|cgi|xml|txt|pdf)[*]?$"
+  is_page <- function(x) {
+    grepl(page, x, ignore.case = TRUE, useBytes = TRUE)
+  }
+  plain <- nchar(value, "bytes") <= 200L &&
+    grepl("^[A-Za-z0-9_~-][]A-Za-z0-9._~!$&()+;=@%*?/[-]*$", value,
+          useBytes = TRUE)
+  host <- grepl(".", first, fixed = TRUE, useBytes = TRUE) && !is_page(first)
+  other <- grepl(paste0("//|^[^/]+/[0-9]+([.][0-9]+)+[^/.]*$|",
+                        "^[^/]*(bot|crawler|spider)([_-][^/]*)?/[0-9]"),
+                 path, ignore.case = TRUE, useBytes = TRUE)
+  if (!plain || host || other || any(written >= as.raw(0x80)) ||
+        !rule_value_sendable(paste0("/", value)) ||
+        !(grepl("/", path, fixed = TRUE, useBytes = TRUE) || is_page(path))) {
+    return(NULL)
+  }
+  sprintf(paste0(" If you meant the path '/%s', write that; the rule then ",
+                 "starts to apply."), value)
 }
 
 # The value rows that say which URLs a rule matches, and what an Allow whose

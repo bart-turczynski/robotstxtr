@@ -897,9 +897,13 @@ report_rule_value <- function(loop, at) {
   full_url <- if (!isTRUE(attr(written, "buffer_cut"))) {
     rule_full_url_message(written, loop$robots_url, nul_cut || comment_cut)
   }
+  missing_slash <- if (is.null(full_url) && !nul_cut && !comment_cut &&
+                         !isTRUE(attr(written, "buffer_cut"))) {
+    rule_missing_slash_advice(at$value, written)
+  }
   report_value_findings(
     loop, at, directive_value_diagnostics(at$type, at$value, NULL, written),
-    full_url
+    full_url, missing_slash
   )
   # A `%` that starts no escape (ROBO-rswdwrnp), after the value's other
   # warnings; the placeholder is read on the value as written.
@@ -914,13 +918,15 @@ report_rule_value <- function(loop, at) {
 # The findings of directive_value_diagnostics(). A value finding is a warning
 # unless it says otherwise, as the sitemap_cross_site note does
 # (ROBO-xhoqzawz). `full_url`: the message for a rule written as a full URL,
-# in place of the plain one.
-report_value_findings <- function(loop, at, findings, full_url = NULL) {
+# in place of the plain one. `missing_slash`: what the plain one adds
+# (rule_missing_slash_advice()).
+report_value_findings <- function(loop, at, findings, full_url = NULL,
+                                  missing_slash = NULL) {
   for (found in findings) {
     message <- found$message
-    if (!is.null(full_url) &&
-          identical(found$code, "rule_missing_leading_slash")) {
-      message <- full_url
+    if (identical(found$code, "rule_missing_leading_slash")) {
+      message <- if (is.null(full_url)) paste0(message, missing_slash) else
+        full_url
     }
     if (found$code %in% rule_index_allow_codes) {
       message <- paste0(message, rule_index_allow_note(at$type, at$value))
