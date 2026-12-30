@@ -187,110 +187,27 @@ row instead, which says how many lines there are and names the first five;
 `per_line = TRUE` gives a row for each finding, which a caller counting rows
 per code needs.
 Raw vectors are accepted so malformed UTF-8 and NUL bytes can be reported
-without first converting or losing the acquisition bytes. The validator also
-warns on Allow or Disallow patterns that never match (not led by `/` or `*`;
-a full URL gets the path to write; or holding a raw space, other whitespace
-or a control byte, which crawlers send only percent-encoded) or hold a
-literal `$` (one before the pattern's end), on patterns that
-percent-escape an unreserved character such as `%7E` for `~` (Google never
-matches the escape against the character), on patterns with a lower-case
-escape such as `%3c` (Google upper-cases the rule, not the URL), on patterns
-with a `.` or `..` path segment such as `/a/./b` (many URL parsers remove it
-before requesting), on patterns with a `%` that starts no two-hex-digit
-escape, such as an unfilled `%name%` (a URL writes a literal `%` as `%25`),
-on patterns holding a raw `{`, `}` or `|`, such as an unfilled `{{name}}`
-(RFC 3986 bars them, so a client that encodes one sends `%7B`, `%7C` or `%7D`,
-which the rule does not match),
-and on a
-Sitemap value
-that is not an absolute `http`, `https` or `ftp` URL. It also reports info rows for a U+FFFD, an invisible
-or formatting character, or two or more possible mojibake sequences in an
-Allow or Disallow value: advisories only, since valid UTF-8 can neither prove
-nor disprove corruption and the character may be meant. A named User-agent
-group replaces `User-agent: *` for its crawler instead of adding to it. A
-warning, `wildcard_disallows_not_inherited`, names the `*` Disallows such a
-group drops where they block a path the group's own Disallows leave open; an
-explicit `Allow: /` or empty-`Disallow:` grant gets it as info, and so does a
-group of Disallows alone where `User-agent: *` closes the whole site. A warning,
-`allow_reopens_wildcard_disallow`, names the paths such a group's own Allow
-reopens under its Disallows, such as `Allow: /company` under `Disallow: /`
-while `User-agent: *` disallows `/company/search/`; only `Allow: /` reopening
-them makes it info. An info, `wildcard_rules_not_inherited`, notes the
-other `*` rules it lacks, one row for groups that lack the same rules. Where
-the merged named groups disallow `/` and hold no non-empty `Allow`, only the
-lost `*` Allow rules are listed, as possible exceptions. The AI-training policy token `__usage_ai-training`, from the Internet-Draft
-draft-kelley-aipref-training-preference-signal-00, is no crawler and `*` never
-covers it: its group gets an info, `ai_training_preference`, listing the
-group's own rules, and warnings flag a near-miss spelling
-(`ai_training_token_near_miss`), a line such as `Crawl-delay` in a group that
-names only the token (`ai_training_group_extra_line`), and a token line that
-shares a group with `User-agent: *`, or with a crawler or another policy
-token a directive line separates it from (`ai_training_token_stacked`). A key
-such as `DisallowAITraining`, which Google reads as `Disallow`, is
-`accepted_directive_prefix_live` where Google applies it,
-`accepted_directive_prefix_canceled` where only an identical Allow stops it,
-and an info, `accepted_directive_prefix_redundant`, where another line already
-gives the same rule. A warning, `disallow_tied_by_allow`, flags a
-Disallow that an Allow with the identical pattern cancels, since Allow wins
-the tie. Another, `disallow_tied_for_some`, flags one that such an Allow
-cancels for some readers only, such as `Allow /` with no colon, and names the
-matchers that allow a path and those that block it, and `allow_opens_for_some`
-does the same for such an Allow that opens part of a Disallow with another
-pattern. An info, `user_agent_groups_same_rules`, notes separate groups that
-give their crawlers the same rules, so their User-agent lines could share one
-group. An info, `duplicate_rule`, notes an Allow or Disallow that repeats an
-earlier rule for the same crawlers, so it has no effect. An info,
-`rule_query_parameter_position`, notes a pattern such as `/items/*?sort=` that
-names a parameter right after `?`, so it may miss URLs where that parameter
-follows another one. An info, `rule_query_crawl_not_index`, notes once per
-file the Disallows whose pattern holds `?`, `=` or `&`, such as `/*?sort=`:
-robots.txt controls crawling, not indexing, so a blocked URL may still be
-indexed, and a page-level noindex is read only on a page the crawler may
-fetch. An info, `rule_slash_pair`, notes a literal pattern
-written both as `/notes` and `/notes/` for the same crawlers, and an info,
-`rule_slash_split`, notes a crawler that gets one decision for `/gallery` and
-another for `/gallery/`, which a server redirect between them makes matter;
-once per file it adds that Claude-User strips the trailing `/` before
-matching, a warning when a group names Claude-User. A
-warning, `named_group_not_obeyed`, flags a `ChatGPT-User` group that names no
-`OAI-SearchBot`, since ChatGPT's page fetches follow only a group naming
-`OAI-SearchBot` (OpenAI itself says that robots.txt rules may not apply to
-them); `wildcard_group_not_obeyed` says the same of a restricting
-`User-agent: *` group in a file with no such group (a warning for
-`Disallow: /`, else info). An info, `agent_family_partial`, notes a file that
-names some of a company's AI crawlers, such as `GPTBot`, and not its other
-current ones, with what each one left out was observed to do;
-`robots_ai_crawlers_v1()` reports what the file says to each AI crawler name of
-16 companies. A versioned `ClaudeBot/1.0` makes
-`user_agent_cut` a warning, since ClaudeBot compares the whole value and the
-line does not name it. An
-info, `rule_end_anchor_query`, notes a Disallow such as `/x/edit$` that blocks
-`/x/edit` but not `/x/edit?x=1`, since the final `$` ends the match at the end
-of the path and query together. Its counterpart for Allows,
-`allow_end_anchor_query`, notes an `Allow: /$` that opens `/` but not `/?x=1`
-beside a Disallow for the whole site. Such a row about a path names the
-crawlers it does not hold for, where Bing's, Yandex's or an AI fetcher's own
-reader answers otherwise. A warning, `allow_reopens_through_query`, says
-an Allow such as `*/x/` also matches inside a query, so it allows
-`/c?q=/x/` while a Disallow blocks `/c`; where only a cut User-agent value
-such as `bot*` joins the Disallow to the crawlers of the Allow, the row says
-so. An info, `rule_render_resource_blocked`, notes a Disallow such as `/*.js` that blocks
-every script, style or data file of a type a page may need to show its
-content; an exact file such as `/app.js` is not read. An info,
-`rule_prefix_sibling`, notes a rule such as `Disallow: /feed` beside
-`Disallow: /feeds` for the same crawlers: `/feed` already matches `/feeds`. A
-warning, `html_body`, says the body looks like an HTML page rather than a robots.txt
-and counts its lines. Nearly all of them set no rule for any reader, though such
-a line can still keep two User-agent groups apart. So by default the only lines
-reported are those a robots.txt reader still acts on, such as a `User-agent`
-line in the page's text, each in an `html_body_active_line` row;
-`per_line = TRUE` reports the rest too.
-`xml_body` and `json_body` say the same of a body that starts with markup, such
-as an XML error, or looks like a JSON object or array, such as an API error.
-An error, `compressed_body`, says the body is still gzip, zlib or zstd data,
-such as a file saved by a client that did not decode it; its bytes are not read
-as rules.
-The "Diagnostic codes" section of `?robots_validate_text` lists every code.
+without first converting or losing the acquisition bytes.
+
+The checks go further than syntax. Among other things, they report:
+
+- a pattern that matches no URL, or other URLs than it seems to, such as
+  `private` with no leading `/`, a full URL, `%3c` in lower case, or an
+  unfilled `{{name}}` or `%name%`;
+- rules that cancel, repeat or reopen each other, such as a `Disallow` beside
+  an `Allow` with the same pattern;
+- a named group that lacks rules of `User-agent: *`, which it replaces for its
+  crawler instead of adding to them;
+- a line or a group that crawlers read differently, such as a `ChatGPT-User`
+  group that does not name `OAI-SearchBot`, which ChatGPT's page fetches don't
+  follow;
+- a body that is no robots.txt: an HTML page, XML, JSON, or data that is still
+  compressed, such as a file saved by a client that did not decode it.
+
+An error or a warning changes the `validation_status`. An info does not: it
+names something that may be meant, such as a character that looks damaged.
+`?robots_validation_codes` lists every code, with what it means and how the
+check decides.
 
 ```{r, eval = FALSE}
 # Performs live HTTP, so it is not evaluated in the vignette.

@@ -3,7 +3,7 @@
 # are read. Each code has one minimal canonical fixture, its expected rows
 # (line, severity) written by hand from the fixture bytes and the code's
 # documented meaning (the "Diagnostic codes" section of
-# ?robots_validate_text), one snapshot of its message, and property checks.
+# ?robots_validation_codes), one snapshot of its message, and property checks.
 # Parser behavior is Google's robots.txt parser (google/robotstxt,
 # robots.cc), which the package vendors; RFC 9309 where it decides.
 

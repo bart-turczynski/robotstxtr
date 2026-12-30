@@ -156,6 +156,8 @@
 
 ## Documentation
 
+* `?robots_validation_codes` explains every code of the validator, and `?robots_evaluation_details` how the v1 functions reach a decision.
+
 * `?allowed_by_robots_url` lists what each HTTP status gives, and `?robots_evaluate_text_v1` the limits of the Bing matcher.
 
 * `inst/COPYRIGHTS` has the notice of the Unicode data that the validator uses (#150).

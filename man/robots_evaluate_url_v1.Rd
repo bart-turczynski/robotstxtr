@@ -34,10 +34,12 @@ never sent as a header. A character vector of length one or \code{length(url)}.
 The Google backend accepts any valid Google robots product token and
 yields Google semantics for it. A token that is not an RFC 9309
 identifier (ASCII letters, \verb{_} and \code{-}) leaves its row refused as input
-on every backend and under every reader (see Details).
+on every backend and under every reader (see
+\link{robots_evaluation_details}).
 Under the \code{"google"} ruleset, a token in
 \code{matcher_capability$google$crawler_tokens} also selects its group as
-Google documents for that crawler (see Details); any other token, or any
+Google documents for that crawler (see
+\link{robots_evaluation_details}); any other token, or any
 other ruleset, is not a prediction of the named crawler. The
 \code{"yandex"} and \code{"bing"} backends decide their recorded profiles,
 published on the engine contract as
@@ -103,7 +105,7 @@ section 5.2.4), leaves userinfo out and drops the fragment, and never
 encodes, decodes or case-folds a byte, so \verb{\%2e} is kept; \code{"whatwg"}
 reads it as the WHATWG URL Standard serializes it, so \verb{\%2e} segments
 are removed and the encoding may change; \code{"none"} hands the URL to the
-matcher as given. See Details. Leave it out under
+matcher as given. See \link{robots_evaluation_details}. Leave it out under
 \code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"}, and when \code{url_steps} is
 given.}
 
@@ -113,7 +115,8 @@ engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
 Responses API \code{web_search}), \code{"claude"} (Claude-User, Claude API
 \code{web_fetch}) or \code{"gemini"} (GoogleAgent-URLContext, Gemini API
 \code{url_context}), which also fix the URL steps and the status and size
-cells. It replaces the unreleased \code{preset}. See Details.}
+cells. It replaces the unreleased \code{preset}. See
+\link{robots_evaluation_details}.}
 
 \item{url_steps}{Experimental. \code{NULL} (the default) for the reader's own
 URL steps, or a character vector of step names from
@@ -188,7 +191,7 @@ dropped. A cut body is matched under two pairs, the \code{google} ruleset with
 the \code{google} backend and the \code{rfc9309} ruleset with the \code{rfc9309} backend,
 and only when it stored at least 512,000 bytes; a smaller cut is
 \code{incomplete_evidence}. What the other rulesets make of a cut is in
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, under "What a robots.txt over the limit does".
+\link{robots_evaluation_details}, under "What a robots.txt over the limit does".
 
 \code{url_normalization} decides the URL the matcher reads, as in
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}. The \verb{/robots.txt} to fetch is built from the
@@ -269,7 +272,7 @@ measured same-site target from an untested cross-site target. A
 budget, a transport failure and a \code{body_too_large} row keep the cells
 above. Each source is counted on its own: only the rows of a source over
 the limit are refused. What a file over the limit does for the other
-readers is set out in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}.
+readers is set out in \link{robots_evaluation_details}.
 }
 \section{What the guard refused}{
 

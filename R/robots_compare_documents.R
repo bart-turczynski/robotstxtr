@@ -565,9 +565,6 @@ cd_columns <- c(
   "fetch_user_agent", "label"
 )
 cd_capture_states <- c("complete", "truncated", "unknown")
-cd_lexical_vocabulary <- c(
-  "bom", "line_endings", "blank_lines", "whitespace", "comments", "content"
-)
 
 # --- Call-level checks (abort before any work, spec section 2) ---------------
 

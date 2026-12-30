@@ -116,15 +116,6 @@ acquire_cause_table <- function() {
   )
 }
 
-# The `safety_block_reason` values robotstxtr publishes: the admitted codes
-# under their published names. design/engine-profiles.md section 2 lists the
-# same set.
-acquire_safety_block_reasons <- function() {
-  table <- acquire_refusal_table()
-  reasons <- table$safety_block_reason[table$admitted]
-  reasons[!is.na(reasons)]
-}
-
 # The `safety_block_reason` values of the address class: under
 # `safety_level = "crawler"` each one is `evidence_status = unreachable_local`
 # (source_evidence_status_v1()).
