@@ -29,6 +29,10 @@ Three rows need more than that. Where each crawler's query is kept open by an Al
 
 A test holds the first two lists against the checks of the package, so a new check has to be put somewhere.
 
+### Spelling warnings
+
+For `accepted_missing_colon` and `accepted_directive_typo`, the question is which readers recognize the line as an Allow, Disallow or User-agent line and which do not. A reader can recognize none of those directives and still end a group at that line. The validator looks up the line in each parse of the original bytes. An empty User-agent line or a rule outside a group still counts if the parser recognizes it. A reader that refuses the file is left out. A file over Google's window keeps the parser-only wording. Neither warning says which group gets a rule or which path it decides. The check is `dev/validator-rows/spelling.R`.
+
 ## Asking without reading the whole file each time
 
 Each question gets a small file: a `User-agent` line for the crawler and those of its rule lines, byte for byte and in order, that may match the path. `*` groups are in nearly every file, so reading whole files would cost the square of their size.
