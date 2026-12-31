@@ -1849,6 +1849,52 @@ test_that("a full block beside an empty Disallow names who blocks", {
   ), fixed = TRUE)
 })
 
+test_that("an Allow of some paths leaves the row on a full block (#235)", {
+  code <- "empty_disallow_with_full_block"
+  answers <- function(lines, token = "a") {
+    vapply(c("google", "bing", "yandex"), function(reader) {
+      vg_decide(lines, reader, token, "/other")[[1L]]
+    }, "", USE.NAMES = FALSE)
+  }
+  split <- c("disallow", "disallow", "allow")
+  lines <- vg_split("User-agent: a | Disallow: | Allow: /open | Disallow: /")
+  expect_identical(answers(lines), split)
+  expect_identical(vg_text(lines, code), paste(
+    "`Disallow: /` (line 4) covers every path for a, and the empty",
+    "`Disallow:` on line 2 is in the same group. Google and Bing ignore an",
+    "empty `Disallow:` and block every path that no `Allow` opens; Yandex",
+    "reads it as allowing every path and blocks nothing. If a is meant to be",
+    "let in, change line 4 to an empty `Disallow:`; if it is meant to be kept",
+    "out of all other paths, change line 2 to `Disallow: /`."
+  ))
+  # In two groups that each reader merges.
+  merged <- c("User-agent: *", "Disallow:", "", "User-agent: *",
+              "Allow: /open/", "Disallow: /")
+  expect_identical(answers(merged), split)
+  expect_match(vg_text(merged, code), paste(
+    "on line 2 reaches the same crawlers through the group merge. Google and",
+    "Bing ignore an empty `Disallow:` and block every path that no `Allow`",
+    "opens; Yandex"
+  ), fixed = TRUE)
+  # Bing's own crawlers read this Allow and its other crawlers do not, and
+  # `/other` stays closed for all of them.
+  for (agent in c("bingbot", "*")) {
+    lines <- c(paste("User-agent:", agent), "Disallow:", "Allow /open",
+               "Disallow: /")
+    expect_identical(answers(lines, "bingbot"), split, info = agent)
+    expect_match(vg_text(lines, code),
+                 "block every path that no `Allow` opens; Yandex",
+                 fixed = TRUE, info = agent)
+  }
+  # An Allow of every path opens the site for every reader.
+  for (value in c("/", "/*", "*")) {
+    lines <- c("User-agent: a", "Disallow:", paste("Allow:", value),
+               "Disallow: /")
+    expect_identical(answers(lines), rep("allow", 3L), info = value)
+    expect_length(vg_text(lines, code), 0L)
+  }
+})
+
 test_that("a joined row says nothing of an engine whose groups it misreads", {
   sitemap <- "Sitemap: https://example.com/s.xml"
   # The policy token and `*` are joined, and then cut off from the rules.

@@ -776,9 +776,10 @@ Optional cleanup. Anchored on the first group's first line; the
 message names the other groups and the stacked group. Not reported
 for a body cut at \code{max_bytes}. \cr
 \code{empty_disallow_with_full_block} \tab warning \tab
-The rules one crawler follows hold an empty \code{Disallow:} and a
-full block (\code{Disallow: /}, no non-empty Allow): Google and Bing
-block every path, Yandex allows the paths no longer Disallow matches.
+The rules one crawler follows hold an empty \code{Disallow:} and
+\code{Disallow: /}: Google and Bing block every path that no Allow
+opens, Yandex allows the paths no longer Disallow matches. Not
+reported beside an Allow of every path, such as \code{Allow: /}.
 Anchored on the full-block line. Not reported for a body cut at
 \code{max_bytes}. \cr
 \code{disallow_tied_by_allow} \tab warning \tab
@@ -1508,7 +1509,8 @@ and read both lines as one rule, and also on a line that a
 \code{wildcard_rules_not_inherited} report owns; where the \code{Allow} wins for
 every crawler of the \code{Disallow}'s group, \code{disallow_tied_by_allow} says it
 instead. The \code{empty_disallow_with_full_block} warning fires
-within one group too, where the engines split the same way. An every-path
+within one group too, where the engines split the same way, and beside an
+Allow of some paths, which Google and Bing then leave open. An every-path
 Allow beside \verb{Disallow: /} is no split (every engine allows) and draws
 neither. A \code{user_agent_repeated_group} row never counts a User-agent on
 line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read

@@ -891,9 +891,10 @@ NULL
 #'     message names the other groups and the stacked group. Not reported
 #'     for a body cut at \code{max_bytes}. \cr
 #'   \code{empty_disallow_with_full_block} \tab warning \tab
-#'     The rules one crawler follows hold an empty \code{Disallow:} and a
-#'     full block (\code{Disallow: /}, no non-empty Allow): Google and Bing
-#'     block every path, Yandex allows the paths no longer Disallow matches.
+#'     The rules one crawler follows hold an empty \code{Disallow:} and
+#'     \code{Disallow: /}: Google and Bing block every path that no Allow
+#'     opens, Yandex allows the paths no longer Disallow matches. Not
+#'     reported beside an Allow of every path, such as \code{Allow: /}.
 #'     Anchored on the full-block line. Not reported for a body cut at
 #'     \code{max_bytes}. \cr
 #'   \code{disallow_tied_by_allow} \tab warning \tab
@@ -1621,7 +1622,8 @@ NULL
 #' `wildcard_rules_not_inherited` report owns; where the `Allow` wins for
 #' every crawler of the `Disallow`'s group, `disallow_tied_by_allow` says it
 #' instead. The `empty_disallow_with_full_block` warning fires
-#' within one group too, where the engines split the same way. An every-path
+#' within one group too, where the engines split the same way, and beside an
+#' Allow of some paths, which Google and Bing then leave open. An every-path
 #' Allow beside `Disallow: /` is no split (every engine allows) and draws
 #' neither. A `user_agent_repeated_group` row never counts a User-agent on
 #' line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read
@@ -7648,8 +7650,9 @@ same_rules_list <- function(items, cap, noun) {
 # both block every path; Yandex reads it as allowing every path that no
 # longer Disallow matches (tester, ydx-11). Tokens merge as in
 # tied_disallow_diagnostics(), within one group or across groups. A full
-# block is as in wildcard_inheritance_diagnostics(): a `disallow /` key and
-# no non-empty Allow. An every-path Allow is no such split: every engine
+# block is a `disallow /` key here, also beside an Allow of some paths: those
+# stay open on Google and Bing, and Yandex opens the others too (#235). An
+# every-path Allow is no such split: every engine
 # allows, and `Allow: /` is disallow_tied_by_allow's. One warning per
 # full-block line, on the first one a token follows, naming every token
 # whose first it is. Linear in the agent and rule lines: flags are summed
@@ -7691,6 +7694,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   flags <- list(empty = rules$type == "disallow" & rules$empty,
                 root = !is.na(rules$key) & rules$key == "disallow /",
                 allow = rules$type == "allow" & !rules$empty)
+  flags$every <- flags$allow & wildcard_every_path(rules$value)
   hit <- empty_disallow_blocked_ids(pair, rules$group, flags,
                                     max(agents$group))
   if (length(hit) == 0L) {
@@ -7738,7 +7742,8 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
         ids, names, rules[anchor_row[[at_set[[1L]]]], ], groups_of[at_set],
         known,
         list(bing = all(holds$bing[is_set]), yandex = all(holds$yandex[is_set]),
-             freed = names(holds$freed)[holds$freed %in% ids], alike = alike),
+             freed = names(holds$freed)[holds$freed %in% ids], alike = alike,
+             opened = any(holds$opened[is_set])),
         cap
       ),
       cut_agent_note(named$name[cut_at], named$line[cut_at],
@@ -7750,20 +7755,22 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
 }
 
 # The tokens whose rules, merged over their groups, hold an empty `Disallow:`
-# and a full block and no non-empty Allow (`flags` over the rules, of the
+# and a full block and no every-path Allow (`flags` over the rules, of the
 # groups `rule_group`).
 empty_disallow_blocked_ids <- function(pair, rule_group, flags, n_groups) {
   has <- lapply(flags, function(flag) {
     in_group <- tabulate(rule_group[flag], n_groups)[pair$group] > 0L
     rowsum(as.integer(in_group), pair$id, reorder = FALSE)[, 1L] > 0L
   })
-  names(has$empty)[has$empty & has$root & !has$allow]
+  names(has$empty)[has$empty & has$root & !has$every]
 }
 
 # Per token of `hit`, whether Bing blocks it (`bing`) and Yandex gives it an
 # empty `Disallow:` (`yandex`), each by its own parse (ROBO-krwiccrm). `freed`
 # holds the tokens whose Bing crawler was blocked by exact field names alone
-# and is not as it reads the file, by the name of that crawler.
+# and is not as it reads the file, by the name of that crawler. `opened`: an
+# Allow opens some paths on Google. Then an Allow that Bing gives a token does
+# not lift its block either, unless it is one of every path.
 empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
   gets <- function(reader, flag, as) {
     view <- views(reader)
@@ -7771,35 +7778,55 @@ empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
     followed$of %in%
       followed$key[followed$group %in% view$rule_group[flag]]
   }
-  blocked <- function(reader, as) {
-    gets(reader, flags$root, as) & !gets(reader, flags$allow, as)
+  pairs <- unique(data.frame(
+    id = ifelse(groups$agents$global, "*", groups$agents$key),
+    group = groups$agents$group
+  ))
+  opened <- hit %in% pairs$id[pairs$group %in%
+                                groups$rules$group[flags$allow]]
+  blocked <- function(reader, as, opened) {
+    gets(reader, flags$root, as) &
+      !gets(reader, flags$every | (flags$allow & !opened), as)
   }
   star <- !is.null(groups$bing_crawlers) &&
     bing_star_is_bingbot(groups$agents, groups$bing_crawlers)
-  freed <- bing_freed_crawlers(bing_follows, groups$rules$line[flags$root])
+  key_of <- names(bing_follows)
+  if (star) {
+    key_of[key_of == "bingbot"] <- "*"
+  }
+  freed <- bing_freed_crawlers(
+    bing_follows, groups$rules$line[flags$root],
+    groups$rules$line[flags$every], key_of %in% hit[opened]
+  )
   if (star) {
     freed[names(freed) == "bingbot"] <- "*"
   }
-  bing <- blocked("bing", hit)
+  bing <- blocked("bing", hit, opened)
   for (own in intersect(names(bing_crawler_labels), hit)) {
-    bing[hit == own] <- blocked(own, own) || own %in% freed
+    bing[hit == own] <- blocked(own, own, opened[hit == own]) ||
+      own %in% freed
   }
   if (star && "*" %in% hit && !"*" %in% freed) {
-    bing[hit == "*"] <- bing[hit == "*"] && blocked("bingbot", "bingbot")
+    bing[hit == "*"] <- bing[hit == "*"] &&
+      blocked("bingbot", "bingbot", opened[hit == "*"])
   }
-  list(bing = bing, yandex = gets("yandex", flags$empty, hit), freed = freed)
+  list(bing = bing, yandex = gets("yandex", flags$empty, hit), freed = freed,
+       opened = opened)
 }
 
 # Bing's crawlers that the full blocks on the lines `root` block by exact
 # field names and not as they read the file (`bing_follows`), named by
-# themselves.
-bing_freed_crawlers <- function(bing_follows, root) {
-  blocks <- function(view) {
-    any(as.integer(names(view)) %in% root) && !any(view == "allow")
+# themselves. Any Allow lifts a block, but for a crawler that is `opened` only
+# one on the lines `every`, of every path.
+bing_freed_crawlers <- function(bing_follows, root, every, opened) {
+  blocks <- function(view, opened) {
+    line <- as.integer(names(view))
+    any(line %in% root) &&
+      !any(view == "allow" & (!opened | line %in% every))
   }
-  freed <- names(bing_follows)[vapply(bing_follows, function(view) {
-    blocks(view$exact) && !blocks(view$own)
-  }, NA)]
+  freed <- names(bing_follows)[as.logical(mapply(function(view, opened) {
+    blocks(view$exact, opened) && !blocks(view$own, opened)
+  }, bing_follows, opened))]
   stats::setNames(freed, freed)
 }
 
@@ -7826,7 +7853,8 @@ empty_disallow_change <- function(lines, shared, every, to, global_only,
 # One empty_disallow_with_full_block message: the crawlers `ids`, written as
 # `names`, whose first full block is `rule`, a row of the rules. `groups_of`
 # holds each one's groups; `known` the lookups by group; `on` what Bing and
-# Yandex do for all of them.
+# Yandex do for all of them, and whether an Allow opens some paths for one of
+# them (`opened`).
 empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
                                    cap) {
   global_only <- identical(names, "*")
@@ -7866,11 +7894,12 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
                            on, any(known$longer_in[gs])),
     if (on$bing && on$yandex) {
       sprintf(
-        " If %s meant to be let in, %s; if %s meant to be kept out, %s.",
+        " If %s meant to be let in, %s; if %s meant to be kept out%s, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
         advice(roots, with_root, "rule that blocks every path",
                "an empty `Disallow:`"),
         if (several) "they are" else "it is",
+        if (on$opened) " of all other paths" else "",
         advice(empties, with_empty, "empty `Disallow:`", "`Disallow: /`")
       )
     } else if (!on$alike) {
@@ -7909,12 +7938,13 @@ empty_disallow_reading <- function(rule, crawlers, empties, reach, on,
     sprintf(
       paste0("%s`Disallow: %s` (line %d) covers every path for %s, and the ",
              "empty `Disallow:` on %s %s. %s an empty `Disallow:` and %s ",
-             "every path"),
+             "every path%s"),
       if (on$bing) "" else "On Google, ",
       ai_training_name(render_validation_line(charToRaw(rule$value))),
       rule$line, crawlers, empties, reach,
       if (on$bing) "Google and Bing ignore" else "Google ignores",
-      if (on$bing) "block" else "blocks"
+      if (on$bing) "block" else "blocks",
+      if (on$opened) " that no `Allow` opens" else ""
     ),
     if (on$bing && length(on$freed) > 0L) {
       sprintf(" (but Bing does not for %s, which reads the groups otherwise)",
