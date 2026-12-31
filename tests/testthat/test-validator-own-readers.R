@@ -1643,3 +1643,37 @@ test_that("every check says how it knows for whom its rows hold", {
   expect_setequal(unlist(lapply(validation_checks, `[[`, "codes")),
                   c(step, table, every_matcher, none))
 })
+
+test_that("no row says `/` is blocked where an empty Disallow wins (#260)", {
+  code <- "wildcard_rules_not_inherited"
+  blocks <- "which disallows `/`"
+  rows <- function(...) {
+    d <- robots_validate_text(paste0(c(...), "\n", collapse = ""))$diagnostics
+    d$message[d$code == code]
+  }
+  open <- function(lines, token, reader) {
+    robots_evaluate_text_v1(paste0(lines, "\n", collapse = ""),
+                            "https://example.com/zz", token, reader,
+                            reader)$results$url_decision
+  }
+  star <- c("User-agent: *", "Allow: /x?", "")
+  for (block in c("Disallow: /", "Disallow: /*")) {
+    for (group in list(c(block, "Disallow:"), c("Disallow:", block))) {
+      txt <- c(star, "User-agent: YandexImages", "User-agent: OtherBot", group)
+      expect_identical(open(txt, "YandexImages", "yandex"), "allow")
+      expect_identical(open(txt, "OtherBot", "google"), "disallow")
+      message <- rows(txt)
+      expect_length(message, 2L)
+      yandex <- grepl("^YandexImages obeys only this group, so", message)
+      expect_identical(sum(yandex), 1L)
+      expect_no_match(message[yandex], blocks, fixed = TRUE)
+      expect_match(message[!yandex], paste0("OtherBot obeys only this group, ",
+                                            blocks), fixed = TRUE)
+    }
+  }
+  # Without the empty Disallow the site is closed to both.
+  message <- rows(star, "User-agent: YandexImages", "User-agent: OtherBot",
+                  "Disallow: /")
+  expect_length(message, 1L)
+  expect_match(message, blocks, fixed = TRUE)
+})

@@ -776,14 +776,15 @@ NULL
 #'     A named User-agent group lacks some \code{User-agent: *} rules, which
 #'     its crawlers therefore do not obey; rules
 #'     \code{wildcard_disallows_not_inherited} and
-#'     \code{allow_reopens_wildcard_disallow} report are left out. Where
-#'     the merged named groups disallow \code{/} and hold no non-empty
-#'     \code{Allow}, only the lost \code{User-agent: *} Allow rules are
-#'     listed. Groups with the same remaining rules share one row, anchored
-#'     on the earliest group's first User-agent line. Not reported for a body
-#'     cut at \code{max_bytes}. On a body that is not valid UTF-8, which
-#'     Claude-User reads with each invalid sequence as U+FFFD, none of these
-#'     three codes names Claude-User. \cr
+#'     \code{allow_reopens_wildcard_disallow} report are left out. Where the
+#'     merged named groups disallow \code{/} and hold no non-empty
+#'     \code{Allow}, only the lost \code{User-agent: *} Allow rules are listed;
+#'     not for a crawler of Yandex where they also hold an empty
+#'     \code{Disallow}, which opens the site there. Groups with the same
+#'     remaining rules share one row, anchored on the earliest group's first
+#'     User-agent line. Not reported for a body cut at \code{max_bytes}. On a
+#'     body that is not valid UTF-8, which Claude-User reads with each invalid
+#'     sequence as U+FFFD, none of these three codes names Claude-User. \cr
 #'   \code{named_group_not_obeyed} \tab warning \tab
 #'     A group names a crawler token whose reader obeys another group: a
 #'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
@@ -8831,7 +8832,8 @@ joined_no_end_sentence <- function(bing_unread, unread, bing_tested) {
 # are visited in the order they are first named. A full block (ROBO-bwpacxtq)
 # is a named agent whose merged groups disallow `/` (rule key `disallow /`,
 # so a `$`-anchored value is not one) and hold no non-empty Allow; an empty
-# Allow does not cancel it. Its lost `*` Disallows add nothing, so only its
+# Allow does not cancel it, and an empty Disallow only for a crawler of Yandex,
+# whose matcher lets it win. Its lost `*` Disallows add nothing, so only its
 # lost `*` Allows are listed. `claude_user = FALSE` (a body that is not
 # valid UTF-8, claude_reads_bytes()) leaves Claude-User out of every row,
 # and the "owned" attribute then holds every row's owned lines, its own
@@ -8919,6 +8921,8 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   grants <- every_path | (rules$type == "disallow" & rules$empty)
   root_block <- !is.na(rules$key) & rules$key == "disallow /"
   same_as <- match(rules$key, global$key)
+  # Yandex's matcher lets an empty Disallow win over `/` (#260).
+  opened <- crawler_reader(keys) == "yandex"
   losers <- lapply(seq_along(keys), function(k) {
     key <- keys[[k]]
     agent_groups <- groups_by_key[[k]]
@@ -8944,7 +8948,8 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       # An explicit grant: `Allow: /` (any every-path Allow) or an empty
       # `Disallow:`, and no other Disallow (owner decision, 2026-11-18).
       grant = !any(disallow[own]) && any(grants[own]),
-      full_block = any(root_block[own]) && !any(allow[own]),
+      full_block = any(root_block[own]) && !any(allow[own]) &&
+        !(opened[[k]] && any(grants[own])),
       exempt = key %in% exempt_keys,
       deaf = key %in% deaf_keys,
       apart = key %in% apart,
