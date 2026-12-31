@@ -21,6 +21,8 @@
 #include <cstring>
 #include <numeric>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <cpp11.hpp>
@@ -82,14 +84,36 @@ struct Match {
   int consumed = 0;
 };
 
+std::vector<std::size_t> borders(const std::string& text) {
+  std::vector<std::size_t> border(text.size(), 0);
+  for (std::size_t i = 1, k = 0; i < text.size(); ++i) {
+    while (k > 0 && text[i] != text[k]) k = border[k - 1];
+    if (text[i] == text[k]) ++k;
+    border[i] = k;
+  }
+  return border;
+}
+
+// Which prefixes of text end at the separator? Only the last text.size()
+// octets can matter. No canonical form contains a zero byte.
+std::vector<bool> touching(std::string_view in, const std::string& text) {
+  const auto tail = in.substr(in.size() - std::min(in.size(), text.size()));
+  const auto border = borders(text + '\0' + std::string(tail));
+  std::vector<bool> fits(text.size() + 1);
+  fits[0] = true;
+  for (auto k = border.back(); k > 0; k = border[k - 1]) fits[k] = true;
+  return fits;
+}
+
 // Finds the first place of `text` in `in` from `from` on, or npos, in time that
 // grows with both lengths and not their product (Knuth, Morris and Pratt).
 // `last` finds the last place instead, and with `starts` only a place it marks
 // counts. `text` may not be empty, and never is: a literal token holds an octet
-// or more, and RunUncounted() asks only for literals that follow a `*`.
-std::size_t find_text(const std::string& in, const std::string& text,
+// or more. In a reversed query the start in the target is its end minus
+// the position just past the reversed text.
+std::size_t find_text(std::string_view in, const std::string& text,
                       std::size_t from, Check* check, bool last = false,
-                      const int* starts = nullptr) {
+                      const int* starts = nullptr, int reverse_end = -1) {
   if (!check->Go(in.size() - from + text.size())) check->Rethrow();
   // Most texts are not in there at all, or soon found.
   const char* first = static_cast<const char*>(
@@ -99,18 +123,14 @@ std::size_t find_text(const std::string& in, const std::string& text,
   if (!last && starts == nullptr && in.compare(from, text.size(), text) == 0) {
     return from;
   }
-  std::vector<std::size_t> border(text.size(), 0);
-  for (std::size_t i = 1, k = 0; i < text.size(); ++i) {
-    while (k > 0 && text[i] != text[k]) k = border[k - 1];
-    if (text[i] == text[k]) ++k;
-    border[i] = k;
-  }
+  const auto border = borders(text);
   std::size_t found = std::string::npos;
   for (std::size_t i = from, k = 0; i < in.size(); ++i) {
     while (k > 0 && in[i] != text[k]) k = border[k - 1];
     if (in[i] == text[k]) ++k;
     if (k < text.size()) continue;
-    if (starts == nullptr || starts[i + 1 - k]) {
+    if (starts == nullptr || starts[reverse_end < 0 ? i + 1 - k
+                                                   : reverse_end - (i + 1)]) {
       found = i + 1 - k;
       if (!last) return found;
     }
@@ -144,7 +164,10 @@ class Matcher {
     count_.assign(1, 0);
     int before = kLiteral;
     for (const Token& token : rule.tokens) {
-      if (rule.one_form && *work_ > enough_) return RunUncounted(rule);
+      if (*work_ > enough_) {
+        return rule.one_form || target_.path == end_ ? RunUncounted(rule)
+                                                     : RunBoth(rule);
+      }
       // A `*` right after another adds nothing.
       if (token.op == kStar && before == kStar) continue;
       before = token.op;
@@ -167,7 +190,7 @@ class Matcher {
   }
 
  private:
-  // Run() without the count of the work, for a rule with one form: each text
+  // Run() without the count of the work, when path forms suffice: each text
   // between two `*` is put at the first place it can have, the last one at its
   // last. So a rule costs its length and the target's, not their product.
   Match RunUncounted(const Rule& rule) const {
@@ -209,6 +232,104 @@ class Matcher {
     out.found = true;
     out.consumed = after_star ? end_ : static_cast<int>(at);
     return out;
+  }
+
+  // With two forms, only a star or a literal question mark can take the
+  // separator. Record the path count at each such token, then join it to
+  // the query count there. The two maxima can come from different joins.
+  Match RunBoth(const Rule& rule) {
+    int n = 0;
+    for (const Token& token : rule.tokens) {
+      if (token.op == kEnd) break;
+      ++n;
+    }
+    for (std::size_t i = n; i < rule.tokens.size(); ++i) {
+      if (rule.tokens[i].op == kLiteral) return Match();
+    }
+    const bool anchored = static_cast<std::size_t>(n) < rule.tokens.size();
+    Match out;
+    std::vector<int> left(n, -1);
+    auto path = [&](int k, int width, int) { left[k] = width; };
+    auto query = [&](int k, int width, int consumed) {
+      if (left[k] < 0) return;
+      out.found = true;
+      out.literal = std::max(out.literal, left[k] + width);
+      out.consumed = std::max(out.consumed, consumed);
+    };
+    const std::string_view prefix(octets_.data(), target_.path);
+    out = Scan(rule, n, anchored, false, prefix, path);
+    if (std::all_of(left.begin(), left.end(), [](int x) { return x < 0; }))
+      return out;
+    if (reversed_.empty())
+      reversed_.assign(octets_.rbegin(), octets_.rend() - target_.path - 1);
+    Scan(rule, n, anchored, true, reversed_, query);
+    return out;
+  }
+
+  // From either end, the first available place for a whole run leaves
+  // the most room for the rest. A partial run must touch the separator.
+  // A star tests the start of the run to its right, in either direction.
+  template <class Join>
+  Match Scan(const Rule& rule, int n, bool anchored, bool back,
+             std::string_view in, Join join) const {
+    const int step = back ? -1 : 1;
+    const int stop = back ? -1 : n;
+    bool movable = back && !anchored;
+    int literal = 0, consumed = -1;
+    std::size_t at = 0;
+    std::vector<std::pair<int, std::size_t>> marks;
+    auto crossings = [&](const std::string& text) {
+      if (marks.empty()) return;
+      const auto fits = touching(in.substr(at), text);
+      for (auto [index, width] : marks) {
+        if (!fits[width] || (!movable && width != in.size() - at)) continue;
+        if (!back && movable && star_by_unit_ &&
+            !target_.unit_start[in.size() - width]) continue;
+        // Count the separator once, on the path side.
+        const int bytes = static_cast<int>(width);
+        int end = consumed;
+        if (back && end < 0) end = target_.path + 1 + bytes;
+        join(index, literal + bytes + !back, end);
+      }
+    };
+    auto place = [&](const std::string& text, bool last) {
+      if (at + text.size() > in.size()) return false;
+      if (!movable) {
+        if (back && star_by_unit_ && !target_.unit_start[end_ - text.size()])
+          return false;
+        return in.compare(at, text.size(), text) == 0;
+      }
+      if (text.empty()) return true;
+      at = find_text(in, text, at, check_, last,
+                     star_by_unit_ ? target_.unit_start : nullptr,
+                     back ? end_ : -1);
+      return at != std::string::npos;
+    };
+    for (int k = back ? n - 1 : 0; k != stop;) {
+      std::string text;
+      marks.clear();
+      while (k != stop && rule.tokens[k].op == kLiteral) {
+        const Token& token = rule.tokens[k];
+        const auto form = fold_case_ ? token.folded_form : token.form;
+        if (form[kSeparator] == "?") marks.emplace_back(k, text.size());
+        const auto& part = form[back ? kQuery : kPath];
+        if (back) text.append(part.rbegin(), part.rend());
+        else text += part;
+        k += step;
+      }
+      if (!check_->Go(text.size() + 1)) check_->Rethrow();
+      crossings(text);
+      if (k == stop && (back || anchored)) break;
+      if (!place(text, k == stop)) break;
+      if (back && consumed < 0) consumed = end_ - at;
+      at += text.size();
+      literal += static_cast<int>(text.size());
+      if (k == stop) return Match{true, literal, static_cast<int>(at)};
+      join(k, literal, consumed);
+      movable = true;
+      k += step;
+    }
+    return Match();
   }
 
   // Every position from the first one on, with the largest count before it.
@@ -312,6 +433,7 @@ class Matcher {
 
   const Target& target_;
   const std::string& octets_;
+  std::string reversed_;
   const int end_;
   const bool star_by_unit_;
   const bool fold_case_;
