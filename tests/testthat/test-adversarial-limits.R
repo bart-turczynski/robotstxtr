@@ -407,6 +407,35 @@ test_that("long quoted Content-Type parameters finish within bound", {
   })
 })
 
+test_that("a long run of blanks inside a text finishes within bound", {
+  # #227. Milliseconds of CPU time each; about half a minute or more while
+  # every blank of the run was tried as the start of the end. The limits come
+  # after the call, for setTimeLimit() cannot end one regex.
+  inner <- paste0("a", strrep(" \t", 32768L), "b")
+  cpu <- function(expr) system.time(expr)[["user.self"]]
+
+  expect_lt(cpu(seconds <- http_date_seconds(inner, 0)), 5)
+  expect_identical(seconds, NA_real_)
+  expect_lt(cpu(delay <- retry_after_delay(inner, inner, 0)), 5)
+  expect_identical(delay, NA_real_)
+
+  inner <- paste0("a", strrep(" \t", 131072L), "b")
+  line <- charToRaw(paste0(inner, " # ", inner))
+  expect_lt(cpu(profile <- cd_lexical_profile(line)), 5)
+  expect_identical(profile$full, "a b")
+  expect_identical(profile$with_comment, paste0("a b\001 # ", inner))
+})
+
+test_that("trim_blanks() trims as trimws() does", {
+  x <- c(
+    all = " \t ", none = "", na = NA, ends = "\t a b \t", inner = "a \t b",
+    line = " a \n", other = "\r a \f", utf8 = " \u00fc \u00a0 ",
+    latin1 = " \xfc "
+  )
+  Encoding(x[["latin1"]]) <- "latin1"
+  expect_identical(trim_blanks(x), trimws(x, whitespace = "[ \t]"))
+})
+
 test_that("validator handles many distinct crawlers and sitemaps in bound", {
   agents <- paste0(
     "User-agent: Bot", seq_len(400L), "\nDisallow: /p", seq_len(400L)
