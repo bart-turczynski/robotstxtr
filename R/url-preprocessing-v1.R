@@ -1376,16 +1376,53 @@ rfc3986_matcher_url_v1 <- function(url) {
 
 # One matcher URL and one note per row under a preset mode. NA and empty
 # URLs pass as they are, with no note, as in every mode.
+#
+# URLs of one shape (agent_url_shapes_v1()) get the same note, and the steps
+# change them alike. So each shape is read once (#202), and the steps run on a
+# URL itself only where they change its shape by more than a "/" at the end.
 agent_matcher_urls_v1 <- function(url, preset) {
   out <- url
   note <- rep(NA_character_, length(url))
   steps <- agent_preset_url_steps_v1(preset)
-  for (i in which(!is.na(url) & nzchar(url))) {
-    row <- agent_matcher_url_v1(url[[i]], preset, steps)
-    out[[i]] <- row$url
-    note[[i]] <- row$note
+  rows <- which(!is.na(url) & nzchar(url))
+  if (length(rows) == 0L) {
+    return(list(url = out, note = note))
+  }
+  shape <- agent_url_shapes_v1(url[rows])
+  shapes <- unique(shape)
+  read <- lapply(shapes, agent_matcher_url_v1, preset, steps)
+  after <- vapply(read, `[[`, "", "url")
+  kept <- bytes_equal_v1(after, shapes)
+  cut <- bytes_equal_v1(paste0(after, "/"), shapes)
+  of <- match(shape, shapes)
+  note[rows] <- vapply(read, `[[`, "", "note")[of]
+  at <- rows[cut[of]]
+  out[at] <- sub("/$", "", url[at], useBytes = TRUE)
+  Encoding(out) <- Encoding(url)
+  for (i in rows[!(kept | cut)[of]]) {
+    out[[i]] <- url_byte_steps_v1(url[[i]], steps)$url
   }
   list(url = out, note = note)
+}
+
+# Each URL with what no step and no note of an agent reader looks at written
+# short: a run of letters and digits as "a", and before the query and the
+# fragment also "a.a", "a-a", "a_a" and "a~a" as "a", and "/a/a" as "/a". An
+# escape stays as it is, and so does the "/a" of a host, so that a path stays
+# one. Marked as bytes: match() takes a latin1 character and the same one in
+# UTF-8 for equal, and the notes tell them apart.
+agent_url_shapes_v1 <- function(url) {
+  Encoding(url) <- "bytes"
+  after_path <- "(?s)[?#].*(*SKIP)(*FAIL)|"
+  for (step in list(
+    c("%[0-9A-Fa-f]{2}(*SKIP)(*FAIL)|[0-9A-Za-z]+", "a"),
+    c(paste0(after_path, "a(?:[._~-]++a)++"), "a"),
+    c(paste0(after_path, "(?<!/)/a(?=/a)"), "")
+  )) {
+    url <- gsub(step[[1L]], step[[2L]], url, perl = TRUE, useBytes = TRUE)
+  }
+  Encoding(url) <- "bytes"
+  url
 }
 
 # The hex digits of every `%` followed by two hex digits, in upper case,
