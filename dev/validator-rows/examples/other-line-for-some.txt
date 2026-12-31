@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /*.css
+
+User-agent: a
+User-agent: *
+Disallow: /***.css
+Disallow: /*.css

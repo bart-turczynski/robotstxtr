@@ -1,0 +1,3 @@
+User-agent: YandexBot
+Disallow: /xab$
+Allow: /*?*=*
