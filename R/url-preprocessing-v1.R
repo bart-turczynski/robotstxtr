@@ -33,7 +33,8 @@
 #              fragment. It also checks the URL with those escapes as
 #              written: `written_url`, which match_written_form_v1() reads.
 #   "chatgpt"  uppercase the hex digits of every valid `%HH`, write the same
-#              escapes, and `%3B`, in the path as the plain character.
+#              escapes, and `%3B`, in the path as the plain character, and a
+#              `+` in the path as `%2B`.
 #   "gemini"   nothing: no step was measured (ROBO-vawdllds), so the URL is
 #              read as given, and the note also names a lower-case escape,
 #              a trailing `/` on a non-root path and a `/` in the query.
@@ -1563,6 +1564,18 @@ agent_decode_path_semicolon_v1 <- function(bytes) {
   agent_decode_path_v1(bytes, 0x3BL)
 }
 
+# Each `+` in the path as `%2B`, as ChatGPT-User asks for it (#246).
+agent_encode_path_plus_v1 <- function(bytes) {
+  at <- which(bytes == as.raw(0x2B))
+  if (length(at) == 0L) {
+    return(bytes)
+  }
+  at <- at[at %in% agent_path_span_v1(bytes)]
+  out <- as.list(bytes)
+  out[at] <- list(charToRaw("%2B"))
+  as.raw(unlist(out))
+}
+
 # Whether a preset also checks the URL with the escapes in its path as written,
 # and refuses it if either form is blocked: Claude-User, seen for `%24`, `%2A`,
 # `%2C` and `%3A` (#246).
@@ -1857,6 +1870,9 @@ url_steps_catalog_v1 <- function() {
     decode_path_semicolon = list(
       apply = agent_decode_path_semicolon_v1,
       label = "escaped ; in the path written plain"
+    ),
+    encode_path_plus = list(
+      apply = agent_encode_path_plus_v1, label = "+ in the path encoded as %2B"
     ),
     strip_trailing_slash = list(
       apply = agent_strip_trailing_slash_v1, label = "trailing / removed"

@@ -59,6 +59,7 @@ esc_second_pages <- utils::read.table(text = "
   /a/colon-%3Ax.html   FALSE   FALSE
   /a/comma-,x.html     FALSE   FALSE
   /a/comma-%2Cx.html   FALSE   FALSE
+  /a/plus-+x.html      FALSE   TRUE
   /a/plus-%2Bx.html    TRUE    TRUE
   /b/semi-;x.html      TRUE    TRUE
   /b/semi-%3Bx.html    FALSE   TRUE
@@ -66,9 +67,11 @@ esc_second_pages <- utils::read.table(text = "
   /b/colon-%3Ax.html   FALSE   TRUE
   /b/comma-,x.html     TRUE    TRUE
   /b/comma-%2Cx.html   FALSE   TRUE
+  /b/plus-+x.html      TRUE    FALSE
+  /b/plus-%2Bx.html    FALSE   FALSE
 ", header = TRUE, comment.char = "", stringsAsFactors = FALSE)
 
-test_that("both readers answer as the agents did for `;`, `:` and `,`", {
+test_that("both readers answer as the agents did for `;`, `:`, `,` and `+`", {
   for (reader in c("claude", "chatgpt")) {
     found <- esc_ask(esc_second, esc_second_pages$page, reader)
     expect_identical(found$url_decision == "allow", esc_second_pages[[reader]],
@@ -104,7 +107,7 @@ test_that("each reader rewrites the escapes its agent did, and no other", {
   )$results
   expect_identical(
     found$matcher_url,
-    c("https://u%24+@example.com/a+", "/a$+", "example.com/$")
+    c("https://u%24+@example.com/a%2B", "/a$%2B", "example.com/$")
   )
 })
 
@@ -147,8 +150,8 @@ test_that("an Allow has to open both forms for claude", {
 })
 
 test_that("the rules that the help recommends close a page to both agents", {
-  pages <- c("/a$", "/a%24", "/b,c", "/b%2Cc", "/e;", "/e%3B")
-  rules <- paste("Disallow:", c("/a$*", "/b,c", "/e;",
+  pages <- c("/a$", "/a%24", "/b,c", "/b%2Cc", "/d+", "/d%2B", "/e;", "/e%3B")
+  rules <- paste("Disallow:", c("/a$*", "/b,c", "/d+", "/d%2B", "/e;",
                                 "/e%3B"))
   for (reader in c("claude", "chatgpt")) {
     expect_identical(esc_ask(rules, pages, reader)$url_decision,

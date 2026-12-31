@@ -14,9 +14,9 @@ engine_contract_id_v1 <- function() {
 # URL's path as the plain character before matching, as both agents were seen to
 # (#246, design/reserved-escapes.md), so decisions move on a path that holds
 # one: `decode_path_escapes` in both,
-# `decode_path_semicolon` in `chatgpt`: two new names in `url_steps`. `claude`
-# also checks the URL with these escapes as written, and disallows it if either
-# form is blocked;
+# `decode_path_semicolon` in `chatgpt`, which also writes a `+` there as `%2B`,
+# `encode_path_plus`: three new names in `url_steps`. `claude` also checks the
+# URL with these escapes as written, and disallows it if either form is blocked;
 # `matcher_url` is the form that decided. `readers$behaviors` gains a row for
 # each step, for `claude`'s second check, and for what was not asked. Notes
 # under both readers name a query that the agent may rebuild and an escaped `.`
@@ -735,7 +735,8 @@ agent_preset_url_steps_v1 <- function(preset) {
     chatgpt = c(
       "uppercase_escapes",
       "decode_path_escapes",
-      "decode_path_semicolon"
+      "decode_path_semicolon",
+      "encode_path_plus"
     ),
     claude = c(
       "uppercase_escapes",
@@ -1498,6 +1499,15 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "`%3B` in a path was requested as `;` (two hosts), refused by a rule",
         "with `;` and fetched past one with `%3B`"
+      )
+    ),
+    row(
+      "chatgpt", "encode_path_plus", TRUE, "observed", escapes,
+      "2026-12-08 and 2026-12-31",
+      paste(
+        "a `+` in a path was requested as `%2B` (two hosts; the first is",
+        "AGEN-xpfjgmck), fetched past a rule with `+` and refused by one with",
+        "`%2B`, one ask each"
       )
     ),
     row(
@@ -4921,7 +4931,7 @@ NULL
 #' hex digits of every `%HH` escape in the URL in upper case, which was
 #' seen in the request but, before matching, is inferred from one verdict;
 #' it reads an escaped `! $ & ' ( ) * , : ; = @` in the path as the plain
-#' character (below); and it keeps a `/` in the
+#' character, and a `+` there as `%2B` (below); and it keeps a `/` in the
 #' query, which one case saw sent raw. `"claude"` is Claude-User
 #' behind the Claude API `web_fetch` tool (`web_fetch_20260309`), not the
 #' ClaudeBot crawler: it selects its own group, else `*`, and, as edge logs
@@ -4949,13 +4959,14 @@ NULL
 #' `url_preprocessing_note` says so.
 #'
 #' To close a page to both agents, write the rule with the plain character; for
-#' a `$` at its end, which means the end of the URL, write `$*`. A `;`
-#' needs two rules, one with the character and one with its escape, as
+#' a `$` at its end, which means the end of the URL, write `$*`. Two
+#' characters need two rules, one with the character and one with its escape:
+#' `+`, as ChatGPT-User asks for `/a+b` as `/a%2Bb` and checks that, and `;`, as
 #' Claude-User doesn't decode `%3B`.
 #'
 #' The check itself was seen for some of the characters. For the others it is
 #' inferred from the request (`behaviors`: `decode_path_escapes`,
-#' `decode_path_semicolon` and
+#' `decode_path_semicolon`, `encode_path_plus` and
 #' `escapes_as_written`). What the check does with a `%2E` that makes no dot
 #' segment is not known: it is read as written, with a note.
 #'
@@ -5317,8 +5328,8 @@ NULL
 #' whatever order they are given in, and a name given twice runs once:
 #' `whatwg_serialize` (the `"whatwg"` reading), `remove_dot_segments` (the
 #' `"rfc3986"` reading), `escape_high_bytes`, `uppercase_escapes`,
-#' `decode_path_escapes` and
-#' `decode_path_semicolon` (these two as under `reader = "chatgpt"`),
+#' `decode_path_escapes`, `decode_path_semicolon` and
+#' `encode_path_plus` (these three as under `reader = "chatgpt"`),
 #' `strip_trailing_slash` and `encode_query_slash` (these two as under
 #' `reader = "claude"`). The second check of `"claude"` is no step: it runs with
 #' the reader's own list only. An unknown name raises

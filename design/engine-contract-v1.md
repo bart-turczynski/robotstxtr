@@ -163,11 +163,11 @@ type or order changed.
 
 Schema revision `2027-01-01.1` (#246) changes answers of `reader = "claude"` and
 `reader = "chatgpt"` on a URL whose path holds an escape such as `%24`, `%2A`,
-`%2C` or `%3A`, and of `"chatgpt"` on one with a `;` escape. Both
+`%2C` or `%3A`, and of `"chatgpt"` on one with a `;` escape or a `+`. Both
 read such an escape as the plain character, and `"claude"` also checks the URL
 with the escapes as written (`reserved-escapes.md`, "What Claude-User and
-ChatGPT-User do"). `url_steps` gains `decode_path_escapes`
-and `decode_path_semicolon`, and
+ChatGPT-User do"). `url_steps` gains `decode_path_escapes`,
+`decode_path_semicolon` and `encode_path_plus`, and
 `readers$behaviors` rows for them, for `escapes_as_written`, `query_rebuilt` and
 `dot_escapes`. No column, type or order changed, and no other reader's answers.
 
@@ -555,7 +555,7 @@ contract publishes the catalog as `url_steps`, in the order the steps always
 run, whatever order the caller gives: `whatwg_serialize`,
 `remove_dot_segments`, `escape_high_bytes`, `uppercase_escapes`,
 `decode_path_escapes`, `decode_path_semicolon`,
-`strip_trailing_slash`, `encode_query_slash`. The two
+`encode_path_plus`, `strip_trailing_slash`, `encode_query_slash`. The two
 reading steps are the `"whatwg"` and `"rfc3986"` readings above, with their
 notes; those from `uppercase_escapes` on are the steps of the `claude` and
 `chatgpt` readers (`readers$url_steps` says which has which). A name given twice runs once,
@@ -776,7 +776,7 @@ the Google crawler modes: neither reader has a parent token.
 
 | Reader | Robots token | Matcher token | Group selection | URL steps |
 | --- | --- | --- | --- | --- |
-| `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH`, escapes in the path to plain characters |
+| `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH`, escapes in the path to plain characters, `+` there to `%2B` |
 | `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, escapes in the path to plain characters, strip a trailing `/`, query `/` to `%2F`; then a second check with the path's escapes as written |
 | `gemini` | `GoogleAgent-URLContext` | `Google-Extended` | `exact_else_wildcard` | none (the URL as given) |
 
@@ -826,8 +826,8 @@ the Google crawler modes: neither reader has a parent token.
   Claude-User's strip removes one trailing `/` from a path other than `/`
   when the URL has no query and no fragment, and its query step encodes
   each `/` between the first `?` and any `#` as `%2F`. In the path, both write
-  the escapes that the agents were seen to decode as the plain character;
-  one pass, so `%2524` stays (`reserved-escapes.md`,
+  the escapes that the agents were seen to decode as the plain character, and
+  ChatGPT-User a `+` as `%2B`; one pass, so `%2524` stays (`reserved-escapes.md`,
   "What Claude-User and ChatGPT-User do"). `%2F`, `%25`, `%3F` and `%23` are never
   decoded. Claude-User refuses a URL if it is blocked with these escapes written
   plain or as they were: the row holds the form that decided (`matcher_url`,

@@ -485,9 +485,9 @@ From `engine_reader_table_v1()` and `agent_preset_url_steps_v1()`:
 | `bing` | bing | `url_normalization` as given (default `"rfc3986"`) | tester (submitted, served), Live URL |
 | `yandex` | yandex | `url_normalization` as given (default `"rfc3986"`) | tester (submitted) |
 | `claude` | google | `uppercase_escapes`, `decode_path_escapes`, `strip_trailing_slash`, `encode_query_slash`; then a second check with the path's escapes as written | edge log (Claude-User, Claude API `web_fetch`) |
-| `chatgpt` | google | `uppercase_escapes`, `decode_path_escapes`, `decode_path_semicolon` | edge log (ChatGPT-User, OpenAI Responses API `web_search`) |
+| `chatgpt` | google | `uppercase_escapes`, `decode_path_escapes`, `decode_path_semicolon`, `encode_path_plus` | edge log (ChatGPT-User, OpenAI Responses API `web_search`) |
 
-The steps on the path's escapes came with schema revision `2027-01-01.1` (#246,
+The steps on the path's escapes and `+` came with schema revision `2027-01-01.1` (#246,
 [reserved-escapes.md](reserved-escapes.md#what-claude-user-and-chatgpt-user-do)), after runs A and B.
 
 Under the `claude` and `chatgpt` readers, everything else is left as given. Only a fixed list of
@@ -591,7 +591,7 @@ marks the new answer INFERRED from the vendored source.
    both APIs; inconclusive for OpenAI on the strict reading, which drops API refusals of
    unconfirmed wording); `%2B` is inconclusive for both. Its query `/` is OBSERVED kept, and its
    trailing `/` is unmeasured and kept. Already modeled; no backend change. Update 2026-12-31
-   (#246): it decodes most escapes in a path, and its check reads
+   (#246): it decodes most escapes in a path and writes a `+` there as `%2B`, and its check reads
    that form alone; modeled since schema revision `2027-01-01.1`.
 6. **Raw bytes under the agent readers.** The 2026-11-29 API probes measured
    raw non-ASCII and spaces, and inferred target dot resolution. The `claude`
