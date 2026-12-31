@@ -79,6 +79,7 @@ test_that("a cut body's row names every skipped check, in its own order", {
     "they count `*`; a path whose bare and slash forms get different ",
     "decisions; a `$` rule that the same path with a query added gets past; ",
     "an Allow whose `$` shuts out its path with a query added; ",
+    "an Allow of an index page that opens its folder for some readers only; ",
     "a query parameter rule that the parameter without a value gets past; an ",
     "Allow that reopens a blocked path through a query; a Disallow that ",
     "blocks page resources such as scripts or styles; a rule that also ",

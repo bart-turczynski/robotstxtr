@@ -1609,9 +1609,10 @@ test_that("every check says how it knows for whom its rows hold", {
              "allow_reopens_wildcard_disallow", "user_agent_repeated_group")
   every_matcher <- c(
     "duplicate_rule", "disallow_tied_by_allow", "disallow_tied_for_some",
-    "allow_opens_for_some", "rule_wildcard_length_split",
-    "empty_disallow_with_full_block", "user_agent_joined_across_directive",
-    "user_agent_joined_across_blank", "user_agent_groups_same_rules"
+    "allow_opens_for_some", "allow_index_opens_folder",
+    "rule_wildcard_length_split", "empty_disallow_with_full_block",
+    "user_agent_joined_across_directive", "user_agent_joined_across_blank",
+    "user_agent_groups_same_rules"
   )
   # About the text of the file, or a test of one crawler.
   none <- c(

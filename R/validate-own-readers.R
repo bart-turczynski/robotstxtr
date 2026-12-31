@@ -607,6 +607,12 @@ own_decisions <- function(reader, size, asked, bodies) {
                       paste0("https://example.com", asked$path[k]),
                       "YandexBot")
     },
+    rfc9309 = function(k) {
+      got <- partial_allow_read("rfc9309", bodies("witness", k), seq_along(k),
+                                asked$path[k], rep("witness", length(k)))
+      list(url_decision = ifelse(got$allowed, "allow", "disallow"),
+           matched_line = got$line)
+    },
     function(k) {
       got <- wildcard_witness_decide(vapply(bodies("witness", k), rawToChar,
                                             ""), seq_along(k), asked$read[k])

@@ -62,7 +62,7 @@
 
 * `robots_inspect_user_agents()` lists every `User-agent` line of a file, how a matcher reads it, and which known crawler it names.
 
-* `robots_validate_full()` runs the twelve checks that can stop early on a large file without their limit.
+* `robots_validate_full()` runs the thirteen checks that can stop early on a large file without their limit.
 
 * `robots_parse_text()` lists a file's groups, rules, Sitemap lines and `Crawl-delay` values, with line numbers, as Google, Bing or Yandex reads them (#204).
 
@@ -145,6 +145,8 @@
 * Rule checks report spaces, invisible characters, `#`, `$`, raw non-ASCII letters and percent-escapes that keep a rule from matching.
 
 * `disallow_tied_by_allow`, `duplicate_rule`, `disallow_tied_for_some` and `allow_opens_for_some` report rules that cancel or repeat each other, for all readers or for some.
+
+* `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
