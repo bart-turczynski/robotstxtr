@@ -527,8 +527,10 @@ own_rule_costs <- function(rules, rule, row, size) {
   value <- rules$value[used]
   bytes <- lengths(value)
   star <- as.raw(unlist(value)) == charToRaw("*")
-  runs <- star & !c(FALSE, star[-length(star)])
-  runs <- tabulate(rep(seq_along(used), bytes)[runs], length(used))
+  of <- rep(seq_along(used), bytes)
+  # A run ends with its value: the next one's `*` starts another (#255).
+  runs <- star & !(c(FALSE, star[-length(star)]) & duplicated(of))
+  runs <- tabulate(of[runs], length(used))
   each <- 1 + bytes / 2 + 8 * runs
   sought <- ifelse(runs > 0L, bytes, 0)
   at <- match(rule, used)

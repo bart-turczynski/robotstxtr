@@ -460,6 +460,19 @@ test_that("a question costs what the rules it is put with do", {
                    c(0, 0))
 })
 
+test_that("each rule pays for its own wildcards, whatever rule is beside it", {
+  # The two `*` are neighbors only once the values are joined (#255).
+  rules <- data.frame(line = 1:3)
+  rules$value <- lapply(c("/a*", "*z", ""), charToRaw)
+  alone <- own_rule_costs(rules, 2L, 1L, 3)
+  expect_equal(alone, 1 + 2 / 2 + 8 + 2 * 3 / 25)
+  expect_equal(own_rule_costs(rules, 1:2, 1:2, c(3, 3)),
+               c(own_rule_costs(rules, 1L, 1L, 3), alone))
+  # An empty value between them has no byte of its own.
+  expect_equal(own_rule_costs(rules, c(1L, 3L, 2L), 1:3, c(3, 3, 3))[[3]],
+               alone)
+})
+
 # One name for each crawler (#107) --------------------------------------------
 
 test_that("a path the crawler's own matcher reopens is found past others", {
