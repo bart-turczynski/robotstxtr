@@ -7,9 +7,8 @@
 #
 # Left out: Google's index-page rule, whose rows #206 wrote; and, because an
 # open ticket covers or changes the rule, Bing's reading of an index page
-# (#81), a bare `User-agent:` after a rule on Bing (#174), `AllowAITraining`
-# (#173), and Yandex's reading of a line without a colon between two names
-# (#203).
+# (#81), a bare `User-agent:` after a rule on Bing (#174) and
+# `AllowAITraining` (#173).
 #
 # Also left out, because lines_for_agent() in src/matcher_binding.cpp holds
 # them a second time, so that one fault changes no answer: Google's rules that

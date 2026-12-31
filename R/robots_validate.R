@@ -3735,7 +3735,8 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 # - `bing_crawlers`: the same for Bingbot and AdIdxBot, where a line's kind
 #   differs for one of them (a misspelled field name, or a line with no
 #   colon); else NULL.
-# - `yandex_skips`: the lines Yandex passes over (yandex_skipped_lines()).
+# - `yandex_malformed`: the lines Yandex reads as malformed, and which of them
+#   it skips (yandex_malformed_lines()).
 # - `n_lines`: the number of `raw_lines`.
 # `yandex_agent` and the first four come from the other readers' own parses,
 # `views` (engine_views()).
@@ -3772,8 +3773,9 @@ add_native_kinds <- function(groups, raw_lines, views) {
   # list() keeps a NULL as an element, so `$bing` never partially matches.
   c(groups, list(bing = kinds$bing, bing_crawlers = own,
                  bing_unavailable = is.null(kinds$bing),
-                 yandex_skips = yandex_skipped_lines(views("yandex")$native,
-                                                     raw_lines),
+                 yandex_malformed = yandex_malformed_lines(
+                   views("yandex")$native, raw_lines
+                 ),
                  n_lines = length(raw_lines)))
 }
 
@@ -6690,10 +6692,11 @@ bing_stack_unavailable <- function(end, unread, not_agent) {
 #   A line with no colon is none: Yandex's tester skipped `Foobar`,
 #   `Foobar baz`, `Crawl-delay 5`, `Disallow /own` and `Disalow /own` between
 #   two User-agent lines (2026-12-27 and 2026-12-30; robotstxtyandex 0.6.0,
-#   #203), so the run goes on (`yandex_skips` of `groups`). That holds too for
-#   one Google reads as blank, such as a lone form feed.
+#   #203), so the run goes on (`yandex_malformed` of `groups`). That holds too
+#   for one Google reads as blank, such as a lone form feed.
 # - `yandex_unread`: any other line, one that starts with a colon or whose
-#   only colon is in a comment; no capture shows whether it ends a run, so a
+#   only colon is in a comment, also where Google reads it as a comment (a
+#   form feed before `# a: b`); no capture shows whether it ends a run, so a
 #   caller names no Yandex end at it.
 stack_break_lines <- function(parsed, last_line, groups, bing) {
   agents <- groups$agents
@@ -6711,8 +6714,10 @@ stack_break_lines <- function(parsed, last_line, groups, bing) {
   yandex_agent[agents$line[agents$yandex_agent]] <- TRUE
   colon <- logical(last_line)
   colon[parsed$line[parsed$has_directive & !parsed$missing_colon]] <- TRUE
-  yandex_skip <- seq_len(last_line) %in% groups$yandex_skips
-  yandex_end <- (blank | (colon & !yandex_agent)) & !yandex_skip
+  malformed <- groups$yandex_malformed
+  yandex_skip <- seq_len(last_line) %in% malformed$line[malformed$skips]
+  yandex_end <- (blank | (colon & !yandex_agent)) &
+    !seq_len(last_line) %in% malformed$line
   like_disallow <- bing == "no_colon_disallow"
   list(directive = directive, blank = blank, yandex_agent = yandex_agent,
        yandex_end = yandex_end,

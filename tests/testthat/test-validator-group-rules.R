@@ -1350,6 +1350,23 @@ test_that("a line only Google reads as blank ends no list on Yandex", {
   text <- vg_text(lines, code)
   expect_no_match(text, "Yandex ends a group", fixed = TRUE)
   expect_identical(vg_yandex_all(lines), c("disallow", "disallow", "allow"))
+  # With a colon in its comment it is untested, though Google sees a comment.
+  stacked <- "ai_training_token_stacked"
+  big <- paste0("#", strrep("x", 66000L))
+  for (mid in c("\f # a: b", "\f# a: b")) {
+    expect_no_match(vg_text(vg_joined(mid), code), "Yandex ends a group",
+                    fixed = TRUE)
+    for (lines in list(vg_stacked(mid), c(vg_stacked(mid), big))) {
+      text <- vg_text(lines, stacked)
+      expect_match(text, "Yandex's reading of line 2 is untested",
+                   fixed = TRUE)
+      expect_no_match(text, "Yandex's ends the group", fixed = TRUE)
+    }
+  }
+  body <- vg_body(vg_stacked("@ # a: b"), lead = raw())
+  body[body == charToRaw("@")] <- as.raw(0L)
+  expect_match(vg_rows(body, stacked)$message,
+               "Yandex's reading of line 2 is untested", fixed = TRUE)
   # The line named is the one that ends the list.
   lines <- vg_joined(c("\f", ""))
   expect_match(vg_text(lines, code), "as at line 3, and gives a no rules",

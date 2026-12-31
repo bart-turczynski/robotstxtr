@@ -314,18 +314,18 @@ yandex_agent_lines <- function(native) {
     found$line[found$code == "empty_user_agent"])
 }
 
-# The lines Yandex reads as if they were not there, from its own parse
-# `native` of `raw_lines`: those with no colon (ydx-parser-missing-colon,
-# 2026-07-17). Its parser also reports a line that starts with a colon as
-# malformed, and one whose only colon is in a comment; those are left out, as
-# no capture shows them between two User-agent lines (stack_break_lines()).
-yandex_skipped_lines <- function(native, raw_lines) {
+# The lines Yandex reads as malformed, from its own parse `native` of
+# `raw_lines`, and which of them it `skips`, as if they were not there: those
+# with no colon (ydx-parser-missing-colon, 2026-07-17). The others start with a
+# colon, or have their only one in a comment; no capture shows them between two
+# User-agent lines (stack_break_lines()).
+yandex_malformed_lines <- function(native, raw_lines) {
   found <- native$diagnostics
   at <- found$line[found$code == "malformed_line"]
   colon <- vapply(raw_lines[at], function(bytes) {
     any(bytes == as.raw(0x3a))
   }, NA)
-  at[!colon]
+  data.frame(line = at, skips = !colon)
 }
 
 # The RFC 9309 matcher's lines under its reading `p`, from its own line and
