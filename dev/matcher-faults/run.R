@@ -113,12 +113,12 @@ read_text <- function(path) readChar(path, file.size(path), useBytes = TRUE)
 write_text <- function(text, path) {
   writeChar(text, path, eos = NULL, useBytes = TRUE)
 }
-# Puts a source text into the tree. make knows of no header, so the objects
-# beside a header go, for the next build to make them again.
+# Puts a source text into the tree. make knows of no vendored header, so after
+# a change to one the next build makes every object again.
 write_source <- function(text, path) {
   write_text(text, path)
   if (endsWith(path, ".h")) {
-    unlink(Sys.glob(file.path(dirname(path), "*.o")))
+    unlink(Sys.glob(file.path(tree, "src", "*.o")))
   }
 }
 # The text with every edit made, or NULL where an old text is not there once.
