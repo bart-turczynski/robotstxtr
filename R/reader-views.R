@@ -341,8 +341,9 @@ rfc9309_matcher_lines <- function(bytes) {
     by_group(found$agents, found$agent_group),
     by_group(records, found$rule_group)
   )
+  # A literal after the first `$`, found in one pass.
   used <- found$rule_group > 0L & nzchar(found$key) &
-    !rfc9309_has_v1("[$].*[^*$]", found$key)
+    !rfc9309_has_v1("^[^$]*+[$][*$]*+[^*$]", found$key)
   list(agents = found$agent_line, rules = records[used], groups = groups,
        outside = records[found$rule_group == 0L], refused = found$refused)
 }

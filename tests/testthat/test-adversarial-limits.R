@@ -223,6 +223,57 @@ test_that("a file whose only rules are empty ties under rfc9309", {
   }
 })
 
+test_that("the rfc9309 adapter tells URLs apart by their octets", {
+  text <- "https://example.com/\u00e9"
+  urls <- c(text, iconv(text, "UTF-8", "latin1"))
+  body <- charToRaw("User-agent: *\nDisallow: /%E9\n")
+  decide <- function(url) {
+    match_rfc9309_v1(rep(list(body), length(url)), url, "FooBot")$url_decision
+  }
+  expect_identical(decide(urls), c("allow", "disallow"))
+  expect_identical(decide(rev(urls)), c("disallow", "allow"))
+})
+
+test_that("the rfc9309 adapter answers no rows with no rows", {
+  none <- match_rfc9309_v1(list(), character(), character())
+  one <- match_rfc9309_v1(list(raw()), "https://example.com/", "FooBot")
+  expect_identical(nrow(none), 0L)
+  expect_identical(lapply(none, typeof), lapply(one, typeof))
+})
+
+test_that("rfc9309 works out long URLs in smaller sets than short ones", {
+  body <- charToRaw("User-agent: *\nDisallow: /a\n")
+  sets_of <- function(targets, bytes = body) {
+    sets <- rfc9309_row_sets_v1(seq_along(targets), bytes, targets)
+    expect_setequal(unlist(sets), seq_along(targets))
+    lengths(sets)
+  }
+  expect_identical(sets_of(rep("/a", 5000L)), 5000L)
+  expect_lte(max(sets_of(rep(strrep("a", 8000L), 500L))), 63L)
+  expect_identical(sets_of(rep(strrep("a", 6e5), 3L)), rep(1L, 3L))
+  expect_lte(max(sets_of(rep("/a", 500L), raw(5e5))), 40L)
+  # The rows come back in the order they were asked for.
+  urls <- paste0("https://example.com/", rep(c("a", "b"), 100L),
+                 strrep("x", 7000L), seq_len(200L))
+  r <- match_rfc9309_v1(rep(list(body), 200L), urls, "FooBot")
+  expect_identical(r$url_decision, rep(c("disallow", "allow"), 100L))
+})
+
+test_that("a rule of many dollar signs is read in one pass for rfc9309", {
+  setTimeLimit(cpu = 12, transient = TRUE)
+  on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
+  used <- function(rule) {
+    body <- paste0("User-agent: *\nDisallow: ", rule, "\n")
+    length(rfc9309_matcher_lines(charToRaw(body))$rules)
+  }
+  expect_identical(used(paste0("/", strrep("$", 4e5))), 1L)
+  expect_identical(
+    vapply(c("/a$", "/a$*", "/a*$$", "/a$b", "/$*$b", "/$a$", "/a*"), used, 1L,
+           USE.NAMES = FALSE),
+    c(1L, 1L, 1L, 0L, 0L, 0L, 1L)
+  )
+})
+
 test_that("a large file or a long URL finishes within bound for rfc9309", {
   setTimeLimit(cpu = 20, transient = TRUE)
   on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)

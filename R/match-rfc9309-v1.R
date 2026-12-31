@@ -1913,10 +1913,14 @@ rfc9309_rows_v1 <- function(shared, targets, token,
 
 # --- The adapter -------------------------------------------------------------
 
-# How many targets of one body are worked out together. What they need at once
-# grows with their number times the rules', so a long file gets fewer.
-rfc9309_batch_size_v1 <- function(body) {
-  max(1L, min(5000L, 2000000L %/% (length(body) %/% 10L + 1L)))
+# The rows `at` of one body and one token, in the sets that are worked out
+# together. What a set needs at once grows with its number of `targets` times
+# the rules', and with the octets of the targets, so a long file or long URLs
+# get smaller ones.
+rfc9309_row_sets_v1 <- function(at, body, targets) {
+  most <- max(1L, min(5000L, 2000000L %/% (length(body) %/% 10L + 1L)))
+  octets <- cumsum(as.numeric(nchar(targets[at], type = "bytes")))
+  unname(split(at, paste((seq_along(at) - 1L) %/% most, octets %/% 500000)))
 }
 
 # The rfc9309 matcher adapter, registered in engine_matcher_registry_v1().
@@ -1929,13 +1933,16 @@ rfc9309_batch_size_v1 <- function(body) {
 # evaluator copies into the results.
 match_rfc9309_v1 <- function(bodies, urls, product_tokens) {
   n <- length(bodies)
+  if (n == 0L) {
+    return(match_rfc9309_v1(list(raw()), "/", "*")[0L, ])
+  }
   urls <- rep(urls, length.out = n)
   product_tokens <- rep(product_tokens, length.out = n)
   groups <- matcher_body_groups_v1(bodies)
   shared <- lapply(groups$distinct_bodies, rfc9309_body_context_v1)
-  # URLs of many hosts can share a target.
-  own_urls <- unique(urls)
-  targets <- rfc9309_request_targets_v1(own_urls)[match(urls, own_urls)]
+  # URLs of many hosts can share a target. Only targets are compared, by their
+  # octets: two URLs that are one text can differ in encoding, and so in octets.
+  targets <- rfc9309_request_targets_v1(urls)
   row <- data.frame(body = groups$body_index,
                     token = match(product_tokens, product_tokens),
                     target = match(targets, targets))
@@ -1943,13 +1950,12 @@ match_rfc9309_v1 <- function(bodies, urls, product_tokens) {
   of_batch <- paste(row$body, row$token)[distinct]
   parts <- lapply(split(distinct, match(of_batch, of_batch)), function(at) {
     own <- shared[[row$body[[at[[1L]]]]]]
-    size <- rfc9309_batch_size_v1(own$body)
-    lapply(split(at, (seq_along(at) - 1L) %/% size), function(some) {
+    lapply(rfc9309_row_sets_v1(at, own$body, targets), function(some) {
       c(list(at = some),
         rfc9309_rows_v1(own, targets[some], product_tokens[[at[[1L]]]]))
     })
   })
-  parts <- unname(unlist(parts, recursive = FALSE))
+  parts <- unlist(unname(parts), recursive = FALSE)
   id <- do.call(paste, row)
   answered <- match(id, id[unlist(lapply(parts, `[[`, "at"))])
   field <- function(name) unlist(lapply(parts, `[[`, name))[answered]

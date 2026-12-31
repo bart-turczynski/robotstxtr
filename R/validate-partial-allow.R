@@ -189,7 +189,10 @@ partial_allow_read <- function(reader, bodies, k, path, token) {
     target <- rfc9309_request_targets_v1(url)
     allowed <- logical(length(url))
     line <- integer(length(url))
-    for (at in split(seq_along(url), paste(k, token))) {
+    sets <- lapply(split(seq_along(url), paste(k, token)), function(at) {
+      rfc9309_row_sets_v1(at, bodies[[k[[at[[1L]]]]]], target)
+    })
+    for (at in unlist(unname(sets), recursive = FALSE)) {
       found <- rfc9309_answers_at_p_v1(shared[[k[[at[[1L]]]]]], target[at],
                                        token[[at[[1L]]]])
       allowed[at] <- found$allow
