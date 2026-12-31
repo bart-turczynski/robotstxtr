@@ -1138,10 +1138,9 @@ rfc9309_rule_matches_v1 <- function(patterns, at, target, x,
                   text = match(tokens$text, text, 0L),
                   path = tokens$forms[, "path"],
                   separator = tokens$forms[, "sep"],
-                  query = tokens$forms[, "query"]),
+                  query = tokens$forms[, "query"], texts = text),
     rules = list(first = cumsum(tokens$size) - tokens$size + 1L,
                  size = tokens$size, folds = patterns$folds[at]),
-    texts = text,
     targets = list(
       octets = target$octets, first = target$first, size = target$size,
       path = target$path,
@@ -1151,7 +1150,7 @@ rfc9309_rule_matches_v1 <- function(patterns, at, target, x,
         logical()
       }
     ),
-    rows = rows, work = work, enough = enough
+    rows = list(target = rows, work = work, enough = enough)
   )
   list(
     hits = c(list(row = rows[found$row], pattern = at[found$rule]),

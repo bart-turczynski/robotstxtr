@@ -371,23 +371,22 @@ class Filter {
 }  // namespace
 
 // Matches rules against canonical targets, each with each. `tokens` has a row
-// per token: `op`, `text` (from 1 on, 0 for none), and `path`, `separator` and
-// `query`, a literal's form at each component. A rule's tokens are the `size`
-// ones from `first` on; `folds` says whether folding letter case changes any of
-// its forms. `targets` holds the octets of all targets, each one's
-// `first` octet and `size`, the size of its `path`, and `unit_start`, empty
-// unless a `*` may stop at the start of a unit only. `rows` are the targets to
-// match, `work` what each has cost so far, and `enough` the cost past which its
-// count is no longer read.
+// per token: `op`, `text` (the number of its text in `texts`, 0 for none), and
+// `path`, `separator` and `query`, a literal's form at each component. A rule's
+// tokens are the `size` ones from `first` on; `folds` says whether folding
+// letter case changes any of its forms. `targets` holds the octets of all
+// targets, each one's `first` octet and `size`, the size of its `path`, and
+// `unit_start`, empty unless a `*` may stop at the start of a unit only. `rows`
+// has an entry for each `target` to match: what it has cost so far (`work`) and
+// the cost past which its count is no longer read (`enough`).
 //
 // Returns a row per rule and target that match: `row` and `rule`, numbers in
 // `rows` and among the rules, and the counts, NA where they don't match with
 // letters as written; and the `work` of each of `rows`.
 [[cpp11::register]]
 cpp11::writable::list robotstxtr_rfc9309_match_(
-    cpp11::list tokens, cpp11::list rules, cpp11::strings texts,
-    cpp11::list targets, cpp11::integers rows, cpp11::doubles work,
-    cpp11::doubles enough) {
+    cpp11::list tokens, cpp11::list rules, cpp11::list targets,
+    cpp11::list rows) {
   const cpp11::integers op(tokens["op"]), text(tokens["text"]);
   const cpp11::strings forms[3] = {cpp11::strings(tokens["path"]),
                                    cpp11::strings(tokens["separator"]),
@@ -410,6 +409,7 @@ cpp11::writable::list robotstxtr_rfc9309_match_(
       }
     }
   }
+  const cpp11::strings texts(tokens["texts"]);
   std::vector<std::string> wanted(texts.size());
   for (std::size_t k = 0; k < wanted.size(); ++k) {
     wanted[k] = CHAR(STRING_ELT(texts, k));
@@ -422,12 +422,15 @@ cpp11::writable::list robotstxtr_rfc9309_match_(
   const cpp11::logicals unit_start(targets["unit_start"]);
   const bool star_by_unit = unit_start.size() > 0;
 
+  const cpp11::integers target_of(rows["target"]);
+  const cpp11::doubles work(rows["work"]), enough(rows["enough"]);
+
   std::vector<int> out_row, out_rule, out_count[4];
   cpp11::writable::doubles out_work(work);
   Check check;
   Filter filter(wanted, &check);
-  for (R_xlen_t i = 0; i < rows.size(); ++i) {
-    const int row = rows[i] - 1;
+  for (R_xlen_t i = 0; i < target_of.size(); ++i) {
+    const int row = target_of[i] - 1;
     const int from = target_first[row] - 1;
     Target target;
     target.octets.assign(bytes + from, target_size[row]);
