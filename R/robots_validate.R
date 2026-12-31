@@ -966,11 +966,11 @@ NULL
 #'     160,000 bytes, the Allow that opens it for all of them. Not reported
 #'     where the group has an Allow of the folder itself (\code{/d/},
 #'     \code{/d/$}). One row per group for the folders with the same severity,
-#'     readers and advice, on the first such Allow, listing five at most, then a
-#'     count. Past a fixed amount of work, as for \code{rule_slash_split},
-#'     Allows get no row and \code{rule_check_stopped} says so. Not reported for
-#'     a body cut at \code{max_bytes}, one over 512,000 bytes or one with a
-#'     NUL. \cr
+#'     readers, blocking Disallow and advice, those with a \code{*} apart, on
+#'     the first such Allow, listing five at most, then a count. Past a fixed
+#'     amount of work, as for \code{rule_slash_split}, Allows get no row and
+#'     \code{rule_check_stopped} says so. Not reported for a body cut at
+#'     \code{max_bytes}, one over 512,000 bytes or one with a NUL. \cr
 #'   \code{rule_query_parameter_valueless} \tab info \tab
 #'     A Disallow pattern ends in a query parameter and its \code{=}, with
 #'     nothing after the \code{=} but \code{*} (\code{/*?s=},
