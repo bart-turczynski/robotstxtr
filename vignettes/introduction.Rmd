@@ -266,6 +266,34 @@ allowed_by_robots_text(
 )$results[c("url", "allowed")]
 ```
 
+Two AI agents don't work this way. Claude-User and ChatGPT-User, which fetch a
+page when a person asks for it, change a URL before they check `robots.txt`.
+In the path, both turn an escape such as `%24` into its character (`$`).
+ChatGPT-User checks only that form, so a rule written with the escape misses the
+very URL that it names. Claude-User checks the URL as written too. The readers
+`"chatgpt"` and `"claude"` do the same:
+
+```{r}
+# ChatGPT-User asks for /a%24b as /a$b, so the first rule misses it. It obeys
+# only the group for OAI-SearchBot, not one for `*`.
+for (rule in c("/a%24b", "/a$b")) {
+  answer <- robots_evaluate_text_v1(
+    paste0("User-agent: OAI-SearchBot\nDisallow: ", rule),
+    "https://example.com/a%24b",
+    reader = "chatgpt"
+  )$results
+  cat(rule, "->", answer$url_decision, "\n")
+}
+```
+
+So write such a rule with the plain character. A `$` at the end of a rule means
+the end of the URL, so write `/a$*` for `/a%24`. For a `+` or a `;`, write two
+rules, one with the character and one with its escape. Both agents also rebuild
+a query, for example by sorting its parameters. The readers don't do that yet,
+so their answers for a URL with a query are approximate. All this was seen with
+the vendors' API tools on 31 December 2026, not with their crawlers or apps, and
+the vendors can change it. `?robots_evaluation_details` has the details.
+
 ## Summary
 
 - `allowed_by_robots_text()` matches against a body you supply, fully offline.

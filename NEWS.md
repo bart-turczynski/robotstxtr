@@ -78,6 +78,8 @@
 
 * `reader = "claude"` and `"chatgpt"` decode escapes such as `%24` and `%2C` in a URL's path, as both agents were seen to. `Disallow: /a%24b` doesn't stop ChatGPT-User at `/a%24b` (#246).
 
+* `vignette("introduction")` shows how Claude-User and ChatGPT-User change a URL before they check robots.txt (#256).
+
 * `catch_all = TRUE` in the v1 functions asks what a crawler may do when no group names it (#50).
 
 * `url_normalization` in the v1 functions chooses how a URL is read before matching: `"rfc3986"`, `"whatwg"` or `"none"`. `url_steps` (experimental) does so step by step.
