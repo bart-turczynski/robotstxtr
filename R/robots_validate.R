@@ -113,7 +113,11 @@ validation_unsupported <- c(
 #'
 #' @section Diagnostic codes:
 #' [robots_validation_codes] lists every `code`, with its severity, its
-#' meaning and how the check decides.
+#' meaning and how the check decides. Where a message says "every crawler
+#' without a group of its own", it means the crawlers that follow the
+#' `User-agent: *` group when no group names them, which leaves out Bing's
+#' `AdIdxBot`, Yandex's `YandexAdditionalBot`, Google's `AdsBot-Google`,
+#' `AdsBot-Google-Mobile` and `Mediapartners-Google`, and `ChatGPT-User`.
 #'
 #' @name robots_validate_text
 NULL
