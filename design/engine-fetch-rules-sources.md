@@ -236,8 +236,8 @@ Findings:
   (ROBO-ogwchglq, [crawler-fetch-probes.md](crawler-fetch-probes.md)); the owner dropped the downgrade probe on
   2026-12-02. **Result for redirects, 2026-12-25:** Bingbot follows ten on five dates and crawls the host as open
   past them on four `[observed]`. Since 2026-12-26 the `bing` ruleset answers `allow_all` for such a chain (#125).
-  For the size, the lower bound is due on 2026-12-29. The `documentation_gap` labels
-  above are about Bing's documentation and stand.
+  **Result for the size, 2026-12-31:** Bingbot applies a rule at byte 500,100 and not one at byte 512,000
+  `[observed]`. The `documentation_gap` labels above are about Bing's documentation and stand.
 
 ## What this changes
 
