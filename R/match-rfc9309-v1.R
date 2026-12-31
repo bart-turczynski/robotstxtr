@@ -307,14 +307,6 @@ rfc9309_window_v1 <- function(body) {
   complete_lines_prefix(body[seq_len(limit)])
 }
 
-rfc9309_utf8_encode_v1 <- function(cp) {
-  out <- vector("list", length(cp))
-  for (k in seq_along(cp)) {
-    out[[k]] <- charToRaw(intToUtf8(cp[[k]]))
-  }
-  unlist(out, use.names = FALSE)
-}
-
 # `transcode` (4.2): detect a legacy encoding and convert to UTF-8 first. A
 # UTF-32 or UTF-16 byte-order mark, or NULs between ASCII letters, names a
 # wide encoding and the mark is consumed; otherwise each stray high octet is
@@ -356,17 +348,15 @@ rfc9309_starts_with_v1 <- function(v, mark) {
   length(v) >= length(mark) && identical(v[seq_along(mark)], mark)
 }
 
-# A body with each octet outside a UTF-8 sequence read as Latin-1.
+# A body with each octet outside a UTF-8 sequence read as Latin-1: two octets
+# in UTF-8, the top two bits after C0 and the other six after 80.
 rfc9309_read_strays_as_latin1_v1 <- function(b, v) {
   bad <- rfc9309_utf8_invalid_v1(b)
-  if (!any(bad)) {
-    return(b)
-  }
-  pieces <- as.list(b)
-  for (k in which(bad)) {
-    pieces[[k]] <- rfc9309_utf8_encode_v1(v[[k]])
-  }
-  unlist(lapply(pieces, as.raw), use.names = FALSE)
+  out <- rep(v, 1L + bad)
+  second <- cumsum(1L + bad)[bad]
+  out[second] <- 0x80L + v[bad] %% 0x40L
+  out[second - 1L] <- 0xC0L + v[bad] %/% 0x40L
+  as.raw(out)
 }
 
 rfc9309_ascii_letter_v1 <- function(v) {
@@ -385,45 +375,54 @@ rfc9309_nul_by_letter_v1 <- function(v) {
   any(nul[-1L] & letter[-n]) || any(nul[-n] & letter[-1L])
 }
 
-# Split bytes into lines at CR, LF and CRLF. Returns the lines (a list of
-# raw vectors) and whether the last line had a line end.
+# Split bytes into lines at CR, LF and CRLF: the `first` and `last` octet of
+# each, `last` before `first` for an empty line, and whether the last line had a
+# line end.
 rfc9309_split_lines_v1 <- function(b) {
   n <- length(b)
   if (n == 0L) {
-    return(list(lines = list(), terminated = TRUE))
+    return(list(first = integer(), last = integer(), terminated = TRUE))
   }
-  v <- as.integer(b)
-  lf <- v == 0x0AL
-  cr <- v == 0x0DL
+  lf <- b == as.raw(0x0A)
+  cr <- b == as.raw(0x0D)
   next_lf <- c(lf[-1L], FALSE)
   # A line ends at an LF, or at a CR not followed by an LF; a CRLF's CR
   # belongs to the line end that its LF closes.
   end_at <- which(lf | (cr & !next_lf))
   crlf_cr <- cr & next_lf
-  starts <- c(1L, end_at + 1L)
-  ends <- c(end_at, n + 1L)
+  first <- c(1L, end_at + 1L)
+  last <- c(end_at, n + 1L) - 1L
   # A line closed by a CRLF's LF stops before its CR.
-  lasts <- ends - 1L
-  closed_by_crlf <- c(lasts[seq_along(end_at)] >= 1L, FALSE)
-  closed_by_crlf[closed_by_crlf] <- crlf_cr[lasts[closed_by_crlf]]
-  lasts[closed_by_crlf] <- lasts[closed_by_crlf] - 1L
-  lines <- vector("list", length(starts))
-  for (k in seq_along(starts)) {
-    lines[[k]] <- if (lasts[[k]] >= starts[[k]]) {
-      b[starts[[k]]:lasts[[k]]]
-    } else {
-      raw(0)
-    }
-  }
+  by_crlf <- c(last[seq_along(end_at)] >= 1L, FALSE)
+  by_crlf[by_crlf] <- crlf_cr[last[by_crlf]]
+  last[by_crlf] <- last[by_crlf] - 1L
   terminated <- lf[[n]] || cr[[n]]
-  if (terminated) {
-    lines <- lines[-length(lines)]
-  }
-  list(lines = lines, terminated = terminated)
+  lines <- list(first = first, last = last, terminated = terminated)
+  if (terminated) rfc9309_drop_last_line_v1(lines) else lines
 }
 
-# Stage 1 under one reading: the lines, a per-line flag for lines the stage
-# already makes malformed, and the line-stage triggers.
+rfc9309_drop_last_line_v1 <- function(lines) {
+  lines$first <- lines$first[-length(lines$first)]
+  lines$last <- lines$last[-length(lines$last)]
+  lines
+}
+
+# The first of the octets `at` (positions, in ascending order) in each line that
+# holds one: its `line` and where it stands (`at`).
+rfc9309_first_in_lines_v1 <- function(at, lines) {
+  line <- findInterval(at, lines$first)
+  own <- !duplicated(line)
+  line <- line[own]
+  at <- at[own]
+  # An octet of a line end, or of what `nul` cuts off, is in no line.
+  held <- line > 0L
+  held[held] <- at[held] <= lines$last[line[held]]
+  list(line = line[held], at = at[held])
+}
+
+# Stage 1 under one reading: the body's `octets`, the `first` and `last` octet
+# of each line, a flag for lines the stage already makes malformed, and the
+# line-stage triggers.
 rfc9309_stage_lines_v1 <- function(body, x) {
   b <- body
   v <- as.integer(b)
@@ -438,8 +437,9 @@ rfc9309_stage_lines_v1 <- function(body, x) {
   } else if (x[["encoding"]] == "transcode") {
     b <- rfc9309_transcode_v1(b)
   }
-  trig[["bom"]] <- rfc9309_starts_with_v1(as.integer(b),
-                                          c(0xEFL, 0xBBL, 0xBFL))
+  trig[["bom"]] <- rfc9309_starts_with_v1(as.integer(b[seq_len(
+    min(3L, length(b))
+  )]), c(0xEFL, 0xBBL, 0xBFL))
   if (trig[["bom"]] && x[["bom"]] == "ignore") {
     b <- b[-(1:3)]
   }
@@ -447,13 +447,13 @@ rfc9309_stage_lines_v1 <- function(body, x) {
   if (trig[["nul"]] && x[["nul"]] == "strip") {
     b <- b[b != as.raw(0)]
   }
-  split <- rfc9309_split_lines_v1(b)
-  lines <- split$lines
-  trig[["final_line"]] <- rfc9309_unended_content_v1(split)
+  lines <- rfc9309_split_lines_v1(b)
+  trig[["final_line"]] <- rfc9309_unended_content_v1(b, lines)
   if (trig[["final_line"]] && x[["final_line"]] == "drop") {
-    lines <- lines[-length(lines)]
+    lines <- rfc9309_drop_last_line_v1(lines)
   }
-  c(rfc9309_screen_lines_v1(lines, x), list(triggers = trig))
+  c(list(octets = b), rfc9309_screen_lines_v1(b, lines, x),
+    list(triggers = trig))
 }
 
 rfc9309_utf16_mark_v1 <- function(v) {
@@ -461,52 +461,35 @@ rfc9309_utf16_mark_v1 <- function(v) {
     rfc9309_starts_with_v1(v, c(0xFEL, 0xFFL))
 }
 
-# Whether a split body ends in a line with content and no line end.
-rfc9309_unended_content_v1 <- function(split) {
-  n <- length(split$lines)
-  !split$terminated && n > 0L &&
-    length(rfc9309_strip_comment_ws_v1(split$lines[[n]])) > 0L
+# Whether a split body ends in a line with content and no line end: an octet
+# before any comment that is no white space.
+rfc9309_unended_content_v1 <- function(b, lines) {
+  n <- length(lines$first)
+  if (lines$terminated || lines$last[[n]] < lines$first[[n]]) {
+    return(FALSE)
+  }
+  line <- b[lines$first[[n]]:lines$last[[n]]]
+  line <- line[seq_len(match(as.raw(0x23), line, length(line) + 1L) - 1L)]
+  any(line != as.raw(0x20) & line != as.raw(0x09))
 }
 
 # The lines under `nul` and `encoding`, and which of them are malformed: one
 # that keeps a NUL, or an invalid UTF-8 sequence when the reading of
 # `encoding` skips such a line (`skip`, and `transcode` after converting).
-rfc9309_screen_lines_v1 <- function(lines, x) {
-  skip_invalid <- x[["encoding"]] %in% c("skip", "transcode")
-  malformed <- logical(length(lines))
-  for (k in seq_along(lines)) {
-    line <- lines[[k]]
-    nul <- which(line == as.raw(0))
-    if (length(nul) > 0L) {
-      if (x[["nul"]] == "truncate") {
-        lines[[k]] <- line[seq_len(nul[[1L]] - 1L)]
-      } else {
-        malformed[[k]] <- TRUE
-      }
-    }
-    if (skip_invalid && !utf8_body_valid_v1(lines[[k]])) {
-      malformed[[k]] <- TRUE
-    }
+rfc9309_screen_lines_v1 <- function(b, lines, x) {
+  malformed <- logical(length(lines$first))
+  nul <- rfc9309_first_in_lines_v1(which(b == as.raw(0)), lines)
+  if (x[["nul"]] == "truncate") {
+    lines$last[nul$line] <- nul$at - 1L
+  } else {
+    malformed[nul$line] <- TRUE
   }
-  list(lines = lines, malformed = malformed)
-}
-
-# A line with its comment cut and its white space trimmed.
-rfc9309_strip_comment_ws_v1 <- function(line) {
-  hash <- which(line == as.raw(0x23))
-  if (length(hash) > 0L) {
-    line <- line[seq_len(hash[[1L]] - 1L)]
+  if (x[["encoding"]] %in% c("skip", "transcode")) {
+    # A line end is part of no sequence, so each line is valid by itself.
+    invalid <- which(rfc9309_utf8_invalid_v1(b))
+    malformed[rfc9309_first_in_lines_v1(invalid, lines)$line] <- TRUE
   }
-  rfc9309_trim_ws_v1(line)
-}
-
-rfc9309_trim_ws_v1 <- function(x) {
-  ws <- x == as.raw(0x20) | x == as.raw(0x09)
-  keep <- which(!ws)
-  if (length(keep) == 0L) {
-    return(raw(0))
-  }
-  x[keep[[1L]]:keep[[length(keep)]]]
+  list(first = lines$first, last = lines$last, malformed = malformed)
 }
 
 # --- Stage 2: lines to groups ------------------------------------------------
@@ -515,228 +498,167 @@ rfc9309_defined_keys_v1 <- function() {
   c("user-agent", "allow", "disallow")
 }
 
-# Whether two ASCII strings are one ASCII-letter edit apart (4.2): one
-# insertion, deletion or substitution of a letter, or a swap of two adjacent
-# letters. An edit that adds, drops, replaces or moves any other octet (the
-# hyphen of `user-agent`) does not count.
-rfc9309_one_edit_v1 <- function(a, b) {
-  x <- strsplit(a, "", fixed = TRUE)[[1L]]
-  y <- strsplit(b, "", fixed = TRUE)[[1L]]
-  if (identical(x, y)) {
-    return(FALSE)
+# The keys one ASCII-letter edit away from a defined key, in lower case (4.2),
+# and that key as `of`: one insertion, deletion or substitution of a letter, or
+# a swap of two adjacent letters. An edit that adds, drops, replaces or moves
+# any other octet (the hyphen of `user-agent`) does not count. No key is one
+# edit away from two defined ones. Built once per session.
+rfc9309_misspelled_keys_v1 <- function() {
+  if (is.null(rfc9309_cache_v1$misspelled)) {
+    edits <- lapply(rfc9309_defined_keys_v1(), function(key) {
+      n <- nchar(key)
+      # The key without the octets from `from` to `to`, `with` in their place.
+      edit <- function(from, to, with) {
+        paste0(substring(key, 1L, from - 1L), with, substring(key, to + 1L))
+      }
+      octets <- strsplit(key, "", fixed = TRUE)[[1L]]
+      at <- which(octets != "-")
+      pairs <- at[(at + 1L) %in% at]
+      out <- c(
+        edit(at, at, ""),
+        outer(at, letters, function(at, letter) edit(at, at, letter)),
+        outer(seq_len(n + 1L), letters,
+              function(at, letter) edit(at, at - 1L, letter)),
+        edit(pairs, pairs + 1L, paste0(octets[pairs + 1L], octets[pairs]))
+      )
+      setdiff(out, key)
+    })
+    rfc9309_cache_v1$misspelled <- list(
+      key = unlist(edits), of = rep(rfc9309_defined_keys_v1(), lengths(edits))
+    )
   }
-  switch(
-    as.character(length(x) - length(y)),
-    `0` = rfc9309_letters_replaced_v1(x, y),
-    `1` = rfc9309_letter_added_v1(y, x),
-    `-1` = rfc9309_letter_added_v1(x, y),
-    FALSE
-  )
+  rfc9309_cache_v1$misspelled
 }
 
-rfc9309_all_letters_v1 <- function(ch) {
-  all(grepl("^[A-Za-z]$", ch))
-}
-
-# Two strings of one length: whether one letter differs, or two adjacent
-# letters are swapped.
-rfc9309_letters_replaced_v1 <- function(x, y) {
-  diff <- which(x != y)
-  swapped <- length(diff) == 2L && diff[[2L]] == diff[[1L]] + 1L &&
-    identical(x[diff], rev(y[diff]))
-  (length(diff) == 1L || swapped) &&
-    rfc9309_all_letters_v1(c(x[diff], y[diff]))
-}
-
-# Whether deleting one letter of `long` gives `short`.
-rfc9309_letter_added_v1 <- function(short, long) {
-  for (k in seq_along(long)) {
-    if (rfc9309_all_letters_v1(long[[k]]) && identical(long[-k], short)) {
-      return(TRUE)
-    }
-  }
-  FALSE
-}
-
-# The key a line's key names under `misspelling`: the defined key itself, a
-# misspelling one ASCII-letter edit from exactly one defined key under
-# `one_edit`, or NA. `near` says whether the key is such a misspelling.
-rfc9309_key_kind_v1 <- function(key) {
-  defined <- rfc9309_defined_keys_v1()
-  if (key %in% defined) {
-    return(list(exact = key, near = NA_character_))
-  }
-  if (!grepl("^[a-z-]+$", key)) {
-    return(list(exact = NA_character_, near = NA_character_))
-  }
-  hits <- defined[vapply(defined, function(d) rfc9309_one_edit_v1(key, d),
-                         logical(1L))]
-  list(exact = NA_character_,
-       near = if (length(hits) == 1L) hits else NA_character_,
-       any_near = length(hits) > 0L)
-}
-
-# The reading-free parse of every line: its key (lowercased ASCII, NA when
-# it holds a non-ASCII octet), its value bytes, and whether it has a colon.
+# The reading-free parse of the lines: an entry for each one whose key is a
+# defined one or one letter edit from it, with its number (`line`), the key it
+# has (`exact`, NA for none) or nearly has (`near`), and its `value`, marked
+# "bytes". A line needs a colon before any comment, and white space beside its
+# key and value doesn't count.
 rfc9309_preparse_v1 <- function(lines) {
-  lapply(lines, function(line) {
-    content <- rfc9309_strip_comment_ws_v1(line)
-    colon <- which(content == as.raw(0x3A))
-    if (length(colon) == 0L) {
-      return(NULL)
-    }
-    key_bytes <- rfc9309_trim_ws_v1(content[seq_len(colon[[1L]] - 1L)])
-    value <- if (colon[[1L]] < length(content)) {
-      rfc9309_trim_ws_v1(content[(colon[[1L]] + 1L):length(content)])
-    } else {
-      raw(0)
-    }
-    key <- if (any(as.integer(key_bytes) >= 0x80L) ||
-                 any(key_bytes == as.raw(0))) {
-      NA_character_
-    } else {
-      ascii_lower(rawToChar(key_bytes))
-    }
-    kind <- if (is.na(key)) {
-      list(exact = NA_character_, near = NA_character_, any_near = FALSE)
-    } else {
-      rfc9309_key_kind_v1(key)
-    }
-    list(key = key, exact = kind$exact, near = kind$near,
-         any_near = isTRUE(kind$any_near), value = value)
-  })
+  b <- lines$octets
+  colon <- rfc9309_first_in_lines_v1(which(b == as.raw(0x3A)), lines)
+  hash <- rfc9309_first_in_lines_v1(which(b == as.raw(0x23)), lines)
+  end <- lines$last
+  end[hash$line] <- hash$at - 1L
+  open <- colon$at <= end[colon$line]
+  line <- colon$line[open]
+  colon <- colon$at[open]
+  end <- end[line]
+  # A NUL cannot stand in a string. Its line is malformed, whose value is never
+  # read, and like any other control octet it makes a key no key.
+  b[b == as.raw(0)] <- as.raw(1)
+  text <- rawToChar(b)
+  Encoding(text) <- "bytes"
+  black <- which(b != as.raw(0x20) & b != as.raw(0x09))
+  key <- rfc9309_trimmed_v1(text, lines$first[line], colon - 1L, black, 11L)
+  own <- rfc9309_has_v1("^[A-Za-z-]+\\z", key)
+  key <- ascii_lower(key[own])
+  near <- rfc9309_misspelled_keys_v1()
+  exact <- rfc9309_defined_keys_v1()[match(key, rfc9309_defined_keys_v1())]
+  near <- near$of[match(key, near$key)]
+  known <- !is.na(exact) | !is.na(near)
+  at <- which(own)[known]
+  list(line = line[at], exact = exact[known], near = near[known],
+       value = rfc9309_trimmed_v1(text, colon[at] + 1L, end[at], black))
 }
 
-rfc9309_ws_octet_v1 <- function(v, del_control) {
-  ctl <- (v >= 0x01L & v <= 0x1FL & v != 0x0AL & v != 0x0DL) | v == 0x20L
-  if (del_control) ctl <- ctl | v == 0x7FL
-  ctl
-}
-
-# A `User-agent` value's product token under `ua_value`: the token, NA for a
-# line that starts a group no token matches, or NULL for a skipped line.
-rfc9309_agent_v1 <- function(value, reading) {
-  v <- as.integer(value)
-  text <- if (any(v >= 0x80L | v == 0L)) NA_character_ else rawToChar(value)
-  if (!is.na(text) && grepl("^([A-Za-z_-]+|\\*)$", text)) {
-    return(list(agent = text, invalid = FALSE))
+# The parts of `text` from the octets `first` to `last` without the white space
+# at their ends, or "" for a part longer than `longest`. `black` are the octets
+# that are no white space.
+rfc9309_trimmed_v1 <- function(text, first, last, black, longest = Inf) {
+  from <- c(black, .Machine$integer.max)[findInterval(first - 1L, black) + 1L]
+  to <- c(0L, black)[findInterval(last, black) + 1L]
+  out <- character(length(first))
+  some <- which(from <= to & to - from < longest)
+  if (length(some) > 0L) {
+    out[some] <- substring(text, from[some], to[some])
   }
-  agent <- switch(
-    reading,
-    skip = NULL,
-    opaque = NA_character_,
-    prefix = rfc9309_agent_prefix_v1(value, v)
+  out
+}
+
+# The octets of a value that `pattern_ws` reads, as a regular expression: white
+# space and control octets, DEL among them where `del_octet = control`.
+rfc9309_ws_octet_v1 <- function(del_control) {
+  if (del_control) "[\\x01-\\x20\\x7F]" else "[\\x01-\\x20]"
+}
+
+# grepl() on octets.
+rfc9309_has_v1 <- function(pattern, text) {
+  grepl(paste0("(?s)", pattern), text, perl = TRUE, useBytes = TRUE)
+}
+
+# The product tokens of `User-agent` values under `ua_value`: `agent` holds the
+# token, or NA for a line that starts a group no token matches; `skipped` marks
+# the lines that are skipped, and `invalid` the values that are no token.
+rfc9309_agents_v1 <- function(value, reading) {
+  invalid <- !rfc9309_has_v1("^(?:[A-Za-z_-]+|[*])\\z", value)
+  agent <- value
+  agent[invalid] <- NA_character_
+  if (reading == "prefix") {
+    # The longest prefix that is a product token or `*`.
+    long <- invalid & rfc9309_has_v1("^[A-Za-z_*-]", value)
+    agent[long] <- sub("(?s)^([*]|[A-Za-z_-]++).*+$", "\\1", value[long],
+                       perl = TRUE, useBytes = TRUE)
+  }
+  list(agent = agent, skipped = invalid & reading == "skip", invalid = invalid)
+}
+
+# The rules' patterns under the pattern points, each by its `key`: the pattern
+# as written in the file, before `prefix_slash` adds a `/`
+# (rfc9309_pattern_text_v1()). NA for a line that is skipped.
+rfc9309_rule_keys_v1 <- function(value, x) {
+  key <- value
+  ws <- rfc9309_ws_octet_v1(x[["del_octet"]] == "control")
+  if (x[["pattern_ws"]] == "cut") {
+    key <- sub(paste0("(?s)", ws, ".*+$"), "", key, perl = TRUE,
+               useBytes = TRUE)
+  }
+  skipped <- c(
+    if (x[["pattern_ws"]] == "skip") ws,
+    if (x[["slashless_star"]] == "grammar") "^[*]",
+    if (x[["slashless_other"]] == "skip") "^[^/*]",
+    if (x[["inner_dollar"]] == "skip") "[$]."
   )
-  list(agent = agent, invalid = TRUE)
+  for (pattern in skipped) {
+    key[rfc9309_has_v1(pattern, key)] <- NA_character_
+  }
+  key
 }
 
-# The longest prefix of a `User-agent` value that is a product token or `*`,
-# NA for none.
-rfc9309_agent_prefix_v1 <- function(value, v) {
-  if (length(v) > 0L && v[[1L]] == 0x2AL) {
-    return("*")
-  }
-  ok <- rfc9309_ascii_letter_v1(v) | v == 0x2DL | v == 0x5FL
-  run <- if (all(ok)) length(v) else which(!ok)[[1L]] - 1L
-  if (run > 0L) rawToChar(value[seq_len(run)]) else NA_character_
+# The patterns that keys (rfc9309_rule_keys_v1()) stand for.
+rfc9309_pattern_text_v1 <- function(key) {
+  bare <- rfc9309_has_v1("^[^/*]", key)
+  key[bare] <- paste0("/", key[bare])
+  key
 }
 
-# A rule's pattern under the pattern points, or NULL when the line is
-# skipped. Also returns the rule-level triggers its raw value fires.
-rfc9309_rule_pattern_v1 <- function(value, x) {
-  v <- as.integer(value)
-  ws <- rfc9309_ws_octet_v1(v, x[["del_octet"]] == "control")
-  trig <- rfc9309_pattern_triggers_v1(v, ws)
-  skipped <- list(pattern = NULL, triggers = trig)
-  pattern <- value
-  if (any(ws)) {
-    if (x[["pattern_ws"]] == "skip") {
-      return(skipped)
-    }
-    if (x[["pattern_ws"]] == "cut") {
-      pattern <- value[seq_len(which(ws)[[1L]] - 1L)]
-    }
-  }
-  # The pattern's octets as written in the file, before `prefix_slash`
-  # adds a `/` (`specificity = as_written`, 4.6).
-  written <- length(pattern)
-  if (written > 0L) {
-    pattern <- rfc9309_pattern_start_v1(pattern, x)
-    if (is.null(pattern)) {
-      return(skipped)
-    }
-    if (x[["inner_dollar"]] == "skip" &&
-          rfc9309_inner_dollar_v1(as.integer(pattern))) {
-      return(skipped)
-    }
-  }
-  list(pattern = pattern, written = written, triggers = trig)
-}
-
-# The rule-level triggers a raw value fires. `ws` marks the octets
-# `pattern_ws` reads.
-rfc9309_pattern_triggers_v1 <- function(v, ws) {
-  first <- if (length(v) > 0L) v[[1L]] else NA_integer_
-  c(
-    # Under `del_octet = control` a DEL is one of the octets `pattern_ws`
-    # reads, so it fires that trigger too (2.4's contract, self-test C).
-    pattern_ws = any(ws),
-    del_octet = any(v == 0x7FL),
-    slashless_star = identical(first, 0x2AL),
-    slashless_other = !first %in% c(0x2FL, 0x2AL, NA_integer_),
-    inner_dollar = rfc9309_inner_dollar_v1(v)
+# The points a line's own value fires, for the values of rules: those whose
+# reading can change how the line reads. A list of logical vectors.
+rfc9309_value_points_v1 <- function(value) {
+  # Under `del_octet = control` a DEL is one of the octets `pattern_ws` reads,
+  # so it fires that trigger too (2.4's contract, self-test C).
+  patterns <- c(
+    pattern_ws = rfc9309_ws_octet_v1(TRUE), del_octet = "\\x7F",
+    slashless_star = "^[*]", slashless_other = "^[^/*]",
+    # A `$` before the last octet.
+    inner_dollar = "[$]."
   )
+  lapply(patterns, rfc9309_has_v1, value)
 }
 
-# Whether a pattern holds a `$` before its last octet.
-rfc9309_inner_dollar_v1 <- function(v) {
-  any(v[-length(v)] == 0x24L)
-}
-
-# A non-empty pattern under the readings of its first octet: as it is, with
-# the `/` that `prefix_slash` adds, or NULL when the line is skipped.
-rfc9309_pattern_start_v1 <- function(pattern, x) {
-  first <- as.integer(pattern[[1L]])
-  if (first == 0x2FL) {
-    return(pattern)
-  }
-  if (first == 0x2AL) {
-    return(if (x[["slashless_star"]] != "grammar") pattern)
-  }
-  if (x[["slashless_other"]] != "skip") c(as.raw(0x2F), pattern)
-}
-
-# Stage 2 under one reading, as nested lists: the groups with their agents and
-# rules, the rules outside any group, the numbers of the refused rules, and the
-# group-stage triggers.
-rfc9309_stage_groups_v1 <- function(lines, malformed, x,
-                                    pre = rfc9309_preparse_v1(lines)) {
-  found <- rfc9309_group_lines_v1(
-    pre, malformed, rfc9309_line_classes_v1(malformed, pre), x
-  )
-  by_group <- function(what, group) {
-    unname(split(what, factor(group, seq_len(found$n_groups))))
-  }
-  list(
-    groups = Map(
-      function(agents, rules) list(agents = agents, rules = rules),
-      by_group(found$agents, found$agent_group),
-      by_group(found$rules, found$rule_group)
-    ),
-    outside = found$rules[found$rule_group == 0L], refused = found$refused,
-    triggers = found$triggers
-  )
-}
-
-# Stage 2 under one reading, one entry per line: each `User-agent` line's
-# product token and the group it is in, each rule's record, `key`, whether it
-# is an allow, and its group, 0 outside any. All in file order. `malformed`
-# marks the lines that hold no record but can be a refused rule.
-rfc9309_group_lines_v1 <- function(pre, malformed, classes, x,
+# Stage 2 under one reading, for the lines `pre` (rfc9309_preparse_v1()): each
+# `User-agent` line's product token and the group it is in, and for each rule
+# its `line`, `value` and `key` (rfc9309_rule_keys_v1()), whether it is an
+# allow, and its group, 0 outside any. All in file order. `refused` are the
+# lines of the rules it skips. `malformed` marks the lines that hold no record
+# but can be a refused rule.
+rfc9309_group_lines_v1 <- function(pre, malformed, x,
+                                   classes = rfc9309_line_classes_v1(malformed,
+                                                                     pre),
                                    cache = new.env(parent = emptyenv())) {
-  record <- vector("list", length(pre))
-  name <- rep(NA_character_, length(pre))
-  kind <- integer(length(pre))
+  name <- rep(NA_character_, length(pre$line))
+  kind <- integer(length(pre$line))
   trig <- c(
     misspelling = FALSE, ua_value = FALSE, pattern_ws = FALSE,
     del_octet = FALSE, slashless_star = FALSE, slashless_other = FALSE,
@@ -744,9 +666,7 @@ rfc9309_group_lines_v1 <- function(pre, malformed, classes, x,
   )
   for (k in seq_along(classes)) {
     at <- classes[[k]]
-    read <- rfc9309_read_class_v1(pre, malformed, at, names(classes)[[k]], x,
-                                  cache)
-    record[at] <- read$record
+    read <- rfc9309_read_class_v1(pre, at, names(classes)[[k]], x, cache)
     name[at] <- read$name
     kind[at] <- read$kind
     trig[read$triggers] <- TRUE
@@ -765,110 +685,89 @@ rfc9309_group_lines_v1 <- function(pre, malformed, classes, x,
   rules <- kept[!agent]
   trig[["pre_group_rule"]] <- any(group[!agent] == 0L)
   list(
-    agents = name[kept[agent]], agent_group = group[agent],
-    rules = record[rules], rule_group = group[!agent], key = name[rules],
-    allow = kind[rules] == 2L, n_groups = max(group, 0L),
-    refused = which(kind == 4L), triggers = trig
+    agents = name[kept[agent]], agent_line = pre$line[kept[agent]],
+    agent_group = group[agent], line = pre$line[rules],
+    value = pre$value[rules], key = name[rules], allow = kind[rules] == 2L,
+    rule_group = group[!agent], refused = pre$line[kind == 4L], triggers = trig
   )
 }
 
-# The lines that can hold a record or fire a trigger, by class: the points of
-# the group stage that can change how the line reads, whatever the other
-# points read. A class is named by its points, "" for a line no reading
+# The entries of `pre` that can hold a record or fire a trigger, by class: the
+# points of the group stage that can change how the line reads, whatever the
+# other points read. A class is named by its points, "" for a line no reading
 # changes, and a malformed line, which is a refused rule or nothing, has
 # "malformed" among them.
 rfc9309_line_classes_v1 <- function(malformed, pre) {
-  class <- vapply(seq_along(pre), function(k) {
-    p <- pre[[k]]
-    if (is.null(p) || (is.na(p$exact) && !p$any_near)) {
-      return(NA_character_)
-    }
-    type <- if (is.na(p$exact)) p$near else p$exact
-    if (malformed[[k]] && !type %in% c("allow", "disallow")) {
-      return(NA_character_)
-    }
-    paste(c(if (p$any_near) "misspelling",
-            if (malformed[[k]]) "malformed" else if (!is.na(type)) {
-              rfc9309_value_points_v1(type, p$value)
-            }), collapse = "|")
+  malformed <- malformed[pre$line]
+  agent <- ifelse(is.na(pre$exact), pre$near, pre$exact) == "user-agent"
+  read <- which(!malformed & !agent)
+  of_value <- lapply(rfc9309_value_points_v1(pre$value[read]), function(is) {
+    replace(logical(length(agent)), read, is)
+  })
+  ua_value <- agent
+  ua_value[agent] <- rfc9309_agents_v1(pre$value[agent], "skip")$invalid
+  points <- c(list(misspelling = is.na(pre$exact), malformed = malformed,
+                   ua_value = ua_value), of_value)
+  code <- as.integer(Reduce(`+`, Map(`*`, points, 2^(seq_along(points) - 1L))))
+  # A malformed `User-agent` line is nothing at all.
+  code[malformed & agent] <- NA_integer_
+  out <- split(seq_along(code), code)
+  names(out) <- vapply(as.integer(names(out)), function(code) {
+    is <- bitwAnd(code, as.integer(2^(seq_along(points) - 1L))) > 0L
+    paste(names(points)[is], collapse = "|")
   }, character(1L))
-  split(seq_along(pre), class)
+  out
 }
 
-# The points that can change how a `User-agent` value or a rule's reads.
-rfc9309_value_points_v1 <- function(type, value) {
-  if (type == "user-agent") {
-    return(if (rfc9309_agent_v1(value, "skip")$invalid) "ua_value")
-  }
-  v <- as.integer(value)
-  trig <- rfc9309_pattern_triggers_v1(v, rfc9309_ws_octet_v1(v, TRUE))
-  names(trig)[trig]
-}
-
-# The lines `at`, all of one class, read under `x`: each line's record, its
+# The entries `at` of `pre`, all of one class, read under `x`: each line's
 # `name` (a product token, or a rule's key) and `kind` (0 skipped, 1 a
 # `User-agent` line, 2 an allow, 3 a disallow, 4 a refused rule), and the
 # triggers they fire.
 # `cache` is for one reading of the lines, and keeps what a class reads as per
 # reading of its points: a reading of any other point reads no line again.
-rfc9309_read_class_v1 <- function(pre, malformed, at, class, x, cache) {
-  points <- intersect(strsplit(class, "|", fixed = TRUE)[[1L]], names(x))
-  rfc9309_cached_v1(cache, "read", x, points, function() {
-    read <- lapply(at, function(k) {
-      rfc9309_read_line_v1(pre[[k]], k, x, malformed[[k]])
-    })
-    record <- lapply(read, `[[`, "record")
-    type <- vapply(read, function(r) {
-      if (isTRUE(r$refused)) "refused" else if (is.null(r$record)) "" else
-        r$record$type
-    }, character(1L))
-    name <- vapply(record, function(r) {
-      if (is.null(r)) NA_character_ else if (is.null(r$key)) r$agent else r$key
-    }, character(1L))
-    list(record = record, name = name,
-         kind = match(type, c("user-agent", "allow", "disallow", "refused"),
-                      0L),
-         triggers = unique(unlist(lapply(read, `[[`, "triggers"))))
+rfc9309_read_class_v1 <- function(pre, at, class, x, cache) {
+  points <- strsplit(class, "|", fixed = TRUE)[[1L]]
+  rfc9309_cached_v1(cache, "read", x, intersect(points, names(x)), function() {
+    rfc9309_read_lines_v1(
+      lapply(pre, `[`, at), "malformed" %in% points, points, x
+    )
   }, scope = class)
 }
 
-# One parsed line under the readings of the group stage: its `record`, NULL
-# for a line that is skipped, whether it is a `refused` rule, one with a rule's
-# key that the reading skips, and the names of the triggers it fires. An
-# agent's record holds the product token, a rule's its value and pattern. A
-# `malformed` line of a rule's key is refused whatever its value.
-rfc9309_read_line_v1 <- function(p, line, x, malformed = FALSE) {
-  near <- if (p$any_near) "misspelling"
-  type <- if (is.na(p$exact) && x[["misspelling"]] == "one_edit") p$near else
-    p$exact
-  if (is.na(type)) {
-    return(list(triggers = near))
+# Parsed lines of one class under the readings of the group stage
+# (rfc9309_read_class_v1()); `points` are the class's. A `malformed` line of a
+# rule's key is refused whatever its value.
+rfc9309_read_lines_v1 <- function(pre, malformed, points, x) {
+  type <- pre$exact
+  if (x[["misspelling"]] == "one_edit") {
+    type[is.na(type)] <- pre$near[is.na(type)]
   }
-  if (type == "user-agent") {
-    agent <- rfc9309_agent_v1(p$value, x[["ua_value"]])
-    return(list(
-      record = if (!is.null(agent$agent)) {
-        list(type = type, agent = agent$agent)
-      },
-      triggers = c(near, if (agent$invalid) "ua_value")
-    ))
-  }
+  kind <- match(type, rfc9309_defined_keys_v1(), 0L)
+  name <- rep(NA_character_, length(kind))
+  agent <- which(kind == 1L)
+  agents <- rfc9309_agents_v1(pre$value[agent], x[["ua_value"]])
+  name[agent] <- agents$agent
+  kind[agent[agents$skipped]] <- 0L
+  rule <- which(kind > 1L)
   if (malformed) {
-    return(list(refused = TRUE, triggers = near))
+    kind[rule] <- 4L
+  } else {
+    name[rule] <- rfc9309_rule_keys_v1(pre$value[rule], x)
+    kind[rule[is.na(name[rule])]] <- 4L
   }
-  rule <- rfc9309_rule_pattern_v1(p$value, x)
-  # `key` names the pattern, and its length as written, for the per-rule
-  # match cache.
-  list(
-    record = if (!is.null(rule$pattern)) {
-      list(type = type, line = line, value = p$value,
-           pattern = rule$pattern, written = rule$written,
-           key = paste(c(rule$written, as.integer(rule$pattern)),
-                       collapse = " "))
-    },
-    refused = is.null(rule$pattern),
-    triggers = c(near, names(rule$triggers)[rule$triggers])
-  )
+  # The class says which points the values fire, but whether a DEL is one of the
+  # octets `pattern_ws` reads is a point itself. A misspelled line that is not
+  # read as its near key fires `misspelling` alone.
+  fired <- intersect(points, "misspelling")
+  if (any(agents$invalid)) fired <- c(fired, "ua_value")
+  if (length(rule) > 0L && !malformed) {
+    ws <- "pattern_ws" %in% points && any(rfc9309_has_v1(
+      rfc9309_ws_octet_v1(x[["del_octet"]] == "control"), pre$value[rule]
+    ))
+    fired <- c(fired, if (ws) "pattern_ws",
+               setdiff(points, c("misspelling", "pattern_ws")))
+  }
+  list(name = name, kind = kind, triggers = fired)
 }
 
 # The rules for the token (section 5): its own groups merged, else the `*`
@@ -899,8 +798,8 @@ rfc9309_select_v1 <- function(stage, token, x) {
   again[allow] <- duplicated(stage$key[at[allow]])
   again[!allow] <- duplicated(stage$key[at[!allow]])
   at <- at[!again]
-  list(rules = stage$rules[at], key = stage$key[at], allow = stage$allow[at],
-       group_token = group_token, triggers = trig)
+  c(lapply(stage[c("line", "value", "key", "allow")], `[`, at),
+    list(group_token = group_token, triggers = trig))
 }
 
 # --- Stage 3: canonical forms and matching -----------------------------------
@@ -1045,14 +944,19 @@ rfc9309_unit_starts_v1 <- function(target) {
   out
 }
 
-# The units of several non-empty patterns, one pattern after the other, with
-# the number of the pattern each belongs to (`rule`) and whether it ends it
-# (`last`). They are read in one pass: a value no octet has stands after each
-# pattern, so that an escape never spans two.
+# The units of several non-empty patterns or targets (raw vectors), one after
+# the other, with the number of the one each belongs to (`rule`) and whether it
+# ends it (`last`).
 rfc9309_pattern_units_v1 <- function(patterns) {
-  units <- rfc9309_units_v1(
+  rfc9309_split_units_v1(
     unlist(lapply(patterns, function(p) c(as.integer(p), 256L)))
   )
+}
+
+# The same for octets with 256, a value no octet has, after each pattern. They
+# are read in one pass, and an escape never spans two.
+rfc9309_split_units_v1 <- function(octets) {
+  units <- rfc9309_units_v1(octets)
   gap <- units$value == 256L
   list(kind = units$kind[!gap], value = units$value[!gap],
        rule = (cumsum(gap) + 1L)[!gap], last = c(gap[-1L], FALSE)[!gap])
@@ -1095,12 +999,12 @@ rfc9309_rule_forms_v1 <- function(units, op, x) {
   # The other units go through the class rules, each distinct one once.
   rest <- which(lit & !plain)
   id <- kind[rest] * 256L + value[rest]
-  for (k in rest[!duplicated(id)]) {
-    same <- rest[id == kind[[k]] * 256L + value[[k]]]
-    for (comp in comps) {
-      forms[same, comp] <- rfc9309_unit_form_v1(kind[[k]], value[[k]], "rule",
-                                                comp, x)
-    }
+  distinct <- !duplicated(id)
+  for (comp in comps) {
+    known <- vapply(rest[distinct], function(k) {
+      rfc9309_unit_form_v1(kind[[k]], value[[k]], "rule", comp, x)
+    }, character(1L))
+    forms[rest, comp] <- known[match(id, id[distinct])]
   }
   forms
 }
@@ -1139,16 +1043,21 @@ rfc9309_fold_v1 <- function(x) {
 # The patterns of a body's rules under one reading of the points they read,
 # split into tokens: parallel vectors with an entry per pattern, the `op`,
 # `forms` and `text` of all tokens one after the other, and the `first` token
-# and `size` of each pattern. `key` names a pattern and its length as `written`.
+# and `size` of each pattern. `key` is a pattern as written in the file
+# (rfc9309_rule_keys_v1()), and `written` its length.
 # `n_ops` counts its `*` and `$`, and `n_lits` its literal units; `folds` says
 # whether folding letter case changes a form of it, and `hex_after_star`
 # whether a `*` stands before a hex digit, so that it could stop inside an
 # escape. `triggers` has the points its own octets fire. `text` is a literal's
 # folded text, NA unless it is one at every component.
-rfc9309_patterns_v1 <- function(rules, key, x) {
-  units <- rfc9309_pattern_units_v1(lapply(rules, `[[`, "pattern"))
+rfc9309_patterns_v1 <- function(key, x) {
+  # No pattern holds a line end.
+  octets <- as.integer(charToRaw(
+    paste0(rfc9309_pattern_text_v1(key), "\n", collapse = "")
+  ))
+  units <- rfc9309_split_units_v1(replace(octets, octets == 0x0AL, 256L))
   tokens <- rfc9309_unit_tokens_v1(units, x)
-  n <- length(rules)
+  n <- length(key)
   per_rule <- function(rule) tabulate(rule, n)
   size <- per_rule(tokens$rule)
   lit <- tokens$op == "lit"
@@ -1157,7 +1066,7 @@ rfc9309_patterns_v1 <- function(rules, key, x) {
   text[!lit | folded[, 1L] != folded[, 2L] | folded[, 1L] != folded[, 3L]] <- NA
   octets <- rfc9309_octet_triggers_v1(units, TRUE)
   list(
-    key = key, written = vapply(rules, `[[`, integer(1L), "written"),
+    key = key, written = nchar(key, type = "bytes"),
     n_ops = per_rule(tokens$rule[!lit]),
     n_lits = per_rule(rep(tokens$rule[lit], tokens$n[lit])),
     folds = per_rule(tokens$rule[rowSums(folded != tokens$forms) > 0]) > 0L,
@@ -1176,16 +1085,16 @@ rfc9309_pattern_points_v1 <- function() {
     "reserved_class")
 }
 
-# The patterns of the body's cache under `x`, `rules` among them. A pattern is
-# split once per reading, whichever readings of the lines hold it. The names in
-# `cache` name no pattern: they are symbols, which R never frees, so one per
-# rule would grow the session.
-rfc9309_known_patterns_v1 <- function(cache, rules, key, x) {
+# The patterns of the body's cache under `x`, those of `key` among them. A
+# pattern is split once per reading, whichever readings of the lines hold it.
+# The names in `cache` name no pattern: they are symbols, which R never frees,
+# so one per rule would grow the session.
+rfc9309_known_patterns_v1 <- function(cache, key, x) {
   scope <- paste(c("patterns", x[rfc9309_pattern_points_v1()]), collapse = "|")
   known <- cache[[scope]]
   new <- !duplicated(key) & !key %in% known$key
   if (any(new)) {
-    more <- rfc9309_patterns_v1(rules[new], key[new], x)
+    more <- rfc9309_patterns_v1(key[new], x)
     if (!is.null(known)) {
       more$first <- more$first + length(known$op)
       tables <- c("triggers", "forms")
@@ -1212,9 +1121,11 @@ rfc9309_tokens_of_v1 <- function(patterns, at) {
 # work limit's unit (rfc9309_work_limit_v1()). `literal` is the largest number
 # of octets the pattern's literals can take up in a match, and `consumed` the
 # most octets of the target a match can; `_folded` with letter case folded.
-# They are NA where the pattern doesn't match so.
+# They are NA where the pattern doesn't match so. The work is counted until it
+# passes `enough`, a number for each row.
 rfc9309_rule_matches_v1 <- function(patterns, at, target, x,
-                                    rows = seq_len(target$n)) {
+                                    rows = seq_len(target$n),
+                                    enough = rep(Inf, length(rows))) {
   tokens <- rfc9309_tokens_of_v1(patterns, at)
   text <- unique(tokens$text[!is.na(tokens$text)])
   # Before any is matched, a rule is ruled out if the target lacks one of its
@@ -1240,7 +1151,7 @@ rfc9309_rule_matches_v1 <- function(patterns, at, target, x,
         logical()
       }
     ),
-    rows = rows, work = work
+    rows = rows, work = work, enough = enough
   )
   list(
     hits = c(list(row = rows[found$row], pattern = at[found$rule]),
@@ -1300,10 +1211,12 @@ rfc9309_tie_keys_v1 <- function(cache, patterns, at, x, kind, folded) {
                  collapse = "|")
   known <- cache[[scope]]
   size <- length(patterns$key)
-  if (is.null(known)) known <- matrix(NA_character_, 0L, 2L)
+  if (is.null(known)) {
+    known <- matrix(NA_character_, 0L, 2L,
+                    dimnames = list(NULL, c("identical", "same_set")))
+  }
   if (nrow(known) < size) {
     known <- rbind(known, matrix(NA_character_, size - nrow(known), 2L))
-    colnames(known) <- c("identical", "same_set")
   }
   new <- unique(at[is.na(known[at, 1L])])
   for (k in new) {
@@ -1329,11 +1242,9 @@ rfc9309_stage_matches_v1 <- function(selected, batch, group, x) {
     function() rfc9309_canonical_targets_v1(batch$units, x)
   )
   rows <- group$rows
-  # An empty pattern's key says so: no length as written, and no octets.
-  empty <- which(selected$key == "0")
-  filled <- which(selected$key != "0")
-  patterns <- rfc9309_known_patterns_v1(batch$cache, selected$rules[filled],
-                                        selected$key[filled], x)
+  empty <- which(!nzchar(selected$key))
+  filled <- which(nzchar(selected$key))
+  patterns <- rfc9309_known_patterns_v1(batch$cache, selected$key[filled], x)
   at <- match(selected$key[filled], patterns$key)
   hits <- rfc9309_hits_of_v1(
     rfc9309_known_matches_v1(batch, group, patterns, at, target, x),
@@ -1385,7 +1296,10 @@ rfc9309_known_matches_v1 <- function(batch, group, patterns, at, target, x) {
   known <- group$known[[scope]]
   new <- unique(at[!at %in% known$pattern])
   if (length(new) > 0L) {
-    found <- rfc9309_rule_matches_v1(patterns, new, target, x, group$rows)
+    # One more than what is left, so that no rounding stops the count early.
+    left <- batch$work_limit - batch$work[group$rows] + 1
+    found <- rfc9309_rule_matches_v1(patterns, new, target, x, group$rows,
+                                     left)
     batch$work[group$rows] <- batch$work[group$rows] + found$work
     known <- list(
       pattern = c(known$pattern, new),
@@ -1628,8 +1542,9 @@ rfc9309_body_context_v1 <- function(body) {
 
 # The rows of one body and one token, each with a request target of its own:
 # the body's context, the targets' units, a cache for what reads the targets
-# alone, and the work of each row's rule matches so far.
-rfc9309_batch_v1 <- function(shared, targets, token) {
+# alone, and the work of each row's rule matches so far, which nobody reads once
+# it has passed `work_limit`.
+rfc9309_batch_v1 <- function(shared, targets, token, work_limit) {
   batch <- new.env(parent = emptyenv())
   batch$body <- shared$body
   batch$cache <- shared$cache
@@ -1637,6 +1552,7 @@ rfc9309_batch_v1 <- function(shared, targets, token) {
   batch$units <- rfc9309_target_units_v1(targets)
   batch$row_cache <- new.env(parent = emptyenv())
   batch$work <- numeric(length(targets))
+  batch$work_limit <- work_limit
   batch
 }
 
@@ -1752,14 +1668,14 @@ rfc9309_stages_v1 <- function(batch, group, x) {
     })
     # The reading-free parse of the lines, once per line-stage reading.
     pre <- rfc9309_cached_v1(cache, "pre", x, keys$lines, function() {
-      rfc9309_preparse_v1(lines$lines)
+      rfc9309_preparse_v1(lines)
     })
     classes <- rfc9309_cached_v1(cache, "classes", x, keys$lines, function() {
       list(at = rfc9309_line_classes_v1(lines$malformed, pre),
            read = new.env(parent = emptyenv()))
     })
     groups <- rfc9309_cached_v1(cache, "groups", x, keys$groups, function() {
-      rfc9309_group_lines_v1(pre, lines$malformed, classes$at, x, classes$read)
+      rfc9309_group_lines_v1(pre, lines$malformed, x, classes$at, classes$read)
     })
     out <- rfc9309_select_v1(groups, batch$token, x)
     fired <- c(lines$triggers, groups$triggers, out$triggers)
@@ -1777,7 +1693,7 @@ rfc9309_stages_v1 <- function(batch, group, x) {
 # The number of a set of selected rules among those the body has given. Most
 # readings of the first stages select the same rules, which then match alike.
 rfc9309_rule_set_v1 <- function(cache, selected) {
-  same <- c("key", "allow", "rules")
+  same <- c("key", "allow")
   known <- cache[[".rules"]]
   for (k in seq_along(known)) {
     if (identical(known[[k]], selected[same])) {
@@ -1789,22 +1705,23 @@ rfc9309_rule_set_v1 <- function(cache, selected) {
 }
 
 # The answers under one reading for the rows of `group`: whether each is
-# allowed, why, the record of the rule that decides, NULL for none, and the
-# token of the group it is in.
+# allowed, why, the line, type and value of the rule that decides, NA and "none"
+# for none, and the token of the group it is in.
 rfc9309_answers_v1 <- function(batch, group, x) {
   read <- rfc9309_stages_v1(batch, group, x)
   allow <- rfc9309_evaluate_v1(batch, group, x)$allow
   why <- rfc9309_reasons_v1(read$matches, allow, x)
-  rule <- vector("list", length(allow))
-  decided <- !is.na(why$place)
-  rule[decided] <- read$selected$rules[why$place[decided]]
-  list(allow = allow, reason = why$reason, rule = rule,
+  type <- ifelse(read$selected$allow[why$place], "allow", "disallow")
+  type[is.na(type)] <- "none"
+  list(allow = allow, reason = why$reason, line = read$selected$line[why$place],
+       type = type, value = read$selected$value[why$place],
        group_token = rep(read$selected$group_token, length(allow)))
 }
 
 # The answers under the reading `p` alone, for targets of one body and token.
+# No basis is worked out, so no work is counted.
 rfc9309_answers_at_p_v1 <- function(shared, targets, token) {
-  rfc9309_answers_v1(rfc9309_batch_v1(shared, targets, token),
+  rfc9309_answers_v1(rfc9309_batch_v1(shared, targets, token, -Inf),
                      rfc9309_group_v1(seq_along(targets)),
                      rfc9309_reading_p_v1())
 }
@@ -1897,7 +1814,7 @@ rfc9309_closure_ceiling_v1 <- function() {
 # combination. The ceiling bounds the number of evaluations, this what they
 # cost, which a hostile file sets. It counts work and not time
 # (rfc9309_rule_matches_v1()), so a row's answer depends on no machine. A
-# unit is about 100 ns.
+# unit was about 100 ns when the limit was chosen, and is about 10 ns now.
 rfc9309_work_limit_v1 <- function() {
   1e8
 }
@@ -1905,10 +1822,10 @@ rfc9309_work_limit_v1 <- function() {
 # One round of the closure for the rows of `group`: every combination over its
 # points `T`, which holds every earlier round's (each new point at `p`), so
 # after it the rows have made exactly the product of the readings counts over
-# `T` distinct evaluations. `T` only grows: once that product passes `ceiling` the
-# closure cannot finish within it, and a row stops before evaluating further. A
-# row also stops where its work passes `work_limit` before the last combination.
-# A round of `p` alone is already evaluated and always finishes.
+# `T` distinct evaluations. `T` only grows: once that product passes `ceiling`
+# the closure cannot finish within it, and a row stops before evaluating
+# further. A row also stops where its work passes `work_limit` before the last
+# combination. A round of `p` alone is already evaluated and always finishes.
 #
 # Returns the rows that stopped (`limited`), those whose points grew no more
 # (`done`) with their basis, and groups of the others, by the points that fired.
@@ -1962,7 +1879,7 @@ rfc9309_split_group_v1 <- function(group, fired, keep = TRUE) {
 rfc9309_rows_v1 <- function(shared, targets, token,
                             ceiling = rfc9309_closure_ceiling_v1(),
                             work_limit = rfc9309_work_limit_v1()) {
-  batch <- rfc9309_batch_v1(shared, targets, token)
+  batch <- rfc9309_batch_v1(shared, targets, token, work_limit)
   all_rows <- rfc9309_group_v1(seq_along(targets))
   p <- rfc9309_reading_p_v1()
   out <- rfc9309_answers_v1(batch, all_rows, p)
@@ -1995,14 +1912,6 @@ rfc9309_rows_v1 <- function(shared, targets, token,
 }
 
 # --- The adapter -------------------------------------------------------------
-
-# A rule value's bytes as text, marked UTF-8 (under `p` a line with an
-# invalid UTF-8 sequence is skipped, so a deciding value is valid UTF-8).
-rfc9309_value_text_v1 <- function(value) {
-  text <- rawToChar(value)
-  Encoding(text) <- "UTF-8"
-  text
-}
 
 # How many targets of one body are worked out together. What they need at once
 # grows with their number times the rules', so a long file gets fewer.
@@ -2044,26 +1953,20 @@ match_rfc9309_v1 <- function(bodies, urls, product_tokens) {
   id <- do.call(paste, row)
   answered <- match(id, id[unlist(lapply(parts, `[[`, "at"))])
   field <- function(name) unlist(lapply(parts, `[[`, name))[answered]
-  rule <- do.call(c, lapply(parts, `[[`, "rule"))
-  of_rule <- function(name, none) {
-    values <- vapply(rule, function(r) {
-      if (is.null(r)) none else r[[name]]
-    }, none)
-    values[answered]
-  }
-  value <- lapply(rule, `[[`, "value")
-  text <- vapply(value, function(v) {
-    if (is.null(v)) NA_character_ else rfc9309_value_text_v1(v)
-  }, character(1L))
+  value <- field("value")
+  # Under `p` a line with an invalid UTF-8 sequence is skipped, so a deciding
+  # value is valid UTF-8.
+  text <- value
+  Encoding(text) <- "UTF-8"
   body_field <- function(f, type) vapply(shared, f, type)[groups$body_index]
   out <- data.frame(
     group_token = field("group_token"),
     matcher_status = rep("evaluated", n),
     url_decision = ifelse(field("allow"), "allow", "disallow"),
     reason = field("reason"),
-    matched_line = of_rule("line", NA_integer_),
-    matched_rule_type = of_rule("type", "none"),
-    matched_rule_value = text[answered],
+    matched_line = field("line"),
+    matched_rule_type = field("type"),
+    matched_rule_value = text,
     matcher_input_bytes = body_field(function(s) length(s$body), integer(1L)),
     matcher_body_truncated = body_field(function(s) s$over_limit, logical(1L)),
     error_stage = rep(NA_character_, n),
@@ -2073,6 +1976,8 @@ match_rfc9309_v1 <- function(bodies, urls, product_tokens) {
     rfc9309_basis_points = field("basis_points"),
     stringsAsFactors = FALSE
   )
-  out$matched_rule_value_raw <- value[answered]
+  out$matched_rule_value_raw <- lapply(value, function(v) {
+    if (!is.na(v)) charToRaw(v)
+  })
   out
 }

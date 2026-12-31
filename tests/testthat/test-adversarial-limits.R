@@ -17,11 +17,8 @@ rfc9309_row <- function(body, url, token,
 
 # The matches of rules, given as text, with one path under the reading `x`.
 rfc9309_rules_on_path <- function(rules, path, x) {
-  rules <- lapply(rules, function(z) {
-    list(pattern = charToRaw(z), written = nchar(z))
-  })
   at <- seq_along(rules)
-  patterns <- rfc9309_patterns_v1(rules, as.character(at), x)
+  patterns <- rfc9309_patterns_v1(rules, x)
   target <- rfc9309_canonical_targets_v1(rfc9309_target_units_v1(path), x)
   c(rfc9309_rule_matches_v1(patterns, at, target, x),
     patterns[c("written", "n_ops", "n_lits", "folds", "hex_after_star")],
@@ -168,6 +165,92 @@ test_that("each reading of a rule still counts towards the rfc9309 basis", {
       info = paste(case[1:3], collapse = " ")
     )
   }
+})
+
+test_that("URLs matched together get what each gets alone from rfc9309", {
+  # The URLs fire different points, so the closure parts them more than once.
+  body <- charToRaw(paste0(
+    "User-agent: *\nAllow: /a\nDisallow: /A\nDisallow: /*b=1\n",
+    "Allow: /*2Fx\nDisallow: /~c%7Ed$\nDisallow: /e;f\nAllow: /e%3Bf\n"
+  ))
+  urls <- paste0("https://example.com", c(
+    "/a", "/A", "/", "/robots.txt", "/z?b=1", "/z?b%3D1", "/y%2Fx",
+    "/~c~d", "/e;f", "/e%3Bf", "/a", "?b=1#c"
+  ))
+  targets <- rfc9309_request_targets_v1(urls)
+  shared <- rfc9309_body_context_v1(body)
+  for (work_limit in c(rfc9309_work_limit_v1(), 20000, 0)) {
+    together <- rfc9309_rows_v1(shared, targets, "FooBot",
+                                work_limit = work_limit)
+    alone <- lapply(targets, function(target) {
+      rfc9309_rows_v1(rfc9309_body_context_v1(body), target, "FooBot",
+                      work_limit = work_limit)
+    })
+    for (column in names(together)) {
+      expect_identical(together[[column]],
+                       unlist(lapply(alone, `[[`, column)), info = column)
+    }
+  }
+  expect_gt(length(unique(together$closed)), 2L)
+})
+
+test_that("rules match alike whether or not rfc9309 counts their work", {
+  rules <- c("/", "/a", "/a$", "/*a", "/*a$", "/a*", "/*b*a", "/*ab*ab$", "*$",
+             "/*2F*b", "/*B*a*", "/a*a*a", "/*aa*$", "/a%62*%2F", "/*c", "/$*a")
+  paths <- c("/", "/a", "/aaaa", "/abab", "/xbAab", "/ab%2F2Fb", "/b?a=ab",
+             "/aabaa/ab?ba", "/%2Fb")
+  readings <- rfc9309_reading_p_v1()
+  for (star_unit in rfc9309_variant_points_v1()$star_unit$readings) {
+    x <- replace(readings, "star_unit", star_unit)
+    patterns <- rfc9309_patterns_v1(rules, x)
+    target <- rfc9309_canonical_targets_v1(rfc9309_target_units_v1(paths), x)
+    match_all <- function(...) {
+      rfc9309_rule_matches_v1(patterns, seq_along(rules), target, x, ...)$hits
+    }
+    counted <- match_all()
+    expect_gt(length(counted$row), 40L)
+    expect_identical(match_all(enough = rep(-Inf, length(paths))), counted)
+    # The count stops halfway through a rule.
+    expect_identical(match_all(enough = rep(1700, length(paths))), counted)
+  }
+})
+
+test_that("a file whose only rules are empty ties under rfc9309", {
+  for (body in c("User-agent: *\nAllow:\nDisallow:\n",
+                 "User-agent: *\nDisallow:\nAllow:\n")) {
+    r <- rfc9309_row(charToRaw(body), "https://example.com/a", "FooBot")
+    expect_identical(r$decision, "allow", info = body)
+  }
+})
+
+test_that("a large file or a long URL finishes within bound for rfc9309", {
+  setTimeLimit(cpu = 20, transient = TRUE)
+  on.exit(setTimeLimit(cpu = Inf, transient = TRUE), add = TRUE)
+  answer <- function(body, path) {
+    robots_evaluate_text_v1(body, paste0("https://example.com/", path),
+                            "FooBot", "rfc9309", "rfc9309")$results
+  }
+  # Lines without a rule, in UTF-16: each is read under every reading of the
+  # bytes.
+  wide <- as.vector(rbind(charToRaw(strrep("a:b\n", 32768L)), as.raw(0)))
+  expect_identical(
+    answer(c(as.raw(c(0xff, 0xfe)), wide), "")$url_decision, "allow"
+  )
+  # A URL of many separators, which are each a unit of their own.
+  expect_identical(
+    answer("User-agent: *\nDisallow: /a\n",
+           paste0("?", strrep("=", 5e5)))$url_decision, "allow"
+  )
+  # Rules made of stars against a long path: past the work limit, no rule costs
+  # its length times the path's.
+  stars <- vapply(1:3000, function(k) {
+    bits <- bitwAnd(k, 2^(0:11)) > 0
+    paste(c("a*", "b*")[1L + rep(bits, 2L)], collapse = "")
+  }, character(1L))
+  body <- paste0("User-agent: *\n",
+                 paste0("Disallow: /*", stars, "c$\n", collapse = ""))
+  r <- answer(body, paste0(strrep("ab", 32000L), "cd"))
+  expect_identical(r$url_decision, "allow")
 })
 
 test_that("the rfc9309 matcher stays fast on many rules with many readings", {
@@ -319,15 +402,15 @@ test_that("the rfc9309 matcher stops trying readings of a hostile file", {
 
 test_that("the rfc9309 matcher reads a line once per reading that changes it", {
   # #123.
-  read_line <- rfc9309_read_line_v1
+  read_lines <- rfc9309_read_lines_v1
   match_rules <- rfc9309_stage_matches_v1
   calls <- new.env()
   calls$lines <- 0L
   calls$sets <- 0L
   local_mocked_bindings(
-    rfc9309_read_line_v1 = function(...) {
-      calls$lines <- calls$lines + 1L
-      read_line(...)
+    rfc9309_read_lines_v1 = function(pre, ...) {
+      calls$lines <- calls$lines + length(pre$line)
+      read_lines(pre, ...)
     },
     rfc9309_stage_matches_v1 = function(...) {
       calls$sets <- calls$sets + 1L

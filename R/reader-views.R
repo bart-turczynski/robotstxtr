@@ -324,25 +324,27 @@ yandex_agent_lines <- function(native) {
 # the rules.
 rfc9309_matcher_lines <- function(bytes) {
   p <- rfc9309_reading_p_v1()
-  stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
-  pre <- rfc9309_preparse_v1(stage$lines)
-  agent <- vapply(seq_along(pre), function(k) {
-    line <- pre[[k]]
-    !stage$malformed[[k]] && identical(line$exact, "user-agent") &&
-      !is.null(rfc9309_agent_v1(line$value, p[["ua_value"]])$agent)
-  }, logical(1L))
-  found <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)
-  groups <- found$groups
-  rules <- unlist(lapply(groups, `[[`, "rules"), recursive = FALSE)
-  used <- vapply(rules, function(rule) {
-    if (!any(rule$pattern == charToRaw("$"))) {
-      return(length(rule$pattern) > 0L)
-    }
-    op <- rfc9309_rule_tokens_v1(rule$pattern, p)$op
-    !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
-  }, logical(1L))
-  list(agents = which(agent), rules = rules[used], groups = groups,
-       outside = found$outside, refused = found$refused)
+  lines <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
+  found <- rfc9309_group_lines_v1(rfc9309_preparse_v1(lines), lines$malformed,
+                                  p)
+  records <- Map(
+    function(type, line, pattern) {
+      list(type = type, line = line, pattern = charToRaw(pattern))
+    },
+    ifelse(found$allow, "allow", "disallow"), found$line,
+    rfc9309_pattern_text_v1(found$key), USE.NAMES = FALSE
+  )
+  group <- seq_len(max(found$agent_group, 0L))
+  by_group <- function(what, of) unname(split(what, factor(of, group)))
+  groups <- Map(
+    function(agents, rules) list(agents = agents, rules = rules),
+    by_group(found$agents, found$agent_group),
+    by_group(records, found$rule_group)
+  )
+  used <- found$rule_group > 0L & nzchar(found$key) &
+    !rfc9309_has_v1("[$].*[^*$]", found$key)
+  list(agents = found$agent_line, rules = records[used], groups = groups,
+       outside = records[found$rule_group == 0L], refused = found$refused)
 }
 
 # Whether deleting each line `at` would join two groups for a reader other

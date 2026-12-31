@@ -12,11 +12,13 @@
 //
 // It also counts the work of section 2.4, to the last tenth of a unit: a row
 // whose count passes the limit gets another basis, so the count is part of the
-// answer. A unit is what 100 ns bought when the limit was chosen.
+// answer. A unit is what 100 ns bought when the limit was chosen. Past the limit
+// no count is read, and a rule is matched the short way where there is one.
 
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -51,9 +53,11 @@ struct Token {
   std::string folded_form[3];
 };
 
+// `one_form` says that every literal of the rule has one form at all components.
 struct Rule {
   std::vector<Token> tokens;
   bool folds = false;
+  bool one_form = true;
 };
 
 // One canonical target. The path takes up its first `path` octets, the raw `?`
@@ -77,29 +81,40 @@ struct Match {
   int consumed = 0;
 };
 
-// Finds `text` in `in` from `from` on, or npos, in time that grows with both
-// lengths and not their product (Knuth, Morris and Pratt).
+// Finds the first place of `text` in `in` from `from` on, or npos, in time that
+// grows with both lengths and not their product (Knuth, Morris and Pratt).
+// `last` finds the last place instead, and with `starts` only a place it marks
+// counts.
 std::size_t find_text(const std::string& in, const std::string& text,
-                      std::size_t from, Check* check) {
+                      std::size_t from, Check* check, bool last = false,
+                      const int* starts = nullptr) {
   if (!check->Go(in.size() - from + text.size())) check->Rethrow();
   // Most texts are not in there at all, or soon found.
   const char* first = static_cast<const char*>(
       std::memchr(in.data() + from, text[0], in.size() - from));
   if (first == nullptr) return std::string::npos;
   from = static_cast<std::size_t>(first - in.data());
-  if (in.compare(from, text.size(), text) == 0) return from;
+  if (!last && starts == nullptr && in.compare(from, text.size(), text) == 0) {
+    return from;
+  }
   std::vector<std::size_t> border(text.size(), 0);
   for (std::size_t i = 1, k = 0; i < text.size(); ++i) {
     while (k > 0 && text[i] != text[k]) k = border[k - 1];
     if (text[i] == text[k]) ++k;
     border[i] = k;
   }
+  std::size_t found = std::string::npos;
   for (std::size_t i = from, k = 0; i < in.size(); ++i) {
     while (k > 0 && in[i] != text[k]) k = border[k - 1];
     if (in[i] == text[k]) ++k;
-    if (k == text.size()) return i + 1 - k;
+    if (k < text.size()) continue;
+    if (starts == nullptr || starts[i + 1 - k]) {
+      found = i + 1 - k;
+      if (!last) return found;
+    }
+    k = border[k - 1];
   }
-  return std::string::npos;
+  return found;
 }
 
 // Matches a rule against a target from its first octet, over every way to
@@ -108,17 +123,18 @@ std::size_t find_text(const std::string& in, const std::string& text,
 // can have taken up. So a rule costs its length times the target's at most.
 //
 // Every step adds what it costs to `*work`: a fixed part, and a fifth of a unit
-// for each position it looks at.
+// for each position it looks at. Past `enough` nobody reads that count.
 class Matcher {
  public:
   Matcher(const Target& target, bool star_by_unit, bool fold_case,
-          double* work, Check* check)
+          double* work, double enough, Check* check)
       : target_(target),
         octets_(fold_case ? target.folded : target.octets),
         end_(target.size()),
         star_by_unit_(star_by_unit),
         fold_case_(fold_case),
         work_(work),
+        enough_(enough),
         check_(check) {}
 
   Match Run(const Rule& rule) {
@@ -126,6 +142,7 @@ class Matcher {
     count_.assign(1, 0);
     int before = kLiteral;
     for (const Token& token : rule.tokens) {
+      if (rule.one_form && *work_ > enough_) return RunUncounted(rule);
       // A `*` right after another adds nothing.
       if (token.op == kStar && before == kStar) continue;
       before = token.op;
@@ -148,21 +165,68 @@ class Matcher {
   }
 
  private:
+  // Run() without the count of the work, for a rule with one form: each text
+  // between two `*` is put at the first place it can have, the last one at its
+  // last. So a rule costs its length and the target's, not their product.
+  Match RunUncounted(const Rule& rule) const {
+    Match out;
+    std::size_t at = 0;
+    bool after_star = false;
+    const std::size_t size = rule.tokens.size();
+    for (std::size_t k = 0; k < size;) {
+      if (rule.tokens[k].op == kStar) {
+        after_star = true;
+        ++k;
+        continue;
+      }
+      std::string text;
+      for (; k < size && rule.tokens[k].op == kLiteral; ++k) {
+        const Token& token = rule.tokens[k];
+        text += (fold_case_ ? token.folded_form : token.form)[kPath];
+      }
+      const bool to_end = k < size && rule.tokens[k].op == kEnd;
+      if (to_end) ++k;
+      if (at + text.size() > octets_.size()) return Match();
+      const std::size_t end_place = octets_.size() - text.size();
+      if (!after_star) {
+        if (to_end && at != end_place) return Match();
+      } else if (to_end) {
+        if (star_by_unit_ && !target_.unit_start[end_place]) return Match();
+        at = end_place;
+      } else {
+        at = find_text(octets_, text, at, check_, k == size,
+                       star_by_unit_ ? target_.unit_start : nullptr);
+        if (at == std::string::npos) return Match();
+      }
+      if (!check_->Go(text.size() + 1)) check_->Rethrow();
+      if (octets_.compare(at, text.size(), text) != 0) return Match();
+      at += text.size();
+      out.literal += static_cast<int>(text.size());
+      after_star = false;
+    }
+    out.found = true;
+    out.consumed = after_star ? end_ : static_cast<int>(at);
+    return out;
+  }
+
   // Every position from the first one on, with the largest count before it.
   void Star() {
     const int first = at_[0];
     const int reached = end_ - first + 1;
     *work_ = *work_ + 100 + reached / 5.0;
-    next_at_.clear();
-    next_count_.clear();
+    next_at_.resize(reached);
+    next_count_.resize(reached);
     int most = 0;
+    std::size_t kept = 0;
     std::size_t k = 0;
     for (int at = first; at <= end_; ++at) {
       if (k < at_.size() && at_[k] == at) most = std::max(most, count_[k++]);
-      if (star_by_unit_ && !target_.unit_start[at]) continue;
-      next_at_.push_back(at);
-      next_count_.push_back(most);
+      next_at_[kept] = at;
+      next_count_[kept] = most;
+      kept += !star_by_unit_ || target_.unit_start[at];
     }
+    next_at_.resize(kept);
+    next_count_.resize(kept);
     at_.swap(next_at_);
     count_.swap(next_count_);
   }
@@ -216,8 +280,8 @@ class Matcher {
     const int width = static_cast<int>(form.size());
     *work_ = *work_ + 50 + (to - from) / 5.0;
     while (to > from && at_[to - 1] + width > end_) --to;
-    hits_.clear();
-    for (std::size_t k = from; k < to; ++k) hits_.push_back(k);
+    hits_.resize(to - from);
+    std::iota(hits_.begin(), hits_.end(), from);
     int octet = 0;
     while (hits_.size() > 1 && octet < width) {
       if (!check_->Go(hits_.size())) check_->Rethrow();
@@ -247,6 +311,7 @@ class Matcher {
   const bool star_by_unit_;
   const bool fold_case_;
   double* work_;
+  const double enough_;
   Check* check_;
   std::vector<int> at_, count_, next_at_, next_count_;
   std::vector<std::size_t> hits_;
@@ -312,7 +377,8 @@ class Filter {
 // its forms. `targets` holds the octets of all targets, each one's
 // `first` octet and `size`, the size of its `path`, and `unit_start`, empty
 // unless a `*` may stop at the start of a unit only. `rows` are the targets to
-// match, and `work` what each has cost so far.
+// match, `work` what each has cost so far, and `enough` the cost past which its
+// count is no longer read.
 //
 // Returns a row per rule and target that match: `row` and `rule`, numbers in
 // `rows` and among the rules, and the counts, NA where they don't match with
@@ -320,7 +386,8 @@ class Filter {
 [[cpp11::register]]
 cpp11::writable::list robotstxtr_rfc9309_match_(
     cpp11::list tokens, cpp11::list rules, cpp11::strings texts,
-    cpp11::list targets, cpp11::integers rows, cpp11::doubles work) {
+    cpp11::list targets, cpp11::integers rows, cpp11::doubles work,
+    cpp11::doubles enough) {
   const cpp11::integers op(tokens["op"]), text(tokens["text"]);
   const cpp11::strings forms[3] = {cpp11::strings(tokens["path"]),
                                    cpp11::strings(tokens["separator"]),
@@ -336,6 +403,7 @@ cpp11::writable::list robotstxtr_rfc9309_match_(
       const int from = first[r] - 1 + k;
       token.op = op[from];
       token.text = text[from] - 1;
+      if (token.op == kLiteral && token.text < 0) rule[r].one_form = false;
       for (int component = kPath; component <= kQuery; ++component) {
         token.form[component] = CHAR(STRING_ELT(forms[component], from));
         token.folded_form[component] = folded(token.form[component]);
@@ -370,8 +438,8 @@ cpp11::writable::list robotstxtr_rfc9309_match_(
     const bool target_folds = target.folded != target.octets;
     double spent = work[i];
     filter.Start(target);
-    Matcher as_written(target, star_by_unit, false, &spent, &check);
-    Matcher in_any_case(target, star_by_unit, true, &spent, &check);
+    Matcher as_written(target, star_by_unit, false, &spent, enough[i], &check);
+    Matcher in_any_case(target, star_by_unit, true, &spent, enough[i], &check);
     for (std::size_t r = 0; r < rule.size(); ++r) {
       if (!check.Go(rule[r].tokens.size() + 1)) check.Rethrow();
       if (!filter.MayMatch(rule[r])) continue;

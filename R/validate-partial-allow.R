@@ -193,9 +193,7 @@ partial_allow_read <- function(reader, bodies, k, path, token) {
       found <- rfc9309_answers_at_p_v1(shared[[k[[at[[1L]]]]]], target[at],
                                        token[[at[[1L]]]])
       allowed[at] <- found$allow
-      line[at] <- vapply(found$rule, function(rule) {
-        if (is.null(rule)) NA_integer_ else rule$line
-      }, 0L)
+      line[at] <- found$line
     }
     return(list(allowed = allowed, line = line))
   }
