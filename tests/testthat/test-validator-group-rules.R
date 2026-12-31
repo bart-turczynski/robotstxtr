@@ -1990,6 +1990,33 @@ test_that("an Allow of some paths leaves the row on a full block (#235)", {
                  "block every path that no `Allow` opens; Yandex",
                  fixed = TRUE, info = agent)
   }
+  # Crawlers with and without an Allow, whatever the number of rules.
+  both <- vg_split(paste("User-agent: a | Disallow: | Allow: /open |",
+                         "Disallow: / | User-agent: b | Disallow: |",
+                         "Disallow: /"))
+  expect_no_warning(text <- vg_text(both, code))
+  expect_length(text, 2L)
+  expect_match(text[[1L]], paste(
+    "Google and Bing ignore an empty `Disallow:` and block every path that no",
+    "`Allow` opens;"
+  ), fixed = TRUE)
+  expect_match(text[[2L]], "and block every path; Yandex", fixed = TRUE)
+  for (token in c("a", "b")) {
+    expect_identical(answers(both, token), split, info = token)
+  }
+  shared <- vg_split(paste("User-agent: a | User-agent: b | Disallow: |",
+                           "Disallow: / | Allow: /open"))
+  expect_no_warning(text <- vg_text(shared, code))
+  expect_match(text, "for a and b, and the empty", fixed = TRUE)
+  expect_match(text, "Google and Bing ignore", fixed = TRUE)
+  # Letting a crawler in takes every Disallow of every path.
+  two <- vg_split(paste("User-agent: a | Disallow: | Allow: /open |",
+                        "Disallow: / | Disallow: /*$"))
+  expect_match(vg_text(two, code),
+               "let in, change lines 4-5 to an empty `Disallow:`;",
+               fixed = TRUE)
+  expect_identical(answers(replace(two, 4L, "Disallow:")), split)
+  expect_identical(answers(replace(two, 4:5, "Disallow:")), rep("allow", 3L))
   # An Allow of every path opens the site for every reader.
   for (value in c("/", "/*", "*")) {
     lines <- c("User-agent: a", "Disallow:", paste("Allow:", value),
@@ -2031,8 +2058,10 @@ test_that("a joined row gives an engine only rules that it reads (#239)", {
   expect_identical(own(lines, "bing"), "allow")
   expect_match(vg_text(lines, blank), paste(
     "Google reads one group, so the rules on line 4 apply to both. Yandex ends",
-    "a group"
+    "a group at every blank or comment line, as at line 2, and gives c no",
+    "rules.", unread
   ), fixed = TRUE)
+  expect_no_match(vg_text(lines, blank), "remove the blank", fixed = TRUE)
   lines[[2L]] <- "\f"
   expect_match(vg_text(lines, blank), paste(
     "Google reads one group, so the rules on line 4 apply to both.", unread

@@ -746,7 +746,8 @@ Anchored on the joined line. \cr
 \code{user_agent_joined_across_blank} \tab info \tab
 A User-agent line shares a group with the agents before it across
 blank or comment lines only: Google and Bing join them, Yandex ends
-the group at the first such line. Anchored on the joined line. \cr
+the group at the first such line, but skips one with only a form feed
+or vertical tab. Anchored on the joined line. \cr
 \code{user_agent_repeated_group} \tab info or warning \tab
 A crawler (or \code{*}) is named in a later group as well as an
 earlier one, so Google, Bing and Yandex merge the groups. Anchored on
@@ -1448,7 +1449,8 @@ stands alone, rule 2a), and a crawler on a line Bing
 or Yandex does not read as User-agent gets nothing there, while one
 whose break is followed by no line it reads as User-agent before the
 rules still gets them); an info when only blank or comment lines do,
-which Google and Bing join and Yandex's tester splits, counted from the
+which Google and Bing join and Yandex's tester splits (not at a line with
+only a form feed or vertical tab, which has no colon), counted from the
 last line the package's Bing matcher reads as anything but User-agent,
 blank or comment; it names only the agents since the last
 directive, where Bing ends the group if it reads the line, and whose
@@ -1485,7 +1487,8 @@ all of them read alike. Where the engine's own parse of the file shows
 otherwise, the message makes no such claim and gives no advice. Nor does a
 \code{user_agent_joined_across_directive} message where Bing or Yandex would
 give an agent the rules but does not read each of those lines as a rule,
-such as a misspelled \code{Disalow}; it then says that not every crawler reads
+such as a misspelled \code{Disalow}, or a \code{user_agent_joined_across_blank} one
+where Bing or Yandex does not; it then says that not every crawler reads
 them all. Each message
 names at most five earlier agents and three directive lines, and counts
 the rest. An agent whose value Google's matcher cuts (\verb{Foo Bar}, read as
