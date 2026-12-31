@@ -1350,8 +1350,8 @@ test_that("a line only Google reads as blank ends no list on Yandex", {
     lines <- vg_joined(mid)
     text <- vg_text(lines, code)
     expect_match(text, paste(
-      "line. Google, Bing and Yandex read one group, so the rules on line 4 apply",
-      "to both, including a full block (`Disallow: /`, line 4)."
+      "line. Google, Bing and Yandex read one group, so the rules on line 4",
+      "apply to both, including a full block (`Disallow: /`, line 4)."
     ), fixed = TRUE)
     expect_no_match(text, "Not every crawler", fixed = TRUE)
     expect_identical(vg_yandex_all(lines), c("disallow", "disallow", "allow"))
@@ -1362,8 +1362,8 @@ test_that("a line only Google reads as blank ends no list on Yandex", {
   for (mid in c("\f # a: b", "\f# a: b")) {
     expect_match(vg_text(vg_joined(mid), code), paste(
       "line. Google and Bing read one group, so the rules on line 4 apply to",
-      "both, including a full block (`Disallow: /`, line 4). Yandex's reading of",
-      "line 2 is untested."
+      "both, including a full block (`Disallow: /`, line 4). Yandex's reading",
+      "of line 2 is untested."
     ), fixed = TRUE)
     expect_match(vg_text(vg_joined(c(mid, "")), code), paste(
       "as at line 3 (its reading of line 2 is untested), and gives a no rules"
