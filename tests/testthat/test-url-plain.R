@@ -9,7 +9,8 @@ skip_on_cran()
 # The readings with no shortcut: every URL is read on its own.
 one_by_one <- function(url) {
   as_given <- list(url = url, note = rep(NA_character_, length(url)))
-  list(known = rep(FALSE, length(url)), rfc3986 = as_given, whatwg = as_given)
+  slow <- rep(FALSE, length(url))
+  list(known = slow, alike = slow, rfc3986 = as_given, whatwg = as_given)
 }
 
 plain_base <- "https://a-b.c1.de/p/q.r?s=t"
@@ -80,7 +81,8 @@ test_that("the shortcut reads a common URL as each reading does (#202)", {
   pick <- function(x) sample(x, 6000L, TRUE)
   often <- function(x, rest) c(rep(x, length.out = 2L * length(rest)), rest)
   piece <- c("", "", ".", "..", "a", "B", "...", ".a", "%41", "%2e", "%2E.",
-             "%zz", "a'b", "a b", "a;b", "\u00e9", "[", "\\")
+             "%zz", "a'b", "a b", "a;b", "\u00e9", "[", "\\", "\u6771|", "<b>",
+             "{\"^`}", "%", "e\u0301 ", "\u2028:", "a\tb", "\U1F600")
   piece <- often(c("a", ".", "..", "B", ""), piece)
   path <- vapply(pick(0:5), function(k) {
     paste(c("", sample(piece, k, TRUE)), collapse = "/")
@@ -94,24 +96,31 @@ test_that("the shortcut reads a common URL as each reading does (#202)", {
     ))),
     pick(c("", "", "", ":", ":80", ":443", ":080", ":8443", ":65536")),
     path,
-    pick(c("", "", "?", "?q=/../a", "?a=%2e", "?a='", "?A=%c3%A9", "?a?b")),
+    pick(c("", "", "?", "?q=/../a", "?a=%2e", "?a='", "?A=%c3%A9", "?a?b",
+           "?q=\u00e9 <\"", "?[^`{|}]\\", "?%", "?a ")),
     pick(c("", "", "#", "#f", "#/../a?b", "#a#b", "#%2e", "#%4", "#a b",
-           "#\u00e9", "#a'b", "#:~:text=a%20b"))
+           "#\u00e9", "#a'b", "#:~:text=a%20b", "#\\<{ "))
   )
   long <- strrep("a", 2028L)
   urls <- unique(c(urls, paste0("https://a.test/", long, c("#abcd", "#abcde")),
-                   NA, "", "/a#b", "//a.test/#b", "https://a.test/a\n#b"))
+                   NA, "", "/a#b", "//a.test/#b", "https://a.test/a\n#b",
+                   "https://a.test/\xff", "https://a.test/caf\xc3\xa9",
+                   iconv("https://a.test/caf\u00e9", "UTF-8", "latin1")))
   short <- url_readings_v1(urls)
   slow <- one_by_one(urls)
   rfc3986 <- rfc3986_matcher_urls_v1(urls, slow)
   whatwg <- whatwg_matcher_urls_v1(urls, slow)
-  expect_gt(sum(short$known & !url_plain_v1(urls)), 300L)
+  expect_gt(sum(short$alike & !url_plain_v1(urls)), 300L)
+  expect_gt(sum(short$known & !short$alike), 300L)
   expect_gt(sum(!short$known), 300L)
-  expect_identical(rfc3986_matcher_urls_v1(urls, short), rfc3986)
+  read <- rfc3986_matcher_urls_v1(urls, short)
+  expect_identical(read, rfc3986)
+  expect_identical(Encoding(read$url), Encoding(rfc3986$url))
   expect_identical(whatwg_matcher_urls_v1(urls, short), whatwg)
   known <- short$known
   expect_false(any(whatwg$failed[known]))
-  expect_true(all(url_targets_alike_v1(rfc3986$url[known], whatwg$url[known])))
+  expect_identical(url_targets_alike_v1(rfc3986$url[known], whatwg$url[known]),
+                   short$alike[known])
 })
 
 test_that("the shortcut takes the common forms and leaves the rest (#202)", {
@@ -120,14 +129,18 @@ test_that("the shortcut takes the common forms and leaves the rest (#202)", {
     "https://a.test/#", "https://a.test/a?b=c#d", "https://a.test",
     "https://a.test?q", "http://a.test:80/", "https://a.test:443",
     "HTTP://A.test/", "https://u:p@a.test/", "https://a.test/a/../b/./c",
-    paste0("https://a.test/", strrep("a", 2028L), "#abcd")
+    paste0("https://a.test/", strrep("a", 2028L), "#abcd"),
+    "https://a.test/caf\u00e9", "https://a.test/?q=\u6771#\u4eac",
+    "https://a.test/a b", "https://a.test/a|b[c]?{d}", "https://a.test/#%zz",
+    "https://a.test/%zz/../b", "https://a.test/?\\"
   )
   expect_identical(known(common), rep(TRUE, length(common)))
   others <- c(
     NA, "", "/a#b", "//a.test/#b", "ftp://a.test/#b", "https://1.2.3.4/#b",
     "https://xn--bcher-kva.test/#b", "https://a.test/a/%2e%2e/../b",
-    "https://a.test/%zz/../b", "https://a.test/#%zz", "https://a.test/#a b",
-    "https://a.test/caf\u00e9#b", "https://a.test/#caf\u00e9",
+    "https://a.test/a\\b", "https://a.test/a ", "https://a.test/caf\xe9",
+    iconv("https://a.test/caf\u00e9", "UTF-8", "latin1"),
+    "https://b\u00fccher.test/", "https://a.test/a\u2028b",
     "https://a.test:080/", "https://a.test/a\n#b",
     paste0("https://a.test/", strrep("a", 2028L), "#abcde")
   )
@@ -137,10 +150,31 @@ test_that("the shortcut takes the common forms and leaves the rest (#202)", {
 
 test_that("a long URL that the shortcut refuses costs it little (#202)", {
   # 2,000 of these took 8 s with a pattern that tried every "/" in turn.
-  urls <- sprintf("https://a.test/%s%d\u00e9", strrep("a%41/", 400L), 1:2000)
+  urls <- sprintf("https://a.test/%s%d\\", strrep("a%41/", 400L), 1:2000)
   time <- system.time(known <- url_readings_v1(urls)$known)
   expect_false(any(known))
   expect_lt(time[["user.self"]], 3)
+})
+
+test_that("each character is escaped as rurl escapes it (#202)", {
+  # RFC 3986 section 2; URL Standard section 1.3. One character of each kind and
+  # length, in the path, the query and the fragment.
+  code <- c(0x20:0x7e, 0x80:0x17f, 0x300:0x310, 0x7ff:0x810, 0x2000:0x2030,
+            0xd7ff, 0xe000, 0xfdd0, 0xfeff, 0xfffd:0xffff, 0x10000, 0x1f600,
+            0x10ffff)
+  char <- vapply(code, intToUtf8, "")
+  urls <- c(paste0("https://u@A.test:81/", char, ":b/../c", char, "d?e", char,
+                   "f#g", char, "h"),
+            paste0("http://a.test/", char))
+  short <- url_readings_v1(urls)
+  slow <- one_by_one(urls)
+  # Not known: a backslash in the path, a space at the end, and the three
+  # separators that rurl refuses before a ":" in a URL with a port.
+  expect_gt(sum(short$known), 2L * length(char) - 20L)
+  expect_identical(rfc3986_matcher_urls_v1(urls, short),
+                   rfc3986_matcher_urls_v1(urls, slow))
+  expect_identical(whatwg_matcher_urls_v1(urls, short),
+                   whatwg_matcher_urls_v1(urls, slow))
 })
 
 test_that("what a reading changes, names or refuses is not plain", {

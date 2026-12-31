@@ -163,94 +163,130 @@ url_plain_v1 <- function(url) {
 }
 
 # Both readings of the common URLs, for the whole vector in one step (#202):
-# the plain ones (url_plain_v1()), and those that become plain once these are
-# taken away, which is all that either reading then does to them:
+# the plain ones (url_plain_v1()), and those to which the readings do only this:
 #   fragment, userinfo   dropped by both
 #   "." and ".."         removed by both, the same way in a path with no "%2e"
 #   no path              "/" under WHATWG
 #   scheme, host         in lower case under WHATWG
 #   the default port     left out under WHATWG
+#   raw characters       some are escaped under WHATWG (url_escape_v1())
 # `known` says which URLs these are. For them `rfc3986` and `whatwg` hold the
 # URL and the note that rfc3986_matcher_url_v1() and whatwg_matcher_url_v1()
-# give, and the two URLs differ only in what url_targets_alike_v1() folds, so
-# the readings never disagree. The other URLs are in both as given.
+# give. `alike` says where the two URLs differ only in what
+# url_targets_alike_v1() folds, so that the readings never disagree: for every
+# known URL without an escaped character. The other URLs are in both as given.
 url_readings_v1 <- function(url) {
   as_given <- list(url = url, note = rep(NA_character_, length(url)))
-  out <- list(known = url_plain_v1(url), rfc3986 = as_given, whatwg = as_given)
-  parts <- url_common_parts_v1(url, !out$known)
-  if (length(parts$at) == 0L) {
+  plain <- url_plain_v1(url)
+  out <- list(
+    known = plain, alike = plain, rfc3986 = as_given, whatwg = as_given
+  )
+  parts <- url_common_parts_v1(url, !plain)
+  at <- parts$at
+  if (length(at) == 0L) {
     return(out)
   }
   path <- parts$path
-  dots <- grepl("/[.][.]?(?:/|\\z)", path, perl = TRUE)
+  dots <- grepl("/[.][.]?(?:/|\\z)", path, perl = TRUE, useBytes = TRUE)
   path[dots] <- vapply(path[dots], function(p) {
-    rawToChar(remove_dot_segments_v1(charToRaw(p)))
+    string_with_mark_v1(remove_dot_segments_v1(charToRaw(p)), "bytes")
   }, "", USE.NAMES = FALSE)
-  origin <- ascii_lower_chr_v1(paste0(parts$scheme, parts$host))
-  default <- parts$port ==
-    ifelse(startsWith(origin, "https:"), ":443", ":80")
-  whatwg <- paste0(
-    origin, ifelse(default, "", parts$port), ifelse(nzchar(path), path, "/"),
-    parts$query
-  )
-  plain <- url_plain_v1(whatwg)
-  at <- parts$at[plain]
-  given <- paste0(parts$scheme, parts$host, parts$port, parts$path, parts$query)
+  # URL Standard, section 1.3: the path and special-query percent-encode sets.
+  path_escaped <- url_escape_v1(path, " \"<>^`{}")
+  query_escaped <- url_escape_v1(parts$query, " \"<>'")
+  escaped <- nchar(paste0(path_escaped, query_escaped), type = "bytes") !=
+    nchar(paste0(path, parts$query), type = "bytes")
+  changed <- escaped | dots | !nzchar(path) | parts$origin != parts$given
   notes <- url_common_notes_v1(
-    dots, nzchar(parts$userinfo), nzchar(parts$fragment), whatwg != given
+    url[at], dots, nzchar(parts$userinfo), nzchar(parts$fragment), changed
   )
+  rfc3986 <- paste0(parts$given, path, parts$query)
+  Encoding(rfc3986) <- Encoding(url[at])
   out$known[at] <- TRUE
-  out$rfc3986$url[at] <- paste0(
-    parts$scheme, parts$host, parts$port, path, parts$query
-  )[plain]
-  out$rfc3986$note[at] <- notes$rfc3986[plain]
-  out$whatwg$url[at] <- whatwg[plain]
-  out$whatwg$note[at] <- notes$whatwg[plain]
+  out$alike[at] <- !escaped
+  out$rfc3986$url[at] <- rfc3986
+  out$rfc3986$note[at] <- notes$rfc3986
+  out$whatwg$url[at] <- paste0(
+    parts$origin, ifelse(nzchar(path), path_escaped, "/"), query_escaped
+  )
+  out$whatwg$note[at] <- notes$whatwg
   out
 }
 
-# The parts of the URLs among `rows` that url_readings_v1() may be able to
-# read, and their places (`at`): http or https, only characters that RFC 3986
-# allows, "%" only before two hex digits, no "%2e" before the query, and no more
-# bytes than the disagreement flag compares. All ASCII, so characters are bytes.
+# The parts of the URLs among `rows` that url_readings_v1() can read, and their
+# places (`at`): http or https, a host and port that are plain without the
+# default port, no "%2e" before the query, no control character, no backslash
+# before the query (WHATWG reads one as "/"), no space at the end (WHATWG drops
+# it), valid UTF-8, no more bytes than the disagreement flag compares, and no
+# U+0085, U+2028 or U+2029: rurl up to 3.1.1 at least refuses one before a ":"
+# in a URL that has a port.
+# `given`: the scheme, host and port as written, `origin`: as WHATWG writes
+# them. Marked as bytes, so that substr() counts bytes.
 url_common_parts_v1 <- function(url, rows) {
   at <- which(
-    rows & !is.na(url) & Encoding(url) != "bytes" &
+    rows & !is.na(url) & !(Encoding(url) %in% c("bytes", "latin1")) &
       nchar(url, type = "bytes") <= url_disagreement_max_bytes_v1()
   )
+  at <- at[validUTF8(url[at])]
+  bytes <- url[at]
+  Encoding(bytes) <- "bytes"
   found <- regexpr(
     paste0(
-      "^(?!.*%(?![0-9A-Fa-f]{2}))(?![^?#]*%2[eE])",
+      "^(?![^?#]*%2[eE])(?!.*(?:\\xc2\\x85|\\xe2\\x80[\\xa8\\xa9]))",
       "([Hh][Tt][Tt][Pp][Ss]?://)",
       "([A-Za-z0-9._~!$&'()*+,;=:%-]++@)?",
       "([A-Za-z0-9.-]++)(:[0-9]++)?",
-      "(/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*+)?",
-      "([?][A-Za-z0-9._~!$&()*+,;=:@%/?-]*+)?",
-      "(#[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*+)?\\z"
+      "(/[^?#\\\\\\x00-\\x1f\\x7f]*+)?",
+      "([?][^#\\x00-\\x1f\\x7f]*+)?",
+      "(#[^\\x00-\\x1f\\x7f]*+)?\\z(?<! )"
     ),
-    url[at], perl = TRUE, useBytes = TRUE
+    bytes, perl = TRUE, useBytes = TRUE
   )
-  hit <- found > 0L
-  at <- at[hit]
-  from <- attr(found, "capture.start")[hit, , drop = FALSE]
-  size <- attr(found, "capture.length")[hit, , drop = FALSE]
+  from <- attr(found, "capture.start")
+  size <- attr(found, "capture.length")
   parts <- lapply(seq_len(7L), function(k) {
-    substr(url[at], from[, k], from[, k] + size[, k] - 1L)
+    substr(bytes, from[, k], from[, k] + size[, k] - 1L)
   })
   names(parts) <- c(
     "scheme", "userinfo", "host", "port", "path", "query", "fragment"
   )
-  c(list(at = at), parts)
+  parts$given <- paste0(parts$scheme, parts$host, parts$port)
+  origin <- ascii_lower_chr_v1(paste0(parts$scheme, parts$host))
+  default <- parts$port ==
+    ifelse(startsWith(origin, "https:"), ":443", ":80")
+  parts$origin <- paste0(origin, ifelse(default, "", parts$port))
+  parts$at <- at
+  hit <- found > 0L & url_plain_v1(paste0(parts$origin, "/"))
+  lapply(parts, `[`, hit)
+}
+
+# `x` with every byte outside ASCII, and each character of `also`, as "%HH" in
+# upper case.
+url_escape_v1 <- function(x, also) {
+  held <- unique(charToRaw(paste(x, collapse = "")))
+  for (byte in held[held > as.raw(0x7f) | held %in% charToRaw(also)]) {
+    x <- gsub(rawToChar(byte), sprintf("%%%02X", as.integer(byte)), x,
+              fixed = TRUE, useBytes = TRUE)
+  }
+  x
 }
 
 # Both notes of each URL that url_readings_v1() reads, from what each reading
-# found in it: one text for each different set of answers.
-url_common_notes_v1 <- function(dots, userinfo, fragment, changed) {
-  set <- 1L + dots + 2L * userinfo + 4L * fragment + 8L * changed
+# found in it: one text for each different set of answers, the classes of
+# rfc3986_invalid_classes_v1() included.
+url_common_notes_v1 <- function(url, dots, userinfo, fragment, changed) {
+  set <- dots + 2L * userinfo + 4L * fragment + 8L * changed
+  classes <- c(" ", "[\\x80-\\xff]", "\\\\", "[\"<>^`{|}]",
+               "%(?![0-9A-Fa-f]{2})")
+  for (k in seq_along(classes)) {
+    held <- grepl(classes[[k]], url, perl = TRUE, useBytes = TRUE)
+    set <- set + 2L^(3L + k) * held
+  }
   first <- which(!duplicated(set))
   rfc3986 <- vapply(first, function(i) {
     url_preprocessing_note_v1(
-      invalid = character(), no_authority = NA_character_,
+      invalid = rfc3986_invalid_classes_v1(charToRaw(url[[i]])),
+      no_authority = NA_character_,
       dots = if (dots[[i]]) "removed" else NA_character_,
       userinfo = userinfo[[i]], fragment = fragment[[i]]
     )
@@ -258,6 +294,7 @@ url_common_notes_v1 <- function(dots, userinfo, fragment, changed) {
   whatwg <- vapply(first, function(i) {
     whatwg_note_v1(changed[[i]], userinfo[[i]], fragment[[i]])
   }, "")
+  whatwg[!nzchar(whatwg)] <- NA_character_
   place <- match(set, set[first])
   list(rfc3986 = rfc3986[place], whatwg = whatwg[place])
 }
@@ -371,7 +408,7 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     url = url, url_normalization = url_normalization,
     matcher_url = selected$url, note = selected$note,
     rfc3986_url = rfc3986$url, whatwg_url = whatwg$url,
-    whatwg_failed = whatwg$failed, alike = readings$known
+    whatwg_failed = whatwg$failed, alike = readings$alike
   )
 }
 
