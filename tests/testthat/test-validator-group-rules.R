@@ -1013,8 +1013,8 @@ test_that("a joined row reads a misspelled line as the crawler it names does", {
   lines <- c("User-agent: *", "Useragent: Bar", "User-agent: Foo",
              "Crawl-delay: 5", "Disallow: /x")
   expect_identical(vg_bing(lines, "bingbot"), "disallow")
-  every <- paste("neither gives them to every other crawler without a group of",
-                 "its own")
+  every <- paste("neither gives them to every other crawler that follows",
+                 "`User-agent: *`")
   expect_match(vg_text(append(lines, "Crawl-delay 5", 2L), code), paste0(
     every, ". Bing ends the group at line 3, and Yandex at line 2, so neither",
     " gives them to Bingbot."
@@ -1027,7 +1027,7 @@ test_that("a joined row reads a misspelled line as the crawler it names does", {
   text <- vg_text(lines, code)
   expect_match(text, "Bing ends the group at line 2", fixed = TRUE)
   expect_match(text, "neither gives them to Bingbot", fixed = TRUE)
-  expect_match(text, "to every other crawler without a group of its own",
+  expect_match(text, "to every other crawler that follows `User-agent: *`",
                fixed = TRUE)
   # Once a line names bingbot, `*` is not its group.
   named <- c("Useragent: bingbot", "Disallow: /y", lines)
@@ -2210,4 +2210,45 @@ test_that("a User-agent line with no name starts a run on Yandex", {
   expect_match(text, "Not every crawler groups the lines of this file",
                fixed = TRUE)
   expect_true("yandex a" %in% vg_changed(lines, 2L, "a"))
+})
+
+# Who "every crawler that follows `User-agent: *`" is (#247) ------------------
+
+test_that("the rows on `*` groups speak of the crawlers that follow them", {
+  # Each file has a `*` group that closes /x, and a row that speaks of it.
+  files <- c(
+    empty_disallow_with_full_block =
+      "User-agent: * | Disallow: | Disallow: /",
+    user_agent_repeated_group =
+      "User-agent: * | Disallow: /y | User-agent: * | Disallow: /x",
+    user_agent_joined_across_directive =
+      "User-agent: * | Crawl-delay 5 | User-agent: Foo | Disallow: /x",
+    ai_training_token_stacked =
+      "User-agent: * | User-agent: __usage_ai-training | Disallow: /x",
+    directive_in_value =
+      "User-agent: * Disallow: /y | User-agent: Foo | Disallow: /x",
+    user_agent_cut = "User-agent: * (all) | Disallow: /x"
+  )
+  who <- "every crawler that follows `User-agent: *`"
+  never <- c(AdIdxBot = "bing", YandexAdditionalBot = "yandex",
+             "AdsBot-Google" = "google", "AdsBot-Google-Mobile" = "google",
+             "Mediapartners-Google" = "google")
+  for (code in names(files)) {
+    lines <- vg_split(files[[code]])
+    expect_match(vg_text(lines, code), who, fixed = TRUE, all = FALSE,
+                 label = code)
+    # The group doesn't reach a crawler that never follows `*`, so a sentence
+    # about those that follow it says nothing of this one.
+    closed <- function(reader, token) {
+      vg_decide(lines, reader, token, "/x") == "disallow"
+    }
+    expect_true(closed("google", "Googlebot"), label = code)
+    for (token in names(never)) {
+      expect_false(closed(never[[token]], token), label = paste(code, token))
+    }
+    chatgpt <- robots_evaluate_text_v1(vg_body(lines, lead = raw()),
+                                       "https://example.com/x",
+                                       reader = "chatgpt")
+    expect_identical(chatgpt$results$url_decision, "allow", label = code)
+  }
 })

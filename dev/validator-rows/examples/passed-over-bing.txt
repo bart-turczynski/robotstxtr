@@ -1,0 +1,8 @@
+UserAgent: bingbot
+Disallow: /private/
+
+User-agent: bingbot
+Disallow: /b
+
+User-agent: *
+Disallow: /c

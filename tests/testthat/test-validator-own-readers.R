@@ -460,6 +460,19 @@ test_that("a question costs what the rules it is put with do", {
                    c(0, 0))
 })
 
+test_that("each rule pays for its own wildcards, whatever rule is beside it", {
+  # The two `*` are neighbors only once the values are joined (#255).
+  rules <- data.frame(line = 1:3)
+  rules$value <- lapply(c("/a*", "*z", ""), charToRaw)
+  alone <- own_rule_costs(rules, 2L, 1L, 3)
+  expect_equal(alone, 1 + 2 / 2 + 8 + 2 * 3 / 25)
+  expect_equal(own_rule_costs(rules, 1:2, 1:2, c(3, 3)),
+               c(own_rule_costs(rules, 1L, 1L, 3), alone))
+  # An empty value between them has no byte of its own.
+  expect_equal(own_rule_costs(rules, c(1L, 3L, 2L), 1:3, c(3, 3, 3))[[3]],
+               alone)
+})
+
 # One name for each crawler (#107) --------------------------------------------
 
 test_that("a path the crawler's own matcher reopens is found past others", {
@@ -1534,14 +1547,16 @@ test_that("an Allow that opens a URL for nobody gets no row", {
   expect_identical(yandex_names_answer(txt, "/x/", "YandexBot"), "allow NA")
   expect_identical(own_answer(txt, "/x/", reader = "claude"),
                    "disallow 4")
-  expect_identical(nrow(yandex_names_rows(txt, code)), 0L)
+  # Only what Claude-User makes of it is said.
+  only <- "^Claude-User, .* so this Allow does not open '/x/' for it[.]$"
+  expect_match(yandex_names_rows(txt, code)$message, only)
   expect_match(yandex_names_rows(body("User-agent: a", "User-agent: YandexBot",
                                       ""), code)$message,
                "This holds for 'a', but not for", fixed = TRUE)
   # A group that names Claude-User alone.
   txt <- body()
   expect_identical(own_answer(txt, "/x/", reader = "claude"), "disallow 2")
-  expect_identical(nrow(yandex_names_rows(txt, code)), 0L)
+  expect_match(yandex_names_rows(txt, code)$message, only)
   # After a byte that is no UTF-8 no row speaks of Claude-User, so one about its
   # Disallow would say that it blocks `/x/` for it.
   odd <- function(name) {

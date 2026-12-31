@@ -528,9 +528,9 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   ))
   run_check("wildcard_inheritance", check_list(inheritance))
   # Groups an AI reader does not obey, and a vendor's tokens named in part
-  # (ROBO-frmysrfv).
+  # (ROBO-frmysrfv). Yandex's matcher can read a group past Google's window.
   run_check("ai_reader_groups", check_frame(
-    ai_reader_group_diagnostics(groups, literal = function(tokens) {
+    ai_reader_group_diagnostics(groups, whole$views, function(tokens) {
       google_agent_literal(raw_lines[agents$line], agents, doc$parsed, tokens)
     }, size = size, line_bytes = lengths(raw_lines))
   ))

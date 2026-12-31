@@ -156,10 +156,10 @@ catch an HTML page, test for the \code{html_body} code, not for the status.
 \section{Diagnostic codes}{
 
 \link{robots_validation_codes} lists every \code{code}, with its severity, its
-meaning and how the check decides. Where a message says "every crawler
-without a group of its own", it means the crawlers that follow the
-\verb{User-agent: *} group when no group names them, which leaves out Bing's
-\code{AdIdxBot}, Yandex's \code{YandexAdditionalBot}, Google's \code{AdsBot-Google},
+meaning and how the check decides. Where a message says "every crawler that
+follows \verb{User-agent: *}", it means each one that takes the rules of that
+group because no group names it. Some crawlers never do: Bing's \code{AdIdxBot},
+Yandex's \code{YandexAdditionalBot}, Google's \code{AdsBot-Google},
 \code{AdsBot-Google-Mobile} and \code{Mediapartners-Google}, and \code{ChatGPT-User}.
 }
 

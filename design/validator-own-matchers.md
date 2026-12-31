@@ -29,6 +29,10 @@ Three rows need more than that. Where each crawler's query is kept open by an Al
 
 A test holds the first two lists against the checks of the package, so a new check has to be put somewhere.
 
+### Spelling warnings
+
+For `accepted_missing_colon` and `accepted_directive_typo`, the question is which readers recognize the line as an Allow, Disallow or User-agent line and which do not. A reader can recognize none of those directives and still end a group at that line. The validator looks up the line in each parse of the original bytes. An empty User-agent line or a rule outside a group still counts if the parser recognizes it. A reader that refuses the file is left out. A file over Google's window keeps the parser-only wording. Neither warning says which group gets a rule or which path it decides. The check is `dev/validator-rows/spelling.R`.
+
 ## Asking without reading the whole file each time
 
 Each question gets a small file: a `User-agent` line for the crawler and those of its rule lines, byte for byte and in order, that may match the path. `*` groups are in nearly every file, so reading whole files would cost the square of their size.
@@ -40,7 +44,14 @@ Each question gets a small file: a `User-agent` line for the crawler and those o
 
 ## Limits
 
-Problems are still looked for on Google's reading. One that only another reader has gets no row. Under `*`, a row does not speak for Claude-User beyond the sentence `rule_slash_split` has for it.
+Problems are still looked for on Google's reading. One that only another reader has gets no row, but for two kinds that occur in real files and tell an owner something to act on (#235, decided 2026-12-31 on 14,590 distinct robots.txt files of news sites):
+
+- **Claude-User and a last `/`.** `rule_slash_split` says it for the first Disallow and the first Allow that Claude-User reads otherwise, under `*` too, and for patterns such as `/a/*` (`R/validate-slash-claude.R`).
+- **Crawlers that never follow `*`.** `wildcard_group_not_obeyed` names those a block of the whole site does not hold for.
+
+The other kinds, with how many files have each, are in a comment on #235.
+
+`empty_disallow_with_full_block` stays silent beside an Allow of every path, also where a longer Disallow of every path wins over it on Google and Bing (`Disallow:`, `Disallow: /*` and `Allow: /`, #248): none of those files has that.
 
 `rule_end_anchor_query` names the Allow that keeps the query open only where that Allow, which decides on Google's reading, does so on the crawler's matcher too. A crawler whose matcher lets another Allow decide is first given the line that closes the query, that other Allow defeats the line, and the row leaves the crawler out: `Disallow: /xab$` with `Allow: /*?*=*$` and `Allow: /*b?*=1` gets no row for YandexBot alone (#155). Nothing said is false, and it takes two wildcard Allows for the same query. Finding the other Allow would mean asking each such crawler's matcher once more per Allow, inside the work limit.
 
@@ -48,7 +59,7 @@ Problems are still looked for on Google's reading. One that only another reader 
 
 ## The check
 
-A script (`rows.R`, kept with the results of the before-and-after comparisons, not in this repository) writes random small files, takes the claims out of the finished text, and puts them to `robots_evaluate_text_v1()` on the whole file, for each crawler the row names or covers. It reports a claim contradicted, a crawler left out that confirms everything, and a rule that should have a row and has none.
+A script, `dev/validator-rows/rows.R`, writes random small files, takes the claims out of the finished text, and puts them to `robots_evaluate_text_v1()` on the whole file, for each crawler the row names or covers. It reports a claim contradicted, a crawler left out that confirms everything, and a rule that should have a row and has none. `faults.R` beside it puts mistakes into the code, a row that is gone among them, and tells whether the script notices.
 
 ## Rejected
 

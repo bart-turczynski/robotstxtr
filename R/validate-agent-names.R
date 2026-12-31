@@ -55,8 +55,9 @@ agent_star_tail_rows <- function(agents) {
                user_agent_lookalike_notes(agents$value))
   check_rows("user_agent_cut", agents$line, paste0(
     "Google's matcher reads this User-agent value as `*`, as white space ",
-    "follows the `*`, so there the group applies to every crawler that no ",
-    "group names. ", who, ifelse(nzchar(notes), paste0(" ", notes), ""),
+    "follows the `*`, so there the group applies to every crawler that ",
+    "follows `User-agent: *`. ", who,
+    ifelse(nzchar(notes), paste0(" ", notes), ""),
     " For a group for every crawler, write `User-agent: *` alone."
   ), severity = ifelse(agents$group %in% holds_plain, "info", "warning"))
 }

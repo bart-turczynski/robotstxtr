@@ -1,0 +1,6 @@
+User-agent: YandexBot
+Disalow: /
+
+User-agent: *
+Disallow: /c
+Allow: /d

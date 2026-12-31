@@ -1,0 +1,3 @@
+User-agent: Claude-User
+Disallow: /x
+Allow: /x/

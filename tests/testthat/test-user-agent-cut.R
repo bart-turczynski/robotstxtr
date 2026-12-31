@@ -162,9 +162,9 @@ test_that("a `*` with text after it says who reads it as `*` (#133)", {
     expect_identical(row$severity, "warning", label = label)
     expect_match(row$message, paste(
       "Google's matcher reads this User-agent value as `*`, as white space",
-      "follows the `*`, so there the group applies to every crawler that no",
-      "group names. The package's Bing, Yandex and RFC 9309 matchers do not,",
-      "so for them this line does not name those crawlers."
+      "follows the `*`, so there the group applies to every crawler that",
+      "follows `User-agent: *`. The package's Bing, Yandex and RFC 9309",
+      "matchers do not, so for them this line does not name those crawlers."
     ), fixed = TRUE, label = label)
     expect_match(row$message, paste(
       "For a group for every crawler, write `User-agent: *` alone."
