@@ -14721,9 +14721,18 @@ render_resource_retry <- function(groups, at, hit, witness, written,
   group <- rules$group[at[hit]]
   named <- agents$group[crawler_reader(agents$key) != "google"]
   ask <- which(group %in% named)
-  if (length(ask) == 0L || budget <= 0) {
+  if (length(ask) == 0L || budget <= 0 || !any(rules$type == "allow")) {
     return(witness)
   }
+  # Only an Allow that can reach the file calls for a second reading.
+  # Use the readers' loose prefixes and keep every escaped path, as a
+  # reader can decode it before matching.
+  other <- own$named$rules
+  head <- unique(sub("[*].*$", "", other$loose[other$type == "allow"]))
+  near <- slash_head_hits(seq_along(head), rep(1L, length(head)), head,
+                          witness[ask], rep(1L, length(ask)))
+  ask <- ask[seq_along(ask) %in% near$row | grepl("%", witness[ask],
+                                                  fixed = TRUE)]
   out <- own_left_out(own, agents, group[ask],
                       own_claims(witness[ask], FALSE, rules$line[at[hit[ask]]]))
   again <- ask[!is.na(out) & !own_some_left(own, agents, group[ask], out)]
@@ -14735,11 +14744,11 @@ render_resource_retry <- function(groups, at, hit, witness, written,
   used <- c(rules$value, witness[again])
   fill <- if (!any(grepl("y", used, fixed = TRUE))) {
     "y"
-  } else if (!any(grepl("z", used, fixed = TRUE))) {
-    "z"
-  } else {
+  } else if (any(grepl("z", used, fixed = TRUE))) {
     numbers <- unlist(strsplit(used, "[^0-9]+", useBytes = TRUE))
     paste0(setdiff(seq_len(length(numbers) + 1L), numbers)[[1L]], "a")
+  } else {
+    "z"
   }
   retry <- at[hit[again]]
   path <- render_resource_witness(rules$value[retry], fill)
