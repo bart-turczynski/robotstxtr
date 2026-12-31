@@ -236,6 +236,15 @@ test_that("the other rows that say to add lines count them too (#229)", {
   }
 })
 
+test_that("a repeated rule counts as long as it is copied or shown (#229)", {
+  rules <- data.frame(type = c("disallow", "allow", "disallow"),
+                      value = c("/a\001b\tc", "/%C3%A9", "/d"),
+                      line = c(2L, 3L, 5L))
+  # "Disallow: /a\\x01b\\tc", "Allow: /%C3%A9", and line 5 with its comment.
+  expect_equal(repeated_rule_bytes(rules, c(13L, 9L, 9L, 0L, 30L)),
+               c(20, 14, 30))
+})
+
 test_that("advice that adds no line stays at a size limit (#229)", {
   limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
   row <- function(tail, code) {

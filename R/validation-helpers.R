@@ -53,7 +53,13 @@ lines_fit_size_limits <- function(size, lines,
 # lines_fit_size_limits(): copied whole, by `line_bytes`, the length of each
 # line of the file, or written as the messages show it, whichever is longer.
 repeated_rule_bytes <- function(rules, line_bytes) {
-  pmax(nchar(rules$type) + 2 + nchar(rules$value, "bytes"),
+  shown <- nchar(rules$value, "bytes")
+  # The messages show a control byte as an escape, such as `\x01`.
+  odd <- grep("[^ -~]", rules$value, perl = TRUE, useBytes = TRUE)
+  shown[odd] <- vapply(rules$value[odd], function(value) {
+    nchar(render_validation_line(charToRaw(value)))
+  }, 0L)
+  pmax(nchar(rules$type) + 2 + shown,
        line_bytes[rules$line], na.rm = TRUE)
 }
 
