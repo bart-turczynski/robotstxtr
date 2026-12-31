@@ -1,10 +1,9 @@
 # Crawler probes: robots.txt redirects, size, and escaped special characters (ROBO-ogwchglq, ROBO-yzkpvkfg)
 
 - Status: hosts live and announced on 2026-12-13. Log readings on 2026-12-13 (cutoff `2026-12-13T10:04Z`),
-  2026-12-14 (cutoff `2026-12-14T18:39Z`), 2026-12-17 (cutoff `2026-12-17T10:36Z`), 2026-12-22 and 2026-12-25
-  (cutoff: the end of 2026-12-24). The redirect questions are answered. Two readings rest on a missing fetch and
-  stay `pending` until 14 days after their control: Bing's size cut, 2026-12-29 at 13:19Z, and the escapes on `rl300`
-  (2026-12-29 at 14:03Z for Bing, 2026-12-30 at 05:58Z for Google).
+  2026-12-14 (cutoff `2026-12-14T18:39Z`), 2026-12-17 (cutoff `2026-12-17T10:36Z`), 2026-12-22, 2026-12-25
+  (cutoff: the end of 2026-12-24) and 2026-12-31 (cutoff `2026-12-31T12:00Z`; Bing's size on `rl299` and the escapes on
+  `rl300` only). That was the last reading. A cell without evidence says "no evidence".
 - Hosts: only the lab hosts `rl294.turczynski.pl` to `rl300.turczynski.pl`, served by `cloudflare-edge`
   (`platform/edge-proxy/robots-lab.js`). No private-corpus host appears here.
 - Evidence: the edge access log, verified crawler addresses only. A user agent alone proves nothing.
@@ -118,13 +117,14 @@ Worker versions `9943b66d` (cloudflare-edge !152) and `aba8e703` (!153, which re
 ## Results
 
 Read on 2026-12-22 from ten-day `logs:query` captures per engine and host (`rl294` to `rl300`), and brought
-up to the end of 2026-12-24 on 2026-12-25. Times are UTC. No 14-day window is complete. Redirect and page requests are paired by crawler, host and time, without assuming
+up to the end of 2026-12-24 on 2026-12-25. Bing's size and the escapes were read again on 2026-12-31, when their
+14-day windows had ended. Times are UTC. Redirect and page requests are paired by crawler, host and time, without assuming
 the same client made both. Googlebot desktop fetched robots.txt and Googlebot smartphone fetched pages.
 
 | Engine | Redirects followed | Past the limit | Size cut | `%2A`, `%24` in a rule | Lone `%` |
 |---|---|---|---|---|---|
-| Google | 5, December 13, 14, 16, 20 and 21, 2026 | open on `rl297` and `rl296`, one date each; no page of `rl298` but `/` | `/s8/` fetched on 2026-12-14; documented as 500 KiB | pending | pending |
-| Bing | 10, December 15, 19, 21, 23 and 24, 2026 | open on `rl298`: `/p/` fetched on December 15, 19, 21 and 23 | `/s4/` fetched on four dates: the cut is before 512,000 bytes, or the file is ignored; which of the two is due on 2026-12-29 | pending | pending |
+| Google | 5, December 13, 14, 16, 20 and 21, 2026 | open on `rl297` and `rl296`, one date each; no page of `rl298` but `/` | `/s8/` fetched on 2026-12-14; documented as 500 KiB | `%24` does not match a raw `$`; `%2A` inconclusive | inconclusive |
+| Bing | 10, December 15, 19, 21, 23 and 24, 2026 | open on `rl298`: `/p/` fetched on December 15, 19, 21 and 23 | between 500,100 and 512,000 bytes: every pool from `/s4/` up fetched, none of `/s1/` to `/s3/` in 14 days | neither matches the raw character | no evidence |
 | Yandex | 4 on `rl295` and `rl297`, 2026-12-13 only | not measured | not measured | not measured | not measured |
 
 - **Google.** Googlebot requested `/robots.txt` and `/hop-1.txt` to `/hop-5.txt` on `rl295` (`09:52:57Z`), `rl296`
@@ -137,9 +137,8 @@ the same client made both. Googlebot desktop fetched robots.txt and Googlebot sm
   10:20:02Z and 20:05:29Z. On `rl298` neither `/p/` nor `/ok/` appeared.
 - **Google, size.** On `rl299` GoogleOther fetched `/s8/` on 2026-12-13 (`13:52Z`) and Googlebot fetched
   the same page on 2026-12-14 (`08:46Z`). If Googlebot used the file, the final rule at offset
-  1,099,985 did not stop it. This fits the documented 500 KiB. Googlebot has yet to fetch
-  either of the deciding pools,
-  `/s4/` (512,000) and `/s5/` (524,288).
+  1,099,985 did not stop it. This fits the documented 500 KiB. By 2026-12-31 Googlebot had fetched no other
+  `/sN/` page and no `/ok/` page, so the log says nothing more about its cut.
 - **Bing.** Bingbot followed all five and six redirects on `rl295` and `rl296` on 2026-12-14. On 2026-12-15 it
   reached `/hop-10.txt` on `rl297` (200 at 02:12:43Z) and `rl298` (301 at 03:45:36Z, 06:55:18Z and 10:07:02Z).
   On December 19, 21 and 23 it again reached the `200` on `rl297` (15:26:09Z, 10:43:39Z and 06:07:24Z).
@@ -155,12 +154,15 @@ the same client made both. Googlebot desktop fetched robots.txt and Googlebot sm
   | 2026-12-23 | 03:56:47, 04:11:36, 04:41:31 | 05:56:49 |
   | 2026-12-24 | 23:14:50, 23:27:34, 23:49:45 | not by the cutoff, ten minutes later |
 
-- **Bing, size.** On `rl299` Bingbot fetched `/s5/`, `/s7/` and `/s8/` on 2026-12-14, then both `/s4/` pages
-  and one `/s6/` page on 2026-12-15. The `/s4/` rule starts at zero-based offset 512,000, just beyond a
-  500 KiB window. A shorter window or an ignored file could also explain those fetches. Pools `/s1/` through
-  `/s3/` remain unfetched. Bingbot read robots.txt again on December 18, 21 and 23 and revisited
-  `/s4/` on December 19, 21 and 23. The `/ok/` fetch on December 14 alone cannot establish the lower
-  bound. The last higher pool to receive its first fetch was `/s6/` on December 15 at 13:19:10Z.
+- **Bing, size.** Bingbot reads a long file up to a point between 500,100 and 512,000 bytes and ignores the rules
+  after it. On `rl299` it read robots.txt on 2026-12-14 at 17:02:08Z and then fetched pages from every pool from `/s4/`
+  to `/s8/` and one `/ok/` page. The last of those pools to get its first fetch was `/s6/`, on 2026-12-15 at
+  13:19:10Z, so the 14 days ended on 2026-12-29 at 13:19:10Z. In them Bingbot read robots.txt six more times
+  (December 18, 21, 23, 25, 26 and 28), and by their end it had fetched pages of `/s4/` to `/s8/` 23 times. It
+  fetched none of the six pages under `/s1/`, `/s2/` and `/s3/`. So it does not ignore the file. It read the `/s3/`
+  rule, which starts at byte 500,100, and did not apply the `/s4/` rule, which starts at byte 512,000. A window of
+  500 KiB (512,000 bytes) fits; the exact byte is not measured. The upper bound rests on fetches, the lower one on
+  their absence.
 - **Yandex.** YandexBot requested `/robots.txt` and `/hop-1.txt` to `/hop-4.txt` on `rl297` (`09:52:17Z`) and on `rl295`
   (`09:52:33Z` and `09:52:34Z`, more than one chain), and never `/hop-5.txt`. So it did not reach the `200` behind five
   redirects, the number RFC 9309 asks crawlers to follow at least. It fetched `/` on both hosts within a second, and the
@@ -177,28 +179,49 @@ the same client made both. Googlebot desktop fetched robots.txt and Googlebot sm
 
 ### Escape observations on `rl300`
 
-These are requests, with all matching verdicts pending. Dates are in December 2026.
-Neither `/f/` target nor `/p/` appeared. The earliest readability checks below require
-continued coverage and the robots.txt reads in the reading rules.
+Read on 2026-12-31. The host is readable for both crawlers: neither fetched an `/f/` target or the `/p/` page within
+14 days of its first `/ok/` fetch, and each read robots.txt before and during those days.
 
-| Crawler | Targets fetched | Open controls fetched under `/g/` | First `/ok/` → earliest check (UTC) |
+| Crawler | First `/ok/` | 14 days ended | robots.txt reads in between |
 |---|---|---|---|
-| Googlebot | Dec 13 `/b/foo-$`, `/c/foo-%24x` | Dec 13 `file-*.html`, `foo-$`, `foo-%24`, `%25`. Dec 14 `%25`. Dec 22 `foo-$` | Dec 16 05:58:28.283 → Dec 30 05:58:28.283 |
-| Bingbot | Dec 14 `/b/foo-$`. Dec 15, 19, 21, 23 and 24 `/a/file-*.html` | Dec 14 `foo-%24`. Dec 15 `foo-$`, `file-*.html` | Dec 15 14:03:41.733 → Dec 29 14:03:41.733 |
-| YandexBot | none | none | no start |
+| Bingbot | 2026-12-15 14:03:41 | 2026-12-29 14:03:41 | 7 |
+| Googlebot | 2026-12-16 05:58:28 | 2026-12-30 05:58:28 | 10 |
+| YandexBot | none | no start | none |
 
-Googlebot read robots.txt on December 20 and again on December 22 at 13:51:42.739Z, then fetched
-`/g/foo-$` at 13:51:42.821Z. That raw dollar was in a control. Bingbot reread robots.txt and
-revisited `/ok/` on December 19, 20, 22 and 24. Its December 15 requests for `/d/` and `/g/` returned
-`404` and cannot stand in for the `%25` targets. Neither crawler supplied an escaped-star control.
+"Skipped" means: not fetched within 14 days of the crawler's first fetch of the `/g/` page with the same spelling. "No
+evidence" means that the crawler never fetched that `/g/` page either. Dates are in December 2026.
+
+| Rule | Target | Googlebot | Bingbot |
+|---|---|---|---|
+| `/a/file-%2A.html` | `/a/file-*.html` | skipped, inconclusive (below) | fetched Dec 15, 19, 21, 23, 24, 27: no match |
+| `/a/file-%2A.html` | `/a/file-%2A.html` | no evidence | no evidence |
+| `/a/file-%2A.html` | `/a/file-%2a.html` | no evidence | no evidence |
+| `/b/foo-%24` | `/b/foo-$` | fetched Dec 13, 28: no match | fetched Dec 14: no match |
+| `/b/foo-%24` | `/b/foo-%24` | skipped: match | skipped: match |
+| `/c/foo-$x` | `/c/foo-$x` | skipped: match | skipped: match |
+| `/c/foo-$x` | `/c/foo-%24x` | fetched Dec 13: no match | skipped, inconclusive (below) |
+| `/d/%$` | `/d/%25` | skipped, inconclusive (below) | no evidence |
+| `/e/%25$` | `/e/%25` | skipped: match | no evidence |
+
+YandexBot fetched no page here, so all its cells are "no evidence".
+
+- **What the fetches show.** A `%24` in a rule does not match a raw `$` for either crawler, and a `%2A` does not match
+  a raw `*` for Bingbot. That is not what RFC 9309 Figure 6 asks for, and it is what the vendored matchers do.
+- **Three cells are inconclusive.** The reading rule would call each a match, but a skip is weak here: Googlebot never
+  fetched two of the seven pages that no rule covers, and Bingbot three. GoogleOther fetched `/a/file-*.html` and
+  `/d/%25` under the same group, and Search Console's live test called `/d/%25` allowed (#126). For `/c/foo-%24x`,
+  Bingbot fetched its control once, and the vendored Bing matcher answers "allowed". This judgment was made after the
+  data was seen.
 
 GoogleOther, a separate token, fetched `/a/file-*.html`, `/b/foo-$`, `/c/foo-%24x` and `/d/%25`
 on December 13. Its `/g/` requests included `file-%2A.html`. It has no `/ok/` fetch of its own.
-Do not use these rows to fill Googlebot cells.
+Do not use these rows to fill Googlebot cells. The three Google-InspectionTool requests of December 26, 10:35Z to
+10:43Z, were our own live tests (#126) and are left out too.
 
 ### Other surfaces and limits
 
-The tool checks (Search Console, Bing's and Yandex's testers) are a separate tier and are also pending. Yandex's
+The tool checks (Search Console, Bing's and Yandex's testers) are a separate tier; the answers on record are in
+[reserved-escapes.md](reserved-escapes.md), "Per reader". Yandex's
 analyzer refused the one redirected robots.txt it was given (2026-11-27, `http` to `https` on `rl64`, error
 `ANALYZE_ROBOTSTXT__REDIRECT_NOT_SUPPORTED`; robotstxtyandex, `docs/PROBE_COLLECTION_DECISION_2026-11-27.md`), so for
 Yandex the redirect questions rest on its crawler's log.
