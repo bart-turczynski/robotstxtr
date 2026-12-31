@@ -41,10 +41,20 @@ render_validation_line <- function(bytes) {
 # `lines` are added to it, so a row may advise them (#226): past the smallest
 # limit, a reader refuses the file or leaves its end unread. The limits are
 # those of engine_reader_table_v1(). Each line counts with a CRLF, and one
-# more for a file that doesn't end in a line end.
-lines_fit_size_limits <- function(size, lines) {
+# more for a file that doesn't end in a line end. `bytes`: the lines' lengths,
+# where the caller has only those.
+lines_fit_size_limits <- function(size, lines,
+                                  bytes = nchar(lines, "bytes")) {
   limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
-  size + 2L + sum(nchar(lines, "bytes") + 2L) <= limit
+  size + 2 + sum(as.numeric(bytes) + 2) <= limit
+}
+
+# The bytes a line takes that repeats each of `rules`, for
+# lines_fit_size_limits(): copied whole, by `line_bytes`, the length of each
+# line of the file, or written as the messages show it, whichever is longer.
+repeated_rule_bytes <- function(rules, line_bytes) {
+  pmax(nchar(rules$type) + 2 + nchar(rules$value, "bytes"),
+       line_bytes[rules$line], na.rm = TRUE)
 }
 
 # --- Bytes of a line --------------------------------------------------------
