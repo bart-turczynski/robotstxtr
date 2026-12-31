@@ -239,6 +239,10 @@ test_that("the rfc9309 adapter answers no rows with no rows", {
   one <- match_rfc9309_v1(list(raw()), "https://example.com/", "FooBot")
   expect_identical(nrow(none), 0L)
   expect_identical(lapply(none, typeof), lapply(one, typeof))
+  # Names of the bodies are no part of the answer.
+  bodies <- list(raw(), charToRaw("User-agent: *"))
+  expect_identical(match_rfc9309_v1(setNames(bodies, c(NA, "a")), "/", "*"),
+                   match_rfc9309_v1(bodies, "/", "*"))
 })
 
 test_that("rfc9309 works out long URLs in smaller sets than short ones", {

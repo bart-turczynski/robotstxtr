@@ -1964,7 +1964,9 @@ match_rfc9309_v1 <- function(bodies, urls, product_tokens) {
   # value is valid UTF-8.
   text <- value
   Encoding(text) <- "UTF-8"
-  body_field <- function(f, type) vapply(shared, f, type)[groups$body_index]
+  body_field <- function(f, type) {
+    vapply(shared, f, type, USE.NAMES = FALSE)[groups$body_index]
+  }
   out <- data.frame(
     group_token = field("group_token"),
     matcher_status = rep("evaluated", n),
