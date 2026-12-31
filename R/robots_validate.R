@@ -14535,6 +14535,8 @@ render_resource_diagnostics <- function(groups, written = NULL,
   hit <- which(!is.na(pair))
   witness <- render_resource_witness(rules$value[at[hit]],
                                      end_anchor_fillers()$path[pair[hit]])
+  witness <- render_resource_retry(groups, at, hit, witness, written,
+                                   read$left, own)
   # The naming has a budget of its own, so readings that use theirs up
   # leave it whole; the work stays linear in the file.
   named <- render_resource_named(groups, at, hit, witness, written, budget)
@@ -14562,7 +14564,7 @@ render_resource_diagnostics <- function(groups, written = NULL,
                     held$out[k[[1L]]])
     render_resource_message(value[[1L]], line,
                             split(rules$line[more], for_whom), cap,
-                            pair[hit][k[[1L]]])
+                            witness[kept[k[[1L]]]])
   }
   out <- slash_open_rows(groups, at[hit], cap = 4L, message = message,
                          own = own, out = held$out)
@@ -14674,9 +14676,10 @@ render_resource_witness <- function(value, filler = "x") {
 
 # The filler readings of the candidates `at`, sharing `budget`: each filler
 # reads, in line order, the candidates every earlier filler read and left
-# unreported (render_resource_pass()). Returns list(pair, finished) as
+# unreported (render_resource_pass()). Returns list(pair, finished, left) as
 # end_anchor_reads() does: `pair`, the first filler that passed (NA when
-# none did), and `finished`, whether the candidate's reading is done.
+# none did), `finished`, whether the candidate's reading is done, and
+# `left`, what remains of the budget for render_resource_retry().
 render_resource_reads <- function(groups, at, written, budget) {
   fill <- end_anchor_fillers()$path
   rules <- groups$rules
@@ -14705,7 +14708,46 @@ render_resource_reads <- function(groups, at, written, budget) {
   if (k == length(fill)) {
     finished[todo] <- TRUE
   }
-  list(pair = pair, finished = finished)
+  list(pair = pair, finished = finished, left = budget)
+}
+
+# Keep a file that any crawler confirms. Where none does, try once more
+# on the budget left after all three passes, before naming other lines.
+# The usual own_step() then checks the chosen file and those lines together.
+render_resource_retry <- function(groups, at, hit, witness, written,
+                                  budget, own) {
+  rules <- groups$rules
+  agents <- groups$agents
+  group <- rules$group[at[hit]]
+  named <- agents$group[crawler_reader(agents$key) != "google"]
+  ask <- which(group %in% named)
+  if (length(ask) == 0L || budget <= 0) {
+    return(witness)
+  }
+  out <- own_left_out(own, agents, group[ask],
+                      own_claims(witness[ask], FALSE, rules$line[at[hit[ask]]]))
+  again <- ask[!is.na(out) & !own_some_left(own, agents, group[ask], out)]
+  if (length(again) == 0L) {
+    return(witness)
+  }
+  # Pick a letter absent from the rules or a number they never spell.
+  # End the number with a letter so adjacent stars keep it distinct.
+  used <- c(rules$value, witness[again])
+  fill <- if (!any(grepl("y", used, fixed = TRUE))) {
+    "y"
+  } else if (!any(grepl("z", used, fixed = TRUE))) {
+    "z"
+  } else {
+    numbers <- unlist(strsplit(used, "[^0-9]+", useBytes = TRUE))
+    paste0(setdiff(seq_len(length(numbers) + 1L), numbers)[[1L]], "a")
+  }
+  retry <- at[hit[again]]
+  path <- render_resource_witness(rules$value[retry], fill)
+  removed <- groups
+  removed$rules$empty[at] <- TRUE
+  read <- render_resource_pass(groups, removed, retry, path, written, budget)
+  witness[again[read$ok]] <- path[read$ok]
+  witness
 }
 
 # One filler's two readings of the candidates `at` on their `witness`
@@ -14999,16 +15041,15 @@ render_resource_lines <- function(rules, rule, written) {
 }
 
 # One row's text, in short sentences: the Disallow `value[1]` on `line[1]`
-# with its witness for filler `pair`, then the lines of the row's other
+# with its chosen `witness`, then the lines of the row's other
 # Disallows, `cap` at most, then a count: the rest of `line` and, by whom of
 # the row's crawlers they block (render_resource_who()), `more`. The value and
 # the witness are each elided past 40 bytes (query_parameter_cap()), so the
 # text is bounded whatever the file holds. A value is printable ASCII
 # (url_safe_path() leaves out control bytes, and the canonical value
 # escapes the rest), so it shows as is.
-render_resource_message <- function(value, line, more, cap, pair = 1L) {
+render_resource_message <- function(value, line, more, cap, witness) {
   some <- setdiff(names(more), "all")
-  witness <- render_resource_witness(value, end_anchor_fillers()$path[pair])
   paste0(
     sprintf("The Disallow on line %d ('%s') blocks '%s'.", line[[1L]],
             query_parameter_cap(value, 40L),

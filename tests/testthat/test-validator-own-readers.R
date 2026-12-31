@@ -1237,6 +1237,42 @@ test_that("a `*` rule of Bingbot's own group is no news about Bing", {
   expect_no_match(message, "On Bing", fixed = TRUE)
 })
 
+test_that("a page file is blocked on the crawler's own reading (#258)", {
+  code <- "rule_render_resource_blocked"
+  body <- function(...) {
+    yandex_names_body("User-agent: yandeximages", "Disallow: /a/*.css$", ...)
+  }
+  row <- function(txt) {
+    rows <- yandex_names_rows(txt, code)
+    expect_identical(rows$line, 1L)
+    rows$message
+  }
+  for (allow in c("Allow: /a/x.css", "Allow: /a/x*css")) {
+    txt <- body(allow)
+    expect_identical(yandex_names_answer(txt, "/a/x.css", "YandexImages"),
+                     "allow 3")
+    expect_identical(yandex_names_answer(txt, "/a/y.css", "YandexImages"),
+                     "disallow 2")
+    expect_match(row(txt), "blocks '/a/y.css'", fixed = TRUE)
+  }
+  # Another folder's file does not displace a file that both readers block.
+  txt <- body("Allow: /b/x.css", "Allow: /a/y*css")
+  expect_identical(yandex_names_answer(txt, "/a/x.css", "YandexImages"),
+                   "disallow 2")
+  expect_match(row(txt), "blocks '/a/x.css'", fixed = TRUE)
+  mixed <- paste0("User-agent: Googlebot\n", body("Allow: /a/x.css"))
+  message <- row(mixed)
+  expect_match(message, "blocks '/a/x.css'", fixed = TRUE)
+  expect_match(message, "but not for 'yandeximages'", fixed = TRUE)
+
+  txt <- body("Allow: /a/x.css", "Allow: /a/y*css", "Disallow: /a/*.css")
+  expect_match(row(txt), fixed = TRUE,
+               "blocks '/a/z.css'. The Disallow on line 5 does the same.")
+  txt <- body("Allow: /a/x.css", "Allow: /a/y.css", "Allow: /a/z.css")
+  expect_match(row(txt), "blocks '/a/[^xyz]+[.]css'")
+  expect_equal(nrow(yandex_names_rows(body("Allow: /a/*.css"), code)), 0L)
+})
+
 test_that("a row names every line that blocks the page's file (#120)", {
   code <- "rule_render_resource_blocked"
   txt <- yandex_names_body("User-agent: YandexAdditionalBot", "Disallow: /*.js",
