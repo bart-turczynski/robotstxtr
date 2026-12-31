@@ -509,6 +509,15 @@ readable_body <- function(body, body_truncated) {
 
 # --- Retry-After (ROBO-cthdyvlk) ---------------------------------------------
 
+# trimws(x, whitespace = "[ \t]") in linear time (#227). trimws() tries its
+# right-hand pattern from every blank of an inner run, each time to the run's
+# end; the lookbehind lets it start only where a run starts, which is where
+# its leftmost match is anyway, so every result is the same.
+trim_blanks <- function(x) {
+  x <- sub("^[ \t]+", "", x, perl = TRUE)
+  sub("(?<![ \t])[ \t]+$", "", x, perl = TRUE)
+}
+
 # The delay a Retry-After field value asks for, in seconds (RFC 9110 section
 # 10.2.3): `delay-seconds` (1*DIGIT) as is, or an HTTP-date less `reference`,
 # the response's own Date when it carries a valid one, else `fetched_at`
@@ -519,7 +528,7 @@ retry_after_delay <- function(value, date, fetched_at) {
   if (length(value) != 1L || is.na(value)) {
     return(NA_real_)
   }
-  value <- trimws(value, whitespace = "[ \t]")
+  value <- trim_blanks(value)
   if (grepl("^[0-9]+$", value)) {
     return(as.double(value))
   }
@@ -543,7 +552,7 @@ retry_after_delay <- function(value, date, fetched_at) {
 # would lie more than 50 years past `now` (seconds since the epoch) is the
 # most recent past year with those digits.
 http_date_seconds <- function(x, now) {
-  x <- trimws(x, whitespace = "[ \t]")
+  x <- trim_blanks(x)
   forms <- http_date_forms()
   for (name in names(forms)) {
     m <- regmatches(x, regexec(forms[[name]]$pattern, x, perl = TRUE))[[1L]]
