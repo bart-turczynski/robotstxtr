@@ -1883,8 +1883,10 @@ listing several rules names each line once, with the rules it serves
 (\verb{'Disallow: /a?' for lines 2 and 3}); past five rules, or where
 a listed rule has no line to show, it gives the pattern once. A rule
 that gets \code{rule_cut_by_nul} gets no line, since what the file meant past
-the NUL is unknown, and a row of such rules alone names none. A line is
-named where Google's matcher, reading the merged rules of a crawler the
+the NUL is unknown, and a row of such rules alone names none. No row names
+a line in a file that the lines of all these rows could take past 500,000
+bytes, the smallest size limit of a reader (\code{file_over_size_limit}). A line
+is named where Google's matcher, reading the merged rules of a crawler the
 group names with that line added, disallows the rule's query URL for at
 least one of those crawlers. Where an Allow at least as long keeps it
 allowed (\verb{Allow: /x?} with \verb{Disallow: /x$}), the row names that Allow

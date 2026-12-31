@@ -600,8 +600,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # (ROBO-nzcvlsvk). A rule a NUL cuts is read as Google cuts it, and its
   # row names no line to add (ROBO-yhkaugan).
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
-    groups, written = written, budget = budget, nul_cut = nul_cut,
-    own = own
+    groups, size = length(doc$stored_bytes), written = written,
+    budget = budget, nul_cut = nul_cut, own = own
   )))
   # An Allow that ends in `$` under a full block, which opens its path without a
   # query only (#41).
