@@ -239,3 +239,71 @@ test_that("the first row counts every line the RFC reader ignores (#133)", {
   expect_length(grep("other cut User-agent line", rows$message, fixed = TRUE),
                 1L)
 })
+
+# --- A name that is not valid UTF-8 beside a rule without effect (#234) -------
+
+# Groups of names, each a name or its bytes, with one rule each.
+uac_bytes <- function(...) {
+  line <- function(name) {
+    c(charToRaw("User-agent: "), if (is.raw(name)) name else charToRaw(name),
+      as.raw(0x0a))
+  }
+  unlist(lapply(list(...), function(group) {
+    names <- group[-length(group)]
+    c(unlist(lapply(names, line)), charToRaw(group[[length(group)]]),
+      as.raw(0x0a))
+  }))
+}
+
+test_that("a name that is not valid UTF-8 does not stop the validator", {
+  foo <- function(byte, name = "Foo") c(charToRaw(name), as.raw(byte))
+  # The Disallow in the first group loses to the Allow in the second one. The
+  # row says to keep the line where the two groups name other crawlers.
+  three <- function(a, b) {
+    uac_bytes(list(a, "Foo", "Disallow: /"), list("Foo", b, "Allow: /"),
+              list("Foo", "Foo\u00fc", "Disallow: /"))
+  }
+  cases <- list(
+    one = list(uac_bytes(list(foo(0xff), "Foo", "Disallow: /"),
+                         list("Foo", "Allow: /")), keep = TRUE),
+    same = list(three(foo(0xff), foo(0xff)), keep = FALSE),
+    other_case = list(three(foo(0xff), foo(0xff, "FOO")), keep = FALSE),
+    other_byte = list(three(foo(0xff), foo(0xfe)), keep = TRUE),
+    # The bytes of a character, and one of its bytes alone.
+    valid = list(three(foo(0xc3), foo(c(0xc3, 0xbc))), keep = TRUE)
+  )
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old))
+  for (locale in c(old, "C")) {
+    Sys.setlocale("LC_CTYPE", locale)
+    for (name in names(cases)) {
+      body <- cases[[name]][[1L]]
+      d <- robots_validate_text(body)$diagnostics
+      row <- d[d$code == "disallow_tied_by_allow" & d$line == 3L, ]
+      expect_identical(nrow(row), 1L, info = name)
+      expect_identical(grepl("Keep the line", row$message, fixed = TRUE),
+                       cases[[name]]$keep, info = name)
+      expect_identical(robots_inspect_user_agents(body)$body, body, info = name)
+    }
+  }
+})
+
+test_that("a name, a key or a rule can hold U+FFFE or U+FFFF", {
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old))
+  for (locale in c(old, "C")) {
+    Sys.setlocale("LC_CTYPE", locale)
+    for (last in as.raw(c(0xbe, 0xbf))) {
+      odd <- c(as.raw(c(0xef, 0xbf)), last)
+      body <- c(charToRaw("User-agent: GPTBot"), odd,
+                charToRaw("\nDisallow: /\nX"), odd,
+                charToRaw(": abc\nDisallow: /A"), odd, as.raw(0x0a))
+      expect_true("user_agent_cut" %in%
+                    robots_validate_text(body)$diagnostics$code)
+      expect_identical(nrow(robots_inspect_user_agents(body)$declarations), 1L)
+      expect_identical(robots_parse_text(body)$other_lines$line, 3L)
+      ai <- robots_ai_crawlers_v1(body)$coverage
+      expect_identical(ai$url_decision[ai$token == "GPTBot"], "disallow")
+    }
+  }
+})

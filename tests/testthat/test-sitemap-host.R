@@ -21,6 +21,37 @@ test_that("empty, malformed and non-HTTP Sitemap URLs trigger diagnostics", {
           "unsupported_sitemap_scheme")
 })
 
+test_that("a Sitemap host that is a number is the IPv4 address it means", {
+  # The WHATWG URL Standard's IPv4 parser: hexadecimal, octal and decimal parts,
+  # and a last part that fills the bytes that are left.
+  hosts <- c(
+    "127.1" = "127.0.0.1", "127.0.1" = "127.0.0.1", "0x7f.1" = "127.0.0.1",
+    "0177.0.0.1" = "127.0.0.1", "2130706433" = "127.0.0.1",
+    "0x7f000001" = "127.0.0.1", "10.1" = "10.0.0.1", "0" = "0.0.0.0",
+    "169.254.43518" = "169.254.169.254", "0xa9fea9fe" = "169.254.169.254"
+  )
+  values <- sprintf("http://%s/s.xml", names(hosts))
+  rows <- sm_rows(
+    paste0("User-agent: *\nAllow: /\n",
+           paste0("Sitemap: ", values, "\n", collapse = "")),
+    "sitemap_internal_host"
+  )
+  expect_identical(rows$line, seq_along(hosts) + 2L)
+  for (i in seq_along(hosts)) {
+    said <- sprintf("host '%s' is an IP address", hosts[[i]])
+    expect_match(rows$message[[i]], said, fixed = TRUE)
+    # The check of one value reads it as the check of all of them does.
+    one <- sitemap_value_diagnostic(values[[i]])
+    expect_identical(one$code, "sitemap_internal_host", info = values[[i]])
+    expect_match(one$message, said, fixed = TRUE)
+  }
+  # A number that is no address is no host.
+  for (host in c("256.1.1.1", "4294967296", "1.2.3.4.5", "foo.0x10")) {
+    sm_rows(paste0("User-agent: *\nAllow: /\nSitemap: http://", host,
+                   "/s.xml\n"), "invalid_sitemap_url")
+  }
+})
+
 test_that("internal/private Sitemap hosts and cross-site sitemaps fire", {
   for (host in c("http://127.0.0.1/s.xml", "http://localhost/s.xml",
                  "http://10.0.0.1/s.xml")) {

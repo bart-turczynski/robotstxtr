@@ -427,7 +427,9 @@ groups_named_alike <- function(groups, views, at) {
     return(logical())
   }
   agents <- groups$agents
-  names <- vapply(split(ascii_lower(agents$value), agents$group), function(x) {
+  # By their bytes: a value that is not valid UTF-8 is no text to chartr().
+  value <- ascii_case_bytes(agents$value, "A")
+  names <- vapply(split(value, agents$group), function(x) {
     paste(sort(unique(x), method = "radix"), collapse = "\n")
   }, "")
   before <- findInterval(at, agents$line)

@@ -7178,23 +7178,27 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
     names = vapply(written, function(x) ai_training_name(x[[1L]]), "")
   )
   row <- which(!line[later] %in% owned | !is.na(short[later]) | nzchar(said))
-  # The crawlers each group names.
+  # The crawlers each group names, by row, and the rank of a token's first
+  # group that names others than its first one: from there on, its groups do not
+  # all name the same crawlers.
   named <- vapply(split(id, group), function(x) {
     paste(sort(unique(x)), collapse = "\n")
   }, "")
-  named[] <- match(named, named)
+  named <- match(named, named)[match(group, names(named))]
+  others_from <- lapply(by_id, function(rows) {
+    match(TRUE, named[rows] != named[[rows[[1L]]]])
+  })
   message <- vapply(row, function(k) {
     i <- later[[k]]
-    earlier <- by_id[[id[[i]]]]
-    earlier <- earlier[seq_len(rank[[i]] - 1L)]
+    n <- rank[[i]] - 1L
     bing <- bing_apart[[k]]
     repeated_group_message(
       if (global[[i]]) "*" else token[[i]], line[[i]],
       if (!global[[i]]) ai_training_name(written[[id[[i]]]][[1L]]),
-      line[earlier], cap, splits[[k]],
+      line[by_id[[id[[i]]]][seq_len(min(cap, n))]], n, splits[[k]],
       if (!is.null(bing)) bing_crawler_labels[[bing]],
       claude_user,
-      length(unique(named[as.character(group[c(earlier, i)])])) > 1L,
+      isTRUE(rank[[i]] >= others_from[[id[[i]]]]),
       said[[k]]
     )
   }, "")
@@ -7215,15 +7219,15 @@ bing_crawler_of_ids <- function(groups, agents, id) {
 }
 
 # The user_agent_repeated_group message for the User-agent value `token` on
-# line `at`, which names `crawler`, NULL for a `*` line. `earlier`: the lines
-# naming it in earlier groups. `splits`: per engine but Google, whether it
-# does not merge these groups. `bing_apart`: the Bing crawler that does not
-# follow every one of them, or NULL. `tie`: repeated_tie_sentences(), or "".
-repeated_group_message <- function(token, at, crawler, earlier, cap, splits,
+# line `at`, which names `crawler`, NULL for a `*` line. `shown`: the first of
+# the `n` lines naming it in earlier groups. `splits`: per engine but Google,
+# whether it does not merge these groups. `bing_apart`: the Bing crawler that
+# does not follow every one of them, or NULL. `tie`: repeated_tie_sentences(),
+# or "".
+repeated_group_message <- function(token, at, crawler, shown, n, splits,
                                    bing_apart, claude_user, shared,
                                    tie = "") {
-  shown <- earlier[seq_len(min(cap, length(earlier)))]
-  several <- length(earlier) > 1L
+  several <- n > 1L
   limited <- any(splits)
   merge <- if (limited) {
     paste(joined_and(c("Google", names(splits)[!splits]), 0L),
@@ -7263,7 +7267,7 @@ repeated_group_message <- function(token, at, crawler, earlier, cap, splits,
     paste0("`User-agent: %s` (line %d) names %s, as %s %s in %s already ",
            "%s. %s, so %s%s the rules of %s together. %s"),
     ai_training_name(token), at, crawler, if (several) "lines" else "line",
-    joined_and(as.character(shown), length(earlier) - length(shown)),
+    joined_and(as.character(shown), n - length(shown)),
     if (several) "earlier groups" else "an earlier group",
     if (several) "do" else "does", merge,
     if (!is.null(bing_apart)) "on Google " else if (limited) "there " else "",
