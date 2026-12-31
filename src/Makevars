@@ -90,7 +90,6 @@ OBJECTS = \
 	directive_lexer.o \
 	parser_ir.o \
 	physical_line_scanner.o \
-	policy_engine.o \
 	policy.o \
 	version.o \
 	access_grouping.o \

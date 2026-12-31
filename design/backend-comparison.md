@@ -14,7 +14,9 @@ Since 2026-12-26 it vendors robotstxtbing 0.5.0 (#127, #76): a dot or a digit af
 `User-agent` lines and a single word does not, and `€`, `’` and `Đ` make a rule
 match nothing.
 It also vendors robotstxtyandex 0.5.0 (#93), where `YandexAdditionalBot` selects
-groups by a ranked list of names, `YandexAdditionalBot/1.0` first.
+groups by a ranked list of names, `YandexAdditionalBot/1.0` first, and since
+2026-12-31 0.6.0 (#203), which skips a line with no colon between two
+`User-agent` lines.
 
 robotstxtr can read a robots.txt file with Google's own matcher or with one of
 two independent libraries that imitate Bing and Yandex. This page says where

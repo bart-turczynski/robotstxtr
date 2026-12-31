@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-29.1`
+- Schema revision: `2026-12-31.1`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -138,6 +138,10 @@ Schema revision `2026-12-29.1` adds `redirect-body` to the values of
 robotstxtr makes can get it (`engine-profiles.md` section 2). No column, type or
 order changed.
 
+Schema revision `2026-12-31.1` (#203) publishes a new matcher and profile
+revision of the Yandex library, which skips a line without a colon between two
+`User-agent` lines. No column, type or order changed.
+
 ## Redirect limit and connect timeout
 
 Schema revision `2026-12-23.1` (ADR 0001 §4, amended 2026-12-23) adds
@@ -251,11 +255,11 @@ below).
 
 The Yandex matcher backend is `available` (as of schema revision
 `2026-07-18.2`). It decides its recorded Yandex vendor profiles
-(profile `yandex-0.3.0`) as recorded and, since schema revision
+(profile `yandex-0.4.0`) as recorded and, since schema revision
 `2026-12-07.1`, any other token by the core's generic mode, labeled
 `project_behavior`. It never falls back to Google. Its backend revision is
 the composed, byte-frozen
-`robotstxtyandex/0.5.0+payload.<commit>;profile=yandex-0.3.0;corpus=<rev>;evidence=<sha>;profile-source=<rev>`
+`robotstxtyandex/0.6.0+payload.<commit>;profile=yandex-0.4.0;corpus=<rev>;evidence=<sha>;profile-source=<rev>`
 string, byte-equal to `inst/vendor/robotstxtyandex/MANIFEST.dcf`'s
 `MatcherRevision`. The separately inspectable library/payload/profile/corpus/
 evidence/profile-source fields are published as
