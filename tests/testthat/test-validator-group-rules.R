@@ -2017,6 +2017,12 @@ test_that("an Allow of some paths leaves the row on a full block (#235)", {
                fixed = TRUE)
   expect_identical(answers(replace(two, 4L, "Disallow:")), split)
   expect_identical(answers(replace(two, 4:5, "Disallow:")), rep("allow", 3L))
+  # No advice where a reader has other groups: Yandex cuts `b` off at line 6.
+  apart <- vg_split(paste("User-agent: a | Disallow: | Disallow: / |",
+                          "User-agent: b | Foobar baz | # x | User-agent: a |",
+                          "Disallow: | Disallow: /"))
+  expect_match(vg_text(apart, code)[[1L]], paste("blocks nothing.", vg_apart),
+               fixed = TRUE)
   # An Allow of every path opens the site for every reader.
   for (value in c("/", "/*", "*")) {
     lines <- c("User-agent: a", "Disallow:", paste("Allow:", value),

@@ -1505,7 +1505,9 @@ Bing's own crawlers obey, the message says where Bingbot or AdIdxBot
 does not follow every one of the groups, or is not blocked. Where Bing or
 Yandex, as it parses the file, does not give the crawler the rules of those
 groups, or the full block and the empty \verb{Disallow:}, the message leaves that
-engine out and gives no advice. The advice on a full block and an empty
+engine out and gives no advice. An \code{empty_disallow_with_full_block} message
+gives none either where a matcher groups the file's User-agent lines
+otherwise than Google's. The advice on a full block and an empty
 \verb{Disallow:} says what to write in place of a line and never to delete it, as
 the User-agent lines of a group left without a rule join the next group (RFC
 9309 section 2.2.1). A repeat is

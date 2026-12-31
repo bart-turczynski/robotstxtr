@@ -1618,7 +1618,9 @@ NULL
 #' does not follow every one of the groups, or is not blocked. Where Bing or
 #' Yandex, as it parses the file, does not give the crawler the rules of those
 #' groups, or the full block and the empty `Disallow:`, the message leaves that
-#' engine out and gives no advice. The advice on a full block and an empty
+#' engine out and gives no advice. An `empty_disallow_with_full_block` message
+#' gives none either where a matcher groups the file's User-agent lines
+#' otherwise than Google's. The advice on a full block and an empty
 #' `Disallow:` says what to write in place of a line and never to delete it, as
 #' the User-agent lines of a group left without a rule join the next group (RFC
 #' 9309 section 2.2.1). A repeat is
@@ -7949,7 +7951,8 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
                            on, any(known$longer_in[gs])),
-    if (on$bing && on$yandex) {
+    # A changed line does the same for every reader only in the same groups.
+    if (on$bing && on$yandex && on$alike) {
       sprintf(
         " If %s meant to be let in, %s; if %s meant to be kept out%s, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
