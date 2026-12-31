@@ -227,7 +227,7 @@ test_that("only a folder with a plain path gets advice", {
   # They get a row of their own beside folders with advice.
   rows <- ix_rows(ix_body("User-agent: *", "Disallow: /",
                           "Allow: /d/index.html", "Allow: /a%2Fb/index.html"))
-  expect_identical(grepl("To open", rows$message), c(TRUE, FALSE))
+  expect_identical(grepl("To open", rows$message, fixed = TRUE), c(TRUE, FALSE))
 })
 
 test_that("no advice opens or closes more than the folder", {
@@ -251,7 +251,8 @@ test_that("no advice opens or closes more than the folder", {
     label <- file[[1L]][[2L]]
     expect_length(message, 1L)
     expect_no_match(message, "Disallow: ", fixed = TRUE, label = label)
-    expect_identical(grepl("To open", message), file[[3L]], label = label)
+    expect_identical(grepl("To open", message, fixed = TRUE), file[[3L]],
+                     label = label)
     if (file[[3L]]) {
       said <- regmatches(message, gregexpr("(?<=`)Allow: [^`]*(?=`)", message,
                                            perl = TRUE))[[1L]]
