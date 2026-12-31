@@ -287,3 +287,23 @@ test_that("a name that is not valid UTF-8 does not stop the validator", {
     }
   }
 })
+
+test_that("a name, a key or a rule can hold U+FFFE or U+FFFF", {
+  old <- Sys.getlocale("LC_CTYPE")
+  on.exit(Sys.setlocale("LC_CTYPE", old))
+  for (locale in c(old, "C")) {
+    Sys.setlocale("LC_CTYPE", locale)
+    for (last in as.raw(c(0xbe, 0xbf))) {
+      odd <- c(as.raw(c(0xef, 0xbf)), last)
+      body <- c(charToRaw("User-agent: GPTBot"), odd,
+                charToRaw("\nDisallow: /\nX"), odd,
+                charToRaw(": abc\nDisallow: /A"), odd, as.raw(0x0a))
+      expect_true("user_agent_cut" %in%
+                    robots_validate_text(body)$diagnostics$code)
+      expect_identical(nrow(robots_inspect_user_agents(body)$declarations), 1L)
+      expect_identical(robots_parse_text(body)$other_lines$line, 3L)
+      ai <- robots_ai_crawlers_v1(body)$coverage
+      expect_identical(ai$url_decision[ai$token == "GPTBot"], "disallow")
+    }
+  }
+})

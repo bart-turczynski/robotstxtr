@@ -1,5 +1,5 @@
 # Locale-independent ASCII lowercase (SEOR-tldlaxgq; modeled on pslr's
-# R/ascii.R, the same code as sitemapr's R/ascii.R).
+# R/ascii.R; the code is sitemapr's, but for U+FFFE and U+FFFF).
 #
 # Base R's tolower() follows the session's LC_CTYPE. Under a Turkish or Azeri
 # locale on glibc, "I" lowercases to the dotless "ı", so a comparison on a
@@ -15,9 +15,10 @@ ascii_lower <- function(x) {
   ascii_case(x, LETTERS, letters)
 }
 
-# chartr(), in time in line with the length of the text. Its own time grows with
-# the square of the length of an element that has the UTF-8 mark, so the long
-# ones of these go by their bytes, in ascii_case_bytes().
+# chartr(), in time in line with the length of the text, and with U+FFFE and
+# U+FFFF as any other character. Its own time grows with the square of the
+# length of an element that has the UTF-8 mark, so the long ones of these go by
+# their bytes, in ascii_case_bytes(), and so do those with one of the two.
 ascii_case <- function(x, from, to) {
   chars <- function(x) {
     chartr(paste(from, collapse = ""), paste(to, collapse = ""), x)
@@ -26,34 +27,33 @@ ascii_case <- function(x, from, to) {
   if (!is.character(x)) {
     x <- as.character(x)
   }
-  long <- long_utf8(x)
-  if (length(long) == 0L) {
+  at <- utf8_by_bytes(x)
+  if (length(at) == 0L) {
     return(chars(x))
   }
   # Without its attributes, `x` can't have a class with a `[<-` of its own.
   kept <- attributes(x)
   attributes(x) <- NULL
-  text <- x[long]
+  text <- x[at]
   # Any text with the UTF-8 mark decides how chartr() reads the other elements.
-  x[long] <- "\u00fc"
+  x[at] <- "\u00fc"
   x <- chars(x)
-  x[long] <- ascii_case_bytes(text, from[[1L]])
+  x[at] <- ascii_case_bytes(text, from[[1L]])
   attributes(x) <- kept
   x
 }
 
-# The places of the elements over 1,000 bytes that have the UTF-8 mark and that
-# chartr() reads. It refuses invalid UTF-8, and also U+FFFE and U+FFFF, which
-# validUTF8() accepts.
-long_utf8 <- function(x) {
+# The places of the elements that have the UTF-8 mark, are valid, and are over
+# 1,000 bytes or hold U+FFFE or U+FFFF.
+utf8_by_bytes <- function(x) {
   # attributes() doesn't bring back what makes an S4 object one.
   if (isS4(x)) {
     return(integer())
   }
-  long <- which(Encoding(x) == "UTF-8" & nchar(x, type = "bytes") > 1000L)
-  text <- as.vector(unclass(x))[long]
-  refused <- grepl("\\xef\\xbf[\\xbe\\xbf]", text, perl = TRUE, useBytes = TRUE)
-  long[validUTF8(text) & !refused]
+  at <- which(Encoding(x) == "UTF-8")
+  text <- as.vector(unclass(x))[at]
+  odd <- grepl("\\xef\\xbf[\\xbe\\xbf]", text, perl = TRUE, useBytes = TRUE)
+  at[validUTF8(text) & (odd | nchar(text, type = "bytes") > 1000L)]
 }
 
 # UTF-8 text with the 26 ASCII letters from `first` on in the other case. No

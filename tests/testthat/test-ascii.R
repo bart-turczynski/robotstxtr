@@ -52,11 +52,21 @@ test_that("a long text gives what chartr() gives", {
                    fold(ascii_chartr, c(long, unmarked)))
   Sys.setlocale("LC_CTYPE", old)
 
-  # Text that chartr() refuses is refused still.
+  # Text that is not valid UTF-8 is refused still.
   invalid <- paste0(strrep("Z", 2000), "\xff")
   Encoding(invalid) <- "UTF-8"
   expect_error(ascii_lower(c(long, invalid)))
-  expect_error(ascii_lower(paste0(long, "\uffff")))
+})
+
+test_that("U+FFFE and U+FFFF are text like any other", {
+  for (odd in c("\ufffe", "\uffff")) {
+    x <- c("Ab", NA, paste0("X", odd, "Y\u00c4"), "\u00c4B")
+    want <- c("ab", NA, paste0("x", odd, "y\u00c4"), "\u00c4b")
+    expect_identical(ascii_lower(x), want)
+    expect_identical(Encoding(ascii_lower(x)), Encoding(want))
+    long <- strrep(x[[3L]], 1000)
+    expect_identical(ascii_lower(long), strrep(want[[3L]], 1000))
+  }
 })
 
 test_that("a long text outside ASCII changes case in linear time", {
