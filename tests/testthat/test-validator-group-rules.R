@@ -1420,7 +1420,7 @@ test_that("the byte-order mark row reads line 1 as the crawler it names", {
     expect_no_match(text(line, "Disallow: /x"), lost, fixed = TRUE)
     expect_match(text(line, "Disallow: /x"), paste(
       "only Bingbot and AdIdxBot read it as `User-agent`, and it names",
-      "neither, so nothing is lost now"
+      "neither, but a User-agent or Sitemap line put there would be lost."
     ), fixed = TRUE, info = line)
   }
   # Bingbot reads line 2 as a User-agent line.

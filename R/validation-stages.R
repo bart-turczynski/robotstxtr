@@ -1162,8 +1162,8 @@ report_size_limits <- function(doc, log) {
         "Bing matcher stops there too: Bing documents no limit, but Bingbot",
         "was observed to stop somewhere from 500,100 to 512,000 bytes. The",
         "rows about groups and rules speak of the lines up to there, for every",
-        "crawler; a row on a later line says how that line is written, not",
-        "what Google or Bing does with it."
+        "crawler; a row on a later line says how that line is written, or what",
+        "a matcher that reads it does, not what Google or Bing does with it."
       ), size(google_body_limit()), unread[[1L]] - 1L)
     },
     if (doc$over_window) {

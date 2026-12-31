@@ -76,6 +76,21 @@ test_that("no row takes a line past the window for one Bing reads (#238)", {
   expect_identical(unique(read$group_token), "*")
 })
 
+test_that("no advice to rewrite an Allow moves it past the window (#238)", {
+  fill <- function(size, head, tail) {
+    left <- size - nchar(head) - nchar(tail)
+    paste0(head, sl_pad(left %/% 100L - 1L), "#",
+           strrep("x", 98L + left %% 100L), "\n", tail)
+  }
+  # The colon would push the last line out of what Google and Bing read.
+  tied <- function(size) {
+    rows <- sl_rows(fill(size, "User-agent: *\nDisallow: /ab\n", "Allow /ab"))
+    rows$message[rows$code == "disallow_tied_for_some"]
+  }
+  expect_match(tied(511999L), "write line [0-9]+ as `Allow: /ab`")
+  expect_no_match(tied(512000L), "To open it for all of them")
+})
+
 test_that("the file made of a Bing group's rules fits Bing's window (#238)", {
   # 16,000 rules of 31 bytes: a blank more in each would pass the limit.
   rules <- paste0("Allow:/", sprintf("%023d", 1:16000), "\n", collapse = "")

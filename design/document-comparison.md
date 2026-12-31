@@ -549,8 +549,8 @@ colon-less lines that no other token does (ROBO-tteivedo, #86). Its
 `bing_other` for any other token (#96); the first two agree since
 robotstxtbing 0.4.0 but for the groups their tokens select, and stay apart
 since a later release may part them. A document Bing evaluates has a view
-under each. Each is over the whole body (the core has
-no window; a body over a parse limit has no inventory: `view_status`
+under each. Each is over the complete lines of the first 512,000 bytes, as
+Google's is (#238; a body over a parse limit has no inventory: `view_status`
 `not_parsed` in the inventory, its cells not evaluated, so the comparator
 declines it), grouped by Bing's rules, not Google's (rule 2a's sealed
 runs, a Crawl-delay ending a stacked run, an empty User-agent starting no

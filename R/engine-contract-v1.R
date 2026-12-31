@@ -2613,7 +2613,7 @@ engine_policy_table_v1 <- function() {
 #' <https://gitlab.com/bart-turczynski/robotstxtr>):
 #' `readers`, one row per reader with its ruleset, backend, default and
 #' measured token, whether it takes `catch_all = TRUE`, URL steps, body
-#' limit and its source (`"google"`,
+#' limit and its source (`"google"`, `"bing"`,
 #' `"yandex"`, `"rfc9309"` or `"claude"`; the `"claude"` row's 500,000 bytes
 #' is a refusal limit over which the whole host is disallowed, and the
 #' `"chatgpt"` and `"gemini"` rows

@@ -201,8 +201,8 @@ NULL
 #'     AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
 #'     a group neither selects, or before any User-agent line, gets no
 #'     row, and neither does any rule of a body the package's Bing parser
-#'     refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
-#'     field names (a
+#'     refuses, such as one with more than 16,384 access rules. Nor does a
+#'     rule past the first 512,000 bytes. Reads Bing's field names (a
 #'     misspelled one such as \code{Disalow}, or a line with no colon, only
 #'     where Bingbot or AdIdxBot
 #'     obeys it, in a group that crawler follows; the message names it),
@@ -1198,7 +1198,9 @@ NULL
 #'     codes above read the lines up to there and no later one, also where they
 #'     speak of another crawler. The package's Bing matcher stops there too:
 #'     Bing documents no limit, but Bingbot was observed to stop somewhere from
-#'     500,100 to 512,000 bytes (one host, December 2026). Yandex documents a
+#'     500,100 to 512,000 bytes (one host, December 2026). A row on a later
+#'     line says how that line is written, or what a matcher that reads it
+#'     does. Yandex documents a
 #'     limit of 500 KB. Claude-User was
 #'     observed to fetch no page of a site whose file is over 500,000 bytes, so
 #'     above that size no row says what it may fetch. No
@@ -15471,21 +15473,19 @@ byte_order_mark_other_cost <- function(bare, line1, only) {
     }
     sprintf(paste0(
       "; line 1 holds %s line before any User-agent line, which applies ",
-      "to no crawler with or without the mark (rule_without_user_agent), so ",
-      "the mark loses nothing now, but a User-agent or Sitemap line put ",
-      "there would be lost."
+      "to no crawler with or without the mark (rule_without_user_agent), ",
+      "but a User-agent or Sitemap line put there would be lost."
     ), label)
   } else if (!is.null(only)) {
     sprintf(paste0(
       "; even without the mark, this line would bind no crawler for that ",
-      "tester: only %s it as `User-agent`, and it names %s, so ",
-      "nothing is lost now, but a User-agent or Sitemap line put there ",
-      "would be."
+      "tester: only %s it as `User-agent`, and it names %s, but a ",
+      "User-agent or Sitemap line put there would be lost."
     ), only, if (bare$both) "neither" else "another crawler")
   } else {
     paste0("; even without the mark, that tester would read no crawler ",
-           "name, rule or sitemap on line 1, so nothing is lost now, but a ",
-           "User-agent or Sitemap line put there would be.")
+           "name, rule or sitemap on line 1, but a User-agent or Sitemap ",
+           "line put there would be lost.")
   }
 }
 
