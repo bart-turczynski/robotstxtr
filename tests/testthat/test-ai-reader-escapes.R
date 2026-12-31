@@ -263,7 +263,7 @@ test_that("the evidence table has a row for each step, dated and sourced", {
 
 # --- The validator and the comparison ask the same readers -------------------
 
-test_that("the validator's own reading of a path is the evaluator's", {
+test_that("the validator asks both readers about the plain form of a path", {
   paths <- c("/a$b", "/a%24b", "/a%2ab", "/a;b", "/a%3Bb", "/a+b", "/a%2Bb",
              "/a%3Ab?c=%3A/", "/a%2C/")
   rules <- c("Disallow: /a$b", "Disallow: /a%2Ab", "Disallow: /a%3Bb",
@@ -279,7 +279,10 @@ test_that("the validator's own reading of a path is the evaluator's", {
     asked <- data.frame(finding = seq_along(paths), path = paths,
                         reads = reads, alone = FALSE, added = "")
     found <- own_decided(table, asked, rep(NA_integer_, length(paths)), Inf)
-    want <- esc_ask(rules, paths, reader)
+    # A path already in its plain form has no second one.
+    plain <- preprocess_matcher_url_v1(paste0("https://example.com", paths),
+                                       reader)
+    want <- esc_ask(rules, esc_path(plain), reader)
     expect_identical(found$allowed, want$url_decision == "allow",
                      info = reader)
     # This file has one User-agent line more.
@@ -297,43 +300,35 @@ test_that("the validator's own reading of a path is the evaluator's", {
   }
 })
 
-test_that("a question put twice is charged for both", {
-  text <- "User-agent: Claude-User\nDisallow: /c%24d\nDisallow: /cxxd\n"
+test_that("the validator takes a URL blocked only as written for open", {
+  text <- "User-agent: Claude-User\nDisallow: /c%24d\n"
   bytes <- charToRaw(text)
   table <- validation_document(bytes, bytes, FALSE)$own$named
-  reads <- table$who$reads[table$who$reader == "claude"][[1L]]
-  fits <- function(paths, most) {
-    asked <- data.frame(finding = seq_along(paths), path = paths,
-                        reads = reads, alone = FALSE, added = "")
-    own_decided(table, asked, rep(NA_integer_, length(paths)), most)$n
-  }
-  # The least cost that answers a path of one form, and one of two.
-  least <- function(paths) {
-    match(length(paths), vapply(1:200, function(most) fits(paths, most), 0L))
-  }
-  expect_gt(least("/c%24d"), least("/c$d") + 20)
-  expect_identical(least(c("/c%24d", "/cxxd")),
-                   least("/c%24d") + least("/cxxd"))
+  asked <- data.frame(finding = 1L, path = "/c%24d",
+                      reads = table$who$reads[table$who$reader == "claude"],
+                      alone = FALSE, added = "")
+  expect_true(own_decided(table, asked, NA_integer_, Inf)$allowed)
+  # The help of robots_validation_codes says that the reader disagrees.
+  expect_identical(esc_ask("Disallow: /c%24d", "/c%24d",
+                           "claude")$url_decision, "disallow")
 })
 
-test_that("a second check that is too dear ends the answers there", {
-  asked <- data.frame(path = c("/a%24", "/b", "/c%24", "/d%24", "/e"))
-  # The first check answers `most[1]` questions, the second `most[2]`.
-  both <- function(most, open = TRUE) {
-    own_both_forms(rep("claude", nrow(asked)), asked, function(some, k, again) {
-      n <- most[[if (again) 2L else 1L]]
-      list(allowed = ifelse(seq_along(k) <= n, open, NA),
-           rule = rep(NA_integer_, length(k)), n = n)
-    })$n
-  }
-  expect_identical(both(c(5L, 5L)), 5L)
-  # `/c%24` is the second one asked again, and `/d%24` the third.
-  expect_identical(both(c(5L, 1L)), 2L)
-  expect_identical(both(c(5L, 2L)), 3L)
-  expect_identical(both(c(3L, 2L)), 3L)
-  # What the first check blocks, or didn't reach, isn't asked again.
-  expect_identical(both(c(5L, 0L), open = FALSE), 5L)
-  expect_identical(both(c(2L, 1L)), 2L)
+test_that("escapes in index Allows take no work from the other checks", {
+  # Asking about a second form of each `%24` path made the wildcard rules count
+  # for every folder, and the check stopped before the first one.
+  text <- paste0(c(
+    "User-agent: Googlebot", "User-agent: Claude-User", "Disallow: /",
+    sprintf("Disallow: /shop/*?filter=%03d", 1:900),
+    sprintf("Allow: /shop/part%02d/index.html", 1:20),
+    sprintf("Allow: /parts/%%24filter%02d/index.html", 1:16)
+  ), "\n", collapse = "")
+  rows <- robots_validate_text(text, per_line = TRUE)$diagnostics
+  expect_false("rule_check_stopped" %in% rows$code)
+  # One row for each family of folders, which counts those it does not name.
+  opens <- rows[rows$code == "allow_index_opens_folder", ]
+  expect_identical(opens$line, c(904L, 924L))
+  expect_match(opens$message[[1L]], " and 15 more. ", fixed = TRUE)
+  expect_match(opens$message[[2L]], " and 11 more. ", fixed = TRUE)
 })
 
 test_that("a misspelled Claude-User is compared by both of its forms", {

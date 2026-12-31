@@ -265,7 +265,11 @@ One reading fits every answer:
   the escapes as written, on each row that the first check allows. If that one is blocked, it
   decides the row: `matcher_url`, `matched_line`, the rule and the note are its own. So one row
   names one URL and the rule that blocks it. Where both are blocked, the row shows the URL that the
-  agent requests. The validator does the same (`own_both_forms()`).
+  agent requests.
+- The validator asks only about the plain form (`own_read_paths()`), but for its near-miss check. So
+  where only the escaped form is blocked, its rows can be wrong or missing for Claude-User, and the
+  help says so. Two designs that asked about both forms were dropped: the second form's cost, or the
+  wildcard rules that it added to the count, left other questions of a large file unanswered.
 
 **What is not known**
 

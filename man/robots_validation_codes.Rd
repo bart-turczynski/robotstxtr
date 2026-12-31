@@ -1392,6 +1392,16 @@ and there is none where it holds for nobody. Asking counts as work too: in a
 very long file a check can end there, and its \code{rule_check_stopped} row says
 so.
 
+For Claude-User these checks ask only about the plain form of a path, in
+which an escape such as \verb{\%24} is the character it stands for. The \code{claude}
+reader asks about the path as written too, and blocks the URL if either form
+is blocked (see \link{robots_evaluation_details}). So where only the escaped form
+is blocked, as \verb{/c\%24d} is by \verb{Disallow: /c\%24d}, a check takes the URL as
+open for Claude-User although the \code{claude} reader says blocked, and its rows
+can be wrong or missing for Claude-User there. \code{user_agent_near_miss} alone
+asks about both forms. To know the answer for one URL, ask
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} with \code{reader = "claude"}.
+
 The \code{ai_training_} codes follow
 draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
 Internet-Draft: a \verb{User-agent: __usage_ai-training} group states an
