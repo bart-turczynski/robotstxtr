@@ -510,12 +510,12 @@ test_that("the validator's line kinds are the parser's, per reading", {
 })
 
 test_that("a body Bing's parser refuses has no line kinds", {
-  # Its limits: 65,536 bytes a line, 65,536 records, 16,384 rules, 2 MiB.
+  # Its limits: 65,536 bytes a line, 65,536 records, 16,384 rules. No body
+  # reaches the fourth, 2 MiB: the window ends before it.
   bodies <- list(
     c("User-agent: *", paste0("#", strrep("x", 65536L))),
     c("User-agent: *", rep("X: y", 65536L)),
-    c("User-agent: *", rep("Disallow: /x", 16385L)),
-    rep(paste0("#", strrep("x", 65000L)), 33L)
+    c("User-agent: *", rep("Disallow: /x", 16385L))
   )
   for (lines in bodies) {
     raw <- lapply(lines, charToRaw)
@@ -628,4 +628,149 @@ test_that("the recorded Bing identity is the compiled library's", {
   # The library doesn't know the commit it was taken from.
   expect_setequal(names(recorded), c(names(compiled), "payload_commit"))
   expect_identical(unlist(recorded[names(compiled)]), compiled)
+})
+
+# --- The window (#238) -------------------------------------------------------
+
+# `head`, comment lines, and `tail`, whose first byte is at offset `at`
+# (counted from 0, as design/crawler-fetch-probes.md counts).
+bb_at <- function(at, tail, head = "User-agent: *\n") {
+  left <- at - nchar(head)
+  line <- paste0("#", strrep("x", 998L), "\n")
+  pad <- paste0(strrep(line, left %/% 1000L - 1L))
+  charToRaw(paste0(head, pad, "#", strrep("x", left - nchar(pad) - 2L), "\n",
+                   tail))
+}
+bb_row <- function(body, path, token = "bingbot", reader = "bing") {
+  robots_evaluate_text_v1(body, paste0("https://example.com", path), token,
+                          reader = reader)$results
+}
+
+test_that("Bing obeys the rule at byte 500,100 and none past 512,000 (#238)", {
+  # The rules Bingbot was seen to keep and to break on `rl299`.
+  expect_identical(bb_row(bb_at(500100L, "Disallow: /s3/\n"), "/s3/x"
+                          )$url_decision, "disallow")
+  for (at in c(512000L, 530029L, 1099985L)) {
+    body <- bb_at(at, "Disallow: /s4/\n")
+    expect_identical(which(body == charToRaw("D")), at + 1L)
+    for (token in c("bingbot", "adidxbot", "examplebot")) {
+      # AdIdxBot does not read `*`, so its own group holds the rule.
+      body <- bb_at(at, "Disallow: /s4/\n",
+                    paste0("User-agent: ", token, "\n"))
+      row <- bb_row(body, "/s4/x", token)
+      expect_identical(row$url_decision, "allow", info = paste(at, token))
+      expect_true(row$matcher_body_truncated)
+      expect_lte(row$matcher_input_bytes, 512000L)
+      expect_identical(row$policy_body_limit_bytes, 512000L)
+    }
+  }
+})
+
+test_that("a line the 512,000 bytes cut is dropped, as Google's is (#238)", {
+  # `Disallow: /abc` ends at byte `end`, its line end left out.
+  for (ending in c("", "\n", "\r\n", "\r")) {
+    for (end in 511999:512003) {
+      body <- bb_at(end - 14L, paste0("Disallow: /abc", ending))
+      label <- paste(encodeString(ending), end)
+      kept <- end <= 512000L
+      row <- bb_row(body, c("/abc", "/a"))
+      expect_identical(row$url_decision,
+                       c(if (kept) "disallow" else "allow", "allow"),
+                       label = label)
+      expect_identical(row$matcher_body_truncated,
+                       rep(length(body) > 512000L, 2L), label = label)
+      google <- bb_row(body, "/abc", "examplebot", "google")
+      same <- c("url_decision", "matcher_input_bytes",
+                "matcher_body_truncated", "policy_body_limit_bytes")
+      expect_identical(row[1L, same], google[same], label = label)
+    }
+  }
+})
+
+test_that("the other bodies of a batch keep their own length (#238)", {
+  long <- bb_at(512000L, "Disallow: /\n")
+  short <- charToRaw("User-agent: *\nDisallow: /\n")
+  got <- match_bing_v1(list(short, long, short), "https://example.com/a",
+                       "bingbot")
+  expect_identical(got$url_decision, c("disallow", "allow", "disallow"))
+  expect_identical(got$matcher_body_truncated, c(FALSE, TRUE, FALSE))
+  expect_identical(got$matcher_input_bytes, c(26L, 512000L, 26L))
+  expect_identical(attr(got, "n_parse_calls"), 2L)
+})
+
+test_that("Bing's other limits count only what it reads (#238)", {
+  rules <- strrep("Disallow: /x\n", 16384L)
+  tail <- c(rules = "Disallow: /x\n", line = strrep("a", 70000L),
+            megabytes = strrep("#\n", 1100000L))
+  for (what in names(tail)) {
+    row <- bb_row(bb_at(512000L, tail[[what]],
+                        paste0("User-agent: *\n", rules)), "/x")
+    expect_identical(row$matcher_status, "evaluated", info = what)
+    expect_identical(row$url_decision, "disallow", info = what)
+  }
+})
+
+test_that("every list of Bing's lines stops at the window (#238)", {
+  tail <- "User-agent: late\nDisallow: /late\nSitemap: https://e.test/s\n"
+  body <- bb_at(512000L, tail, "User-agent: *\nDisallow: /a\n")
+  inv <- parse_inventory_v1(body, "bing")
+  expect_identical(inv$readers$view_status, "window_cut")
+  expect_identical(inv$readers$body_limit_bytes, 512000L)
+  expect_identical(inv$readers$input_bytes, 512000L)
+  expect_match(inv$readers$note, "the package's window for Bing of 512,000")
+  expect_identical(inv$rules$line, 2L)
+  expect_identical(inv$groups$line, 1L)
+  expect_identical(nrow(inv$other_lines), 0L)
+  # The largest whole file has no such note.
+  whole <- parse_inventory_v1(body[seq_len(512000L)], "bing")
+  expect_identical(whole$readers$view_status, "complete")
+  expect_identical(whole$readers$note, NA_character_)
+  text <- robots_parse_text(body, "bing")
+  expect_identical(text$rules$value, "/a")
+  expect_identical(text$readers$view_status, "window_cut")
+  seen <- robots_inspect_user_agents(body, backend = "bing")
+  expect_identical(seen$declarations$interpretation_status,
+                   c("parsed", "outside_window"))
+  # Two files that differ only past the window are one file to Bing.
+  same <- robots_compare_documents(
+    data.frame(document_id = c("a", "b"), order = 1:2,
+               text = c(rawToChar(body),
+                        rawToChar(bb_at(512000L, "Disallow: /other\n",
+                                        "User-agent: *\nDisallow: /a\n")))),
+    tokens = "bingbot", readers = c("bing", "yandex"),
+    urls = c("/late", "/other")
+  )
+  rules <- same$rule_changes
+  expect_false(any(rules$from_reader == "bing"))
+  expect_true(any(rules$from_reader == "yandex"))
+})
+
+test_that("a fetched cut that holds Bing's window reads as the whole file", {
+  # The bing ruleset answers no fetched file of any length (#238).
+  whole <- bb_at(600000L, "Disallow: /late\n",
+                 "User-agent: *\nDisallow: /a\n")
+  local_fake_ssrfr(function(req) fake_response(200L, body = whole))
+  ask <- function(max_bytes, ...) {
+    robots_evaluate_url_v1("https://example.com/a", "bingbot",
+                           max_bytes = max_bytes, ...)$results
+  }
+  for (max_bytes in c(512000L, 524288L, 700000L)) {
+    row <- ask(max_bytes, reader = "bing")
+    expect_identical(row$policy_reason, "policy_documentation_gap",
+                     info = max_bytes)
+    expect_identical(row$url_decision, NA_character_, info = max_bytes)
+  }
+  expect_identical(ask(511999L, reader = "bing")$policy_reason,
+                   "incomplete_evidence")
+  # So does the bing ruleset with a matcher that has another window or none.
+  expect_identical(ask(524288L, robots_policy_ruleset = "bing",
+                       matcher_backend = "yandex")$policy_reason,
+                   "incomplete_evidence")
+  # The pair that takes the statuses as RFC 9309 does keeps a cut undecided.
+  pair <- function(max_bytes) {
+    ask(max_bytes, robots_policy_ruleset = "assumed_rfc9309",
+        matcher_backend = "bing")
+  }
+  expect_identical(pair(700000L)$url_decision, "disallow")
+  expect_identical(pair(524288L)$policy_reason, "incomplete_evidence")
 })

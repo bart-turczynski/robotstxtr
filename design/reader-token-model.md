@@ -45,7 +45,7 @@ the six on 2026-12-09 (ROBO-vawdllds), in the unreleased revision
 | Reader | `robots_policy_ruleset` | `matcher_backend` | URL steps | Status and size cells | Matcher |
 | --- | --- | --- | --- | --- | --- |
 | `google` | `google` | `google` | `url_normalization` as given (default `rfc3986`) | the google ruleset (`engine_policy_revisions_v1()["google"]`), 512,000-byte window | `match_google_batch_v1()` |
-| `bing` | `bing` | `bing` | `url_normalization` as given | the bing ruleset (`bing-robots-policy-2026-12-26`) | `match_bing_v1()` |
+| `bing` | `bing` | `bing` | `url_normalization` as given | the bing ruleset (`bing-robots-policy-2026-12-31`), the matcher's 512,000-byte window | `match_bing_v1()` |
 | `yandex` | `yandex` | `yandex` | `url_normalization` as given | the yandex ruleset (`yandex-robots-policy-2026-11-28`) | `match_yandex_v1()` |
 | `rfc9309` | `rfc9309` | `rfc9309` | `url_normalization` as given | the rfc9309 ruleset; the matcher's 512,000-byte window | `match_rfc9309_v1()` |
 | `chatgpt` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s ChatGPT steps | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
@@ -870,8 +870,8 @@ replaces `agent_presets_v1()`; the preset's `matcher_token` and
 | `default_product_token` | character | `ChatGPT-User`, `Claude-User`; NA elsewhere |
 | `measured_token` | character | `ChatGPT-User`, `Claude-User`; NA elsewhere |
 | `url_steps` | character | `toString(agent_preset_url_steps_v1(reader))` for chatgpt and claude; NA elsewhere, where `url_normalization` applies. The reader's own list: the facades' `url_steps` argument replaces it, and leaves this column as it is |
-| `body_limit_bytes` | integer | 512000 for google, yandex, rfc9309 (since ROBO-tcgppljp) and chatgpt, 500000 for claude, NA for bing (as `policy_limit_v1()` and `agent_presets_v1()` give them) |
-| `body_limit_source` | character | `google` for google and chatgpt, `yandex`, `rfc9309`, `claude`; NA where the limit is NA |
+| `body_limit_bytes` | integer | 512000 for google, yandex, rfc9309 (since ROBO-tcgppljp), bing (since #238; observed) and chatgpt, 500000 for claude (as `policy_limit_v1()` and `agent_presets_v1()` give them) |
+| `body_limit_source` | character | `google` for google and chatgpt, `bing`, `yandex`, `rfc9309`, `claude` |
 | `surface` | character | the two API surfaces of `agent_presets_v1()`; NA elsewhere |
 | `catch_all` | logical | since schema revision `2026-12-25.2`: whether the reader takes `catch_all = TRUE`; FALSE for chatgpt, whose crawler never reads `*` |
 

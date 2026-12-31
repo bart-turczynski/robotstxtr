@@ -22,13 +22,7 @@ google_body_limit <- local({
 # reading stops at the last complete line inside the window. A body over the
 # window always gives fewer bytes than it holds.
 google_body_window <- function(body) {
-  limit <- google_body_limit()
-  if (length(body) <= limit) {
-    return(body)
-  }
-  # One byte past the window says whether the line at its edge is complete.
-  lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
-  lines[seq_len(min(length(lines), limit))]
+  complete_lines_window(body, google_body_limit())
 }
 
 # The lines of `body`, one row each: `line`, and `first_byte` and `last_byte`

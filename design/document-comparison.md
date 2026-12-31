@@ -549,8 +549,8 @@ colon-less lines that no other token does (ROBO-tteivedo, #86). Its
 `bing_other` for any other token (#96); the first two agree since
 robotstxtbing 0.4.0 but for the groups their tokens select, and stay apart
 since a later release may part them. A document Bing evaluates has a view
-under each. Each is over the whole body (the core has
-no window; a body over a parse limit has no inventory: `view_status`
+under each. Each is over the complete lines of the first 512,000 bytes, as
+Google's is (#238; a body over a parse limit has no inventory: `view_status`
 `not_parsed` in the inventory, its cells not evaluated, so the comparator
 declines it), grouped by Bing's rules, not Google's (rule 2a's sealed
 runs, a Crawl-delay ending a stacked run, an empty User-agent starting no
@@ -764,7 +764,7 @@ its size adds none; a document in no pair derives none):
 | Reader | bytes | decisions | selected group | rules and groups | other lines | diagnostics |
 |---|---|---|---|---|---|---|
 | google, chatgpt, claude, gemini | yes | yes, any token; raw matched value: the comparator joins `matched_line` to the inventory's `value_raw` (section 5) | `available`: the evaluator's group category (own, parent, `*`), its lines joined from the inventory's group `lines` | Google's parser view (`parse_inventory_v1()`, R/parse-inventory-v1.R, over `validation_groups()`), cut at Google's window, empty for claude over its refusal limit, claude's own view of the decoded bytes on a body that is not valid UTF-8, with raw bytes beside the canonical value: ROBO-itlyjgav, done | Google view: ROBO-itlyjgav, done | the parser's line facts in the inventory; comparison reserved |
-| bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `available` since ROBO-clmquwuo (2026-12-07): the groups `EvaluateToken` selected, their lines joined from Bing's inventory | Bing's own view (`Policy::inventory()`, BING-wkcgovqr, bound by ROBO-clmquwuo, done), one view per reading `tokens` need (#96), over the whole body, grouped by Bing's rules (section 5) | Bing view: ROBO-clmquwuo, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
+| bing | yes | `available` since U4 (ROBO-bqfdoimn, 2026-12-07): `bingbot` and `adidxbot` as recorded, any other in-grammar token by the generic mode (`project_behavior`); `bingbot`, `adidxbot` only before it | `available` since ROBO-clmquwuo (2026-12-07): the groups `EvaluateToken` selected, their lines joined from Bing's inventory | Bing's own view (`Policy::inventory()`, BING-wkcgovqr, bound by ROBO-clmquwuo, done), one view per reading `tokens` need (#96), within the 512,000-byte window for Bing (#238), grouped by Bing's rules (section 5) | Bing view: ROBO-clmquwuo, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
 | yandex | yes | `available` since U4 (2026-12-07): `YandexBot`, `Yandex`, `YandexAdditionalBot` as recorded, any other in-grammar token by the generic mode; those three only before it | `available` since ROBO-yvcpayax (2026-12-11): the groups `EvaluateToken` selected, their lines joined from Yandex's inventory | Yandex's own view (`Policy::parsed()`, YDX-erlregdy, bound by ROBO-yvcpayax, done), over the whole body, grouped by Yandex's rules (section 5) | Yandex view: ROBO-yvcpayax, done | the core's `DiagnosticCode` facts in the inventory; comparison reserved |
 | rfc9309 | yes | the rfc9309 matcher (ROBO-tcgppljp, done): `available` where it is registered, else `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | `not_available: reserved` | reserved |
 

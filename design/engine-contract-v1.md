@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-31.1`
+- Schema revision: `2026-12-31.2`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -141,6 +141,19 @@ order changed.
 Schema revision `2026-12-31.1` (#203) publishes a new matcher and profile
 revision of the Yandex library, which skips a line without a colon between two
 `User-agent` lines. No column, type or order changed.
+
+Schema revision `2026-12-31.2` (#238) publishes Bing's size limit: the `bing` row of
+`readers$readers` has `body_limit_bytes` 512,000 and the new `body_limit_source`
+value `bing`, both `NA` before, and `policy_body_limit_bytes` is 512,000 on rows of
+the `bing` ruleset. The bing matcher reads the complete lines of the first 512,000
+bytes, so an answer can change for a longer file: a rule past them no longer
+counts. `matcher_body_truncated` is then `TRUE` and `matcher_input_bytes` counts
+what was read. The limit is `[observed]` on one host, within a range of 500,100 to
+512,000 bytes; Bing documents none (`engine-profiles.md` §7). A fetched file cut after
+at least 512,000 bytes has the ruleset's `documentation_gap`, as its uncut form does,
+where it was `incomplete_evidence`. The bing policy revision moves to
+`bing-robots-policy-2026-12-31`; the matcher revision, that of the vendored core, does
+not. No column, type or order changed.
 
 ## Redirect limit and connect timeout
 
@@ -895,7 +908,8 @@ counts stored decoded bytes before UTF-8 replacement decoding.
 
 `robots_engine_contract_v1()$readers` (and the v2 accessor's) publishes
 `readers` and `group_selection` ("Readers" above), the table above with the body limit and the API surface of the
-complete matrix (`body_limit_bytes` 512,000 from `google` for
+complete matrix (`body_limit_bytes` 512,000 from `bing` for `bing`, observed and not
+documented; 512,000 from `google` for
 `chatgpt` and `gemini`, Google's window; 500,000 from `claude` for `claude`, a
 refusal limit, not a window; `url_steps` `""` for `gemini`, which has none); `behaviors`, one row per reader behavior with `modeled`,
 `evidence_tier`, `source`, `measured` (the date or range the cited record
@@ -1259,7 +1273,8 @@ Decisions:
   ceiling, is `disallow_all` instead: "Agent presets"); a google-ruleset cut
   with another matcher backend stays `incomplete_evidence` too, since the
   reading is the google matcher's; and `rfc9309`, `assumed_rfc9309` and
-  `bing` keep every cut incomplete. The evidence row
+  `bing` keep every cut incomplete (since changed for `rfc9309`, schema revision
+  `2026-12-04.1`, and `bing`, `2026-12-31.2`). The evidence row
   and the schema revision do not move. The google policy revision
   `google-robots-policy-2026-11-12`, not yet released, covers the
   512,000-byte window (ROBO-phfbpfiy), this reading of the cut and the

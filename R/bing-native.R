@@ -4,6 +4,9 @@
 # (match_bing_v1(), R/match-bing-v1.R), which the `bing` backend is registered
 # with since the activation slice (BI5, ROBO-qetsyvwv).
 #
+# Both parses here read a body's window (bing_body_window()), so the matcher,
+# the inventory and the validator all stop where Bingbot does.
+#
 # Each distinct body is parsed exactly once. `bodies` is a list of raw vectors
 # (the DISTINCT robots bodies, bytes preserved verbatim); `body_index` is a
 # 1-based integer, one per row, selecting which body that row uses;
@@ -15,9 +18,12 @@
 # full surface), plus the scalar `n_parse_calls`, and `group_token`, the
 # selection tier `Policy::EvaluateToken` reports read as the group that
 # decided (selection_group_token_v1(), ROBO-bqfdoimn).
+# `matcher_input_bytes` counts the bytes inside the window and
+# `matcher_body_truncated` says that the body goes past it.
 bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
+  windows <- lapply(bodies, bing_body_window)
   native <- robotstxtr_bing_eval_batch_(
-    bodies = bodies,
+    bodies = windows,
     ids = as.integer(body_index),
     agents = as.character(product_tokens),
     targets = targets
@@ -25,7 +31,26 @@ bing_evaluate_batch <- function(bodies, body_index, product_tokens, targets) {
   native$group_token <- selection_group_token_v1(
     native$selection_tier, product_tokens
   )
+  native$matcher_body_truncated <-
+    (lengths(windows) < lengths(bodies))[as.integer(body_index)]
   native
+}
+
+# How many bytes of a robots.txt the package reads as Bing: 512,000. Bing
+# documents no limit. On one host, in December 2026, Bingbot applied a rule
+# that starts at byte 500,100 and none that starts at byte 512,000 or later
+# (design/crawler-fetch-probes.md, "Bing, size"), so its limit lies between the
+# two, and 512,000 is the one value there that also keeps RFC 9309's 500 KiB
+# (section 2.5; #238).
+bing_body_limit_v1 <- function() {
+  512000L
+}
+
+# The bytes of `body` read as Bing. What Bingbot does with a line that its limit
+# cuts was not measured: that it is dropped is robotstxtr's choice, the one it
+# makes for Google.
+bing_body_window <- function(body) {
+  complete_lines_window(body, bing_body_limit_v1())
 }
 
 # How Bing's parser reads a body for each product token (ROBO-tteivedo):
@@ -67,7 +92,7 @@ bing_parse_inventory <- function(bodies, product_tokens = character(),
       "robotstxtr_bing_reading_mismatch"
     )
   }
-  robotstxtr_bing_inventory_(bodies = bodies,
+  robotstxtr_bing_inventory_(bodies = lapply(bodies, bing_body_window),
                              tokens = as.character(product_tokens),
                              reading = reading)
 }
