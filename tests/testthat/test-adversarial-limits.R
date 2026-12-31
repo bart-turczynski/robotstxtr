@@ -223,6 +223,25 @@ test_that("a file whose only rules are empty ties under rfc9309", {
   }
 })
 
+test_that("a time limit stops the rfc9309 matcher inside a long match", {
+  # Rules that differ in letter case alone, each with a `*` at its end: without
+  # the limit, going over half a million octets for each takes over 10 seconds.
+  bits <- vapply(1:14000, function(k) {
+    paste(ifelse(bitwAnd(k, 2^(0:13)) > 0, "A", "a"), collapse = "")
+  }, character(1L))
+  body <- paste0("User-agent: *\n",
+                 paste0("Disallow: /=", bits, "*\n", collapse = ""))
+  url <- paste0("https://example.com/%3D", strrep("a", 5e5))
+  taken <- system.time({
+    expect_error({
+      setTimeLimit(cpu = 1.5, transient = TRUE)
+      robots_evaluate_text_v1(body, url, "FooBot", "rfc9309", "rfc9309")
+    }, "time limit")
+    setTimeLimit(cpu = Inf, transient = TRUE)
+  })
+  expect_lt(sum(taken[1:2]), 6)
+})
+
 test_that("the rfc9309 adapter tells URLs apart by their octets", {
   text <- "https://example.com/\u00e9"
   urls <- c(text, iconv(text, "UTF-8", "latin1"))

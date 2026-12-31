@@ -213,6 +213,7 @@ class Matcher {
   void Star() {
     const int first = at_[0];
     const int reached = end_ - first + 1;
+    if (!check_->Go(reached)) check_->Rethrow();
     *work_ = *work_ + 100 + reached / 5.0;
     next_at_.resize(reached);
     next_count_.resize(reached);

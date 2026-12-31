@@ -204,9 +204,11 @@ them in an answer:
   between two `*` at the first place it can have, in time that grows with the rule and the target and
   not their product, unless the rule has a literal whose form depends on its component.
 
-On a server of 2026, a file at the parse limit takes up to about two and a half seconds for a URL of
-up to 8,000 octets, the worst files made for the purpose included. A longer URL against thousands of
-rules that each need a look at all of it takes time that grows with both.
+The measured worst cases, on a server of 2026, for a file of 512,000 octets and a URL of 8,000: up to
+about 2.5 seconds when every literal has one form, and 24 seconds for `/=` followed by thousands of
+`*"`, whose `/` and `=` have another form at each component. That file took 135 seconds before. A longer
+URL takes longer against such files, in step with its length. A time limit or an interrupt stops the
+matcher at any point.
 
 ## 3. The URL and the rules: canonicalization
 
