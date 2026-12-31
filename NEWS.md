@@ -94,6 +94,8 @@
 
 * The `rfc9309` matcher now answers. `rfc9309_basis` says whether RFC 9309 requires, recommends or leaves open each answer.
 
+* The `rfc9309` matcher takes less time on unusual files.
+
 * The `chatgpt` and `claude` readers read `%24` and `%2A` as Google does. In a first live test both fetchers turned them into `$` and `*`, so they can decide otherwise (#246).
 
 * The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.

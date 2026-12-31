@@ -407,7 +407,7 @@ test_that("repeated URLs preprocess once per distinct URL in a batch", {
   urls <- rep(c(
     "https://example.com/a/./b%2e",
     "https://example.com/d/%2e%2e/no",
-    "https://example.com/r/caf\u00e9"
+    "https://example.com/r/caf\u00e9\\b"
   ), 20L)
   body <- "User-agent: *\nDisallow: /no\n"
   counts <- new.env(parent = emptyenv())

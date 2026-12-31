@@ -200,15 +200,16 @@ them in an answer:
 - The line and group stages work on positions in the body's octets, not line by line, and the match
   of a rule with a target is C++ (`src/rfc9309_binding.cpp`). It decides nothing: it returns the
   counts that the decision reads, and the work.
-- Once a row's count has passed `W`, no one reads it. The rest of that evaluation puts each literal
-  between two `*` at the first place it can have, in time that grows with the rule and the target and
-  not their product, unless the rule has a literal whose form depends on its component.
+- Once a row's count has passed `W`, no one reads it. The matcher can finish the evaluation in
+  time per rule that grows with the sum of the rule and target lengths. Within one component,
+  placing each run of literals as early as possible leaves room for every later run. The last
+  run goes as far as it can, subject to a final `$`.
 
-The measured worst cases, on a server of 2026, for a file of 512,000 octets and a URL of 8,000: up to
-about 2.5 seconds when every literal has one form, and 24 seconds for `/=` followed by thousands of
-`*"`, whose `/` and `=` have another form at each component. That file took 135 seconds before. A longer
-URL takes longer against such files, in step with its length. A time limit or an interrupt stops the
-matcher at any point.
+When a literal has different forms in the path and query, the matcher also works backward from
+the end of the query. A match can stop in the path, or a `*` or a literal `?` can take the separator.
+For each such token the matcher combines the two sides. With a literal `?`, both sides must touch
+the separator. Across all matches it keeps the largest literal count and the farthest end separately.
+A time limit or an interrupt can still stop the matcher.
 
 ## 3. The URL and the rules: canonicalization
 

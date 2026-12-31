@@ -215,6 +215,33 @@ test_that("rules match alike whether or not rfc9309 counts their work", {
   }
 })
 
+test_that("rfc9309 counts the same octets on either side of the query mark", {
+  rules <- c("/a?x=*", "/a?x=$", "/*=", "/*=*", "/*/*", "/*?*?", "/*??",
+             "/a*?x=/*$", "/*a?b?c", "/*?b?c*", "/*2F$", "/*2F?*", "/*2F*",
+             "/a$*", "/*$*a", "/a?$$", "/a?*$", "*=*/*", "*/?*", "**?**")
+  paths <- c("/a", "/a?", "/a?x=", "/a?x=/", "/a=b?x=y", "/a?b?c", "/a??",
+             "/a%3Fb?c", "/a?b%3Fc", "/%2F?%2F", "/a?%2F", "/a?x=%2f",
+             "/A?X=/", "/a/b?c/d", "/a=b?c=d/", "/%2F?a%2Fb")
+  for (reading in c("figure4_data", "figure4_delimiter")) {
+    for (unit in c("octet", "unit")) {
+      x <- rfc9309_reading_p_v1()
+      x[["reserved_class"]] <- reading
+      x[["star_unit"]] <- unit
+      patterns <- rfc9309_patterns_v1(rules, x)
+      target <- rfc9309_canonical_targets_v1(rfc9309_target_units_v1(paths), x)
+      matches <- function(limit) {
+        rfc9309_rule_matches_v1(patterns, seq_along(rules), target, x,
+                                enough = rep(limit, length(paths)))
+      }
+      counted <- matches(Inf)
+      short <- matches(-Inf)
+      expect_identical(short$hits, counted$hits)
+      expect_identical(matches(1700)$hits, counted$hits)
+      expect_true(all(short$work < counted$work))
+    }
+  }
+})
+
 test_that("a file whose only rules are empty ties under rfc9309", {
   for (body in c("User-agent: *\nAllow:\nDisallow:\n",
                  "User-agent: *\nDisallow:\nAllow:\n")) {

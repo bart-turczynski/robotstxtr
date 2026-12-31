@@ -16893,6 +16893,9 @@ utf8_cut_splits <- function(line_bytes) {
 # escape; one with a digit in a-f is lower-case. Returns the distinct escapes
 # as written, or character(0).
 rule_lowercase_escapes <- function(line_bytes, first_line, missing_colon) {
+  if (!any(line_bytes == as.raw(0x25))) {
+    return(character())
+  }
   value <- google_body_raw(line_bytes, first_line, missing_colon)
   pct <- which(value == as.raw(0x25))
   hex <- as.raw(c(0x30:0x39, 0x41:0x46, 0x61:0x66))
