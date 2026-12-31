@@ -148,6 +148,27 @@ test_that("the other shapes of an end anchor each get a row", {
   }
 })
 
+test_that("a list with `?$` rules and others opens with a true sentence", {
+  # Line 3 blocks only `/b?`: not the path `/b`, nor any query with a value.
+  found <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /a$\nDisallow: /b?$\n",
+    paste0("https://example.com", c("/a", "/a?x=1", "/b", "/b?", "/b?x=1")),
+    "examplebot", "google", "google"
+  )$results
+  expect_identical(found$url_decision,
+                   c("disallow", "allow", "allow", "disallow", "allow"))
+  expect_match(vu_end_anchor("/a$", "/b?$"), fixed = TRUE, paste(
+    "Each of these Disallows blocks a URL but not the same path with a query",
+    "that has a value: line 2 blocks '/a' but not '/a?x=1' and line 3 blocks",
+    "'/b?' but not '/b?x=1'."
+  ))
+  # A list of one kind keeps its own sentence.
+  expect_match(vu_end_anchor("/a$", "/b$"),
+               "^These Disallows block a path but not the same path")
+  expect_match(vu_end_anchor("/a?$", "/b?$"),
+               "^These Disallows block only the URL with an empty query")
+})
+
 test_that("the line to add is not promised for a query an Allow opens", {
   # The query URLs the message's line leaves open once it is in the file, each
   # with the kind of rule that decides it.

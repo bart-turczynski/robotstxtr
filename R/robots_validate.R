@@ -13071,9 +13071,13 @@ end_anchor_message <- function(value, line, cap, pair = 1L, fix = NULL) {
     return(paste0(text, end_anchor_fix_sentence(value, line, fix, cap)))
   }
   k <- utils::head(seq_along(value), cap)
-  empty <- all(endsWith(value, "?$"))
+  ends_empty <- endsWith(value, "?$")
+  empty <- all(ends_empty)
   lead <- if (empty) {
     "These Disallows block only the URL with an empty query: "
+  } else if (any(ends_empty)) {
+    paste0("Each of these Disallows blocks a URL but not the same path with ",
+           "a query that has a value: ")
   } else {
     "These Disallows block a path but not the same path with a query added: "
   }
