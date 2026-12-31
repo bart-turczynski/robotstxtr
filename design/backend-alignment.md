@@ -78,6 +78,11 @@ only under an owner authorization recorded in the owning repository: the
 2026-11-23 unattended-capture decision (see "Owner gates" below) for the batches
 it names, and a recorded owner decision for any other batch.
 
+Keep every screenshot of a session, and the rest of its raw capture, until that
+session has had its own independent review and the result is committed. A cleanup
+may not go by content: a picture with the same bytes as a reviewed one from
+another session still belongs to a session nobody has checked.
+
 ## Start and dispatch from robotstxtr
 
 Every ROBO, BING and YDX issue lives in the one central tracker,

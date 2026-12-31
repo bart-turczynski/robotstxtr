@@ -825,3 +825,12 @@ test_that("two Bing readings of one file are never a change of it", {
   gone <- cross$rule_changes[cross$rule_changes$change == "removed", ]
   expect_identical(unique(gone$to_reader_view), "bing_other")
 })
+
+test_that("a URL's fragment goes, also with a line feed in it (#228)", {
+  expect_identical(
+    cd_probe_target(cd_validate_urls(c(
+      "/#\nx", "/##\nx", "/a?b#c\r\n#d", "https://example.com/p#\nq", "/a\n#b"
+    ))),
+    c("/", "/", "/a?b", "/p", "/a\n")
+  )
+})
