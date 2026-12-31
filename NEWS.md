@@ -164,6 +164,8 @@
 
 * A check that would take too long on a large file stops and says so (`rule_check_stopped`).
 
+* The validator needs less time for a file with thousands of groups that name the same crawler (#221).
+
 ## Documentation
 
 * `?robots_validation_codes` explains every code of the validator, and `?robots_evaluation_details` how the v1 functions reach a decision.

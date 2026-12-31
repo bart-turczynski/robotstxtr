@@ -312,3 +312,27 @@ test_that("the path of an Allow that matches nothing is still tried", {
   expect_match(rows$message, "line 5", fixed = TRUE)
   expect_match(rows$message, "/az", fixed = TRUE)
 })
+
+test_that("many groups with one name cost in line with their number", {
+  # Each later group names the first few lines, not all earlier ones (#221).
+  make <- function(n) {
+    bytes <- charToRaw(growth_lines(
+      "User-agent: *\nUser-agent: ", c(rep("FooBot", n - 1), "BarBot"),
+      "\nDisallow: /a"
+    ))
+    validation_document(bytes, bytes, FALSE)
+  }
+  run <- function(doc) repeated_group_diagnostics(doc$groups, views = doc$views)
+  rows <- expect_linear_time(run, make, 4000)
+  expect_identical(nrow(rows), 2L * 3999L - 1L)
+  star <- rows[startsWith(rows$message, "`User-agent: *`"), ]
+  expect_match(star$message[[5L]], "as lines 1, 4, 7, 10 and 13 in earlier",
+               fixed = TRUE)
+  expect_match(star$message[[3999L]],
+               "as lines 1, 4, 7, 10, 13 and 3994 more in earlier",
+               fixed = TRUE)
+  # Only the last group names another crawler than the first one.
+  apart <- grepl("do not all name the same crawlers", star$message,
+                 fixed = TRUE)
+  expect_identical(which(apart), 3999L)
+})

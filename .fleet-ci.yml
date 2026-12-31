@@ -67,7 +67,9 @@ host_gates:
 # allow-list's offline tests, run as test-security-allowlist.R alone the same
 # way, so a broken allow-list row fails here. Then the policy anchors:
 # each policy-source `design/<doc>#x` that R/ names has its `<a id="x">` in
-# that document (scripts/check-policy-anchors.R). Then every
+# that document (scripts/check-policy-anchors.R). Then the URL standard:
+# each rurl call in R/ that can name one does (scripts/check-url-standard.R).
+# Then every
 # declared URL: the gate's R CMD check runs with remote incoming, and
 # so its URL check, off; t2-ascran runs it with incoming on.
 cheap_gates:
@@ -84,6 +86,7 @@ cheap_gates:
   - Rscript tools/ci/security-audit/run.R guide
   - Rscript tools/ci/security-audit/run.R security-allowlist
   - Rscript scripts/check-policy-anchors.R
+  - Rscript scripts/check-url-standard.R
   - Rscript scripts/check-urls.R
 
 # The case-folding legs of test-r-encoding-locale.R switch LC_CTYPE
@@ -124,6 +127,7 @@ gate_locale_tests:
   - tests/testthat/test-ai-vendor-report.R
   - tests/testthat/test-allowed_by_robots_text.R
   - tests/testthat/test-binding-google.R
+  - tests/testthat/test-ascii.R
   - tests/testthat/test-bing-unicode-warning.R
   - tests/testthat/test-catch-all-mode.R
   - tests/testthat/test-claude-malformed-bytes.R
