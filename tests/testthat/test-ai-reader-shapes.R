@@ -82,3 +82,68 @@ test_that("an AI reader looks once at URLs of one shape (#202)", {
   expect_identical(agent_matcher_urls_v1(character(), "claude")$url,
                    character())
 })
+
+test_that("an AI reader reads a long URL alone (#202)", {
+  limit <- url_disagreement_max_bytes_v1()
+  long <- function(bytes, lead = "https://a.test/", unit = "a.") {
+    left <- bytes - nchar(lead, "bytes")
+    paste0(lead, strrep(unit, left %/% nchar(unit, "bytes")),
+           strrep("a", left %% nchar(unit, "bytes")))
+  }
+  # The limit counts bytes: a URL of accents has fewer characters than that.
+  accents <- "\u00e9"
+  at <- c(long(limit), long(limit, unit = accents))
+  over <- c(long(limit + 1), long(limit + 1, unit = accents),
+            iconv(long(3 * limit, unit = accents), "UTF-8", "latin1"))
+  expect_identical(nchar(at, "bytes"), rep(limit, 2L))
+  expect_identical(nchar(over[1:2], "bytes"), rep(limit + 1L, 2L))
+  expect_lt(nchar(over[[2L]]), limit)
+
+  read <- agent_matcher_url_v1
+  seen <- new.env()
+  local_mocked_bindings(agent_matcher_url_v1 = function(url, ...) {
+    seen$url <- c(seen$url, url)
+    read(url, ...)
+  })
+  agent_matcher_urls_v1(c(at, over[1:2]), "claude")
+  # The long ones as they are, and the shapes of the others.
+  want <- c(over[1:2], agent_url_shapes_v1(at))
+  expect_setequal(seen$url, want)
+  expect_length(seen$url, 4L)
+  expect_identical(Encoding(seen$url[match(want, seen$url)]), Encoding(want))
+
+  # Long and short ones in one call, each at its own place.
+  slash <- paste0(c(at, over), "/")
+  urls <- c(over, "https://a.test/b/", NA, slash, "", at, "/a/../b",
+            paste0(over, "/../%c3"), "https://a.test/c/")
+  set.seed(202)
+  for (reader in agent_preset_ids_v1()) {
+    for (order in list(seq_along(urls), sample(length(urls)))) {
+      row <- urls[order]
+      row <- row[!is.na(row) & nzchar(row)]
+      expect_as_alone(row, reader)
+      expect_as_alone(row[nchar(row, "bytes") > limit], reader)
+    }
+    mixed <- agent_matcher_urls_v1(urls, reader)
+    given <- which(!is.na(urls) & nzchar(urls))
+    apart <- agent_matcher_urls_v1(urls[given], reader)
+    expect_identical(mixed$url[given], apart$url)
+    expect_identical(mixed$note[given], apart$note)
+    expect_identical(mixed$url[-given], urls[-given])
+    expect_identical(mixed$note[-given], c(NA_character_, NA_character_))
+  }
+})
+
+test_that("a URL of 20 MB gives an AI reader no warning (#202)", {
+  # PCRE counts its steps and gives up at ten million of them. Reading 20 MB
+  # takes half a minute, so a stand-in does it: only the work around it counts.
+  local_mocked_bindings(agent_matcher_url_v1 = function(url, ...) {
+    list(url = url, note = NA_character_)
+  })
+  url <- paste0("https://a.test/", strrep("a.", 10000100L), "a")
+  before <- options(warn = 2)
+  on.exit(options(before), add = TRUE)
+  got <- agent_matcher_urls_v1(url, "gemini")
+  expect_true(identical(got$url, url))
+  expect_identical(got$note, NA_character_)
+})

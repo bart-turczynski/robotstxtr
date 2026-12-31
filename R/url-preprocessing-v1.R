@@ -294,8 +294,7 @@ url_whatwg_origins_v1 <- function(parts, hosts) {
 # `x` with every byte outside ASCII, and each character of `also`, as "%HH" in
 # upper case.
 url_escape_v1 <- function(x, also) {
-  at <- which(grepl(paste0("[^!-~]|[", also, "]"), x, perl = TRUE,
-                    useBytes = TRUE))
+  at <- grep(paste0("[^!-~]|[", also, "]"), x, perl = TRUE, useBytes = TRUE)
   # The bytes of each string on its own: all of them as one string could be
   # longer than R allows.
   held <- unique(unlist(lapply(x[at], function(one) unique(charToRaw(one)))))
@@ -1426,11 +1425,20 @@ rfc3986_matcher_url_v1 <- function(url) {
 # URLs of one shape (agent_url_shapes_v1()) get the same note, and the steps
 # change them alike. So each shape is read once (#202), and the steps run on a
 # URL itself only where they change its shape by more than a "/" at the end.
+# A URL over the length limit is read alone: PCRE gives up on some very long
+# ones, and few of them share a shape.
 agent_matcher_urls_v1 <- function(url, preset) {
   out <- url
   note <- rep(NA_character_, length(url))
   steps <- agent_preset_url_steps_v1(preset)
-  rows <- which(!is.na(url) & nzchar(url))
+  given <- !is.na(url) & nzchar(url)
+  long <- nchar(url, "bytes") > url_disagreement_max_bytes_v1()
+  for (i in which(given & long)) {
+    row <- agent_matcher_url_v1(url[[i]], preset, steps)
+    out[[i]] <- row$url
+    note[[i]] <- row$note
+  }
+  rows <- which(given & !long)
   if (length(rows) == 0L) {
     return(list(url = out, note = note))
   }
