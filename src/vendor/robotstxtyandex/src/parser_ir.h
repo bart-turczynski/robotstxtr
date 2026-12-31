@@ -7,6 +7,7 @@
 #include "directive_lexer.h"
 #include "robotstxtyandex/diagnostic.h"
 #include "robotstxtyandex/metadata.h"
+#include "robotstxtyandex/parsed_policy.h"
 #include "robotstxtyandex/result.h"
 
 namespace robotstxtyandex::detail {
@@ -33,7 +34,12 @@ struct Group {
 // its collections through const references.
 class ParserIr {
  public:
-  explicit ParserIr(const DirectiveLex& lex);
+  // When `inventory` is given, it must be empty. The same pass then also appends
+  // the groups and the non-access lines that Policy::parsed() reports, with
+  // their raw values. The IR doesn't keep them: the inventory is a second output
+  // for its caller to own, and its diagnostics stay the caller's to fill.
+  explicit ParserIr(const DirectiveLex& lex,
+                    ParsedPolicy* inventory = nullptr);
 
   const std::vector<Group>& groups() const noexcept { return groups_; }
   const std::vector<SitemapEntry>& sitemaps() const noexcept {

@@ -1,0 +1,4 @@
+User-agent: *
+Disalow /sn-disalow-own
+User-agent: examplebot
+Disallow: /sn-disalow-probe

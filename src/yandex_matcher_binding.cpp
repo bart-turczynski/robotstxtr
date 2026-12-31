@@ -2,9 +2,9 @@
 //
 // This file is NOT part of the vendored upstream snapshot; it is the R package's
 // own glue and carries no Google/Apache/Yandex header. It binds the vendored
-// robotstxtyandex public API (Policy::Parse + Policy::EvaluateToken) declared
+// robotstxtyandex public API (Policy::Parse + Policy::MatcherFor) declared
 // under vendor/robotstxtyandex/include (reached via the -Ivendor/... path in
-// src/Makevars). EvaluateToken gives the recorded tokens (YandexBot, its alias
+// src/Makevars). A TokenMatcher gives the recorded tokens (YandexBot, its alias
 // Yandex, YandexAdditionalBot) exactly EvaluateChecked's status and match, and
 // any other in-grammar token the core's generic mode (ROBO-bqfdoimn,
 // robotstxtyandex 0.3.0). It NEVER calls the legacy Policy::Evaluate(), and it
@@ -26,7 +26,8 @@
 // and no R character translation. Bodies are supplied ALREADY DISTINCT as a list
 // of raw vectors; each distinct body is parsed EXACTLY ONCE into one owning
 // Policy, and every row that selects that body (via the 1-based body_index
-// grouping) is evaluated against the same Policy in a single native batch. Parse
+// grouping) is evaluated against the same Policy in a single native batch. The
+// groups of a crawler are picked once for all its rows of a body (#149). Parse
 // diagnostics are retained only for the call and never enter access semantics.
 // Only OWNING R values are returned -- no external pointers, no retained views.
 //
@@ -38,12 +39,14 @@
 // NULL (absent rule) are kept semantically distinct. matcher_input_bytes is the
 // complete supplied body byte length; matcher_body_truncated maps from the
 // standalone implementation_limit diagnostic. An evaluated row also carries the
-// selection EvaluateToken reports: its profile and its tier (named, wildcard,
+// selection the matcher reports: its profile and its tier (named, wildcard,
 // none), NA on every other row.
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -136,7 +139,7 @@ const char* selection_tier_name(robotstxtyandex::SelectionTier tier) {
 
 // Evaluate a batch of (crawler, request-target) rows against a set of distinct
 // robots bodies using the checked robotstxtyandex token API
-// (Policy::EvaluateToken), parsing each distinct body exactly once.
+// (Policy::MatcherFor), parsing each distinct body exactly once.
 //
 // The routine is deliberately terse-named (see the header note) and is normally
 // reached through the internal R wrapper yandex_evaluate_checked_batch(); the
@@ -148,7 +151,7 @@ const char* selection_tier_name(robotstxtyandex::SelectionTier tier) {
 //   ids      integer, one per row, 1-based index into `bodies` (row->body group).
 //   agents   character, one per row -- the product token (crawler) to evaluate.
 //   targets  list of raw vectors, one per row -- the exact request-target bytes
-//            passed to EvaluateToken (byte-preserving).
+//            passed to TokenMatcher::Evaluate (byte-preserving).
 //
 // Returns a named list of equal-length per-row columns plus a scalar
 // `n_parse_calls` (== number of distinct bodies parsed, an observable proof of
@@ -197,15 +200,35 @@ cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids,
   cpp11::writable::strings selection_profile(n_rows);
   cpp11::writable::strings selection_tier(n_rows);
 
+  std::vector<std::size_t> row_body(static_cast<std::size_t>(n_rows));
+  std::vector<SEXP> row_agent(static_cast<std::size_t>(n_rows));
   for (R_xlen_t r = 0; r < n_rows; ++r) {
-    cpp11::check_user_interrupt();  // a time limit or Ctrl-C (#137)
     const int idx1 = ids[r];
     if (idx1 < 1 || static_cast<R_xlen_t>(idx1) > n_bodies) {
       cpp11::stop("body index out of range");
     }
-    const std::size_t b = static_cast<std::size_t>(idx1 - 1);
+    row_body[static_cast<std::size_t>(r)] = static_cast<std::size_t>(idx1 - 1);
+    row_agent[static_cast<std::size_t>(r)] = static_cast<SEXP>(agents[r]);
+  }
+  // The rows of one body and one crawler are taken together, so one matcher at
+  // a time serves them: a call with many crawlers never holds more. R keeps
+  // equal strings once, so the address of a name tells crawlers apart, and
+  // their order among each other doesn't matter: a column is filled by row.
+  std::vector<std::size_t> order(static_cast<std::size_t>(n_rows));
+  std::iota(order.begin(), order.end(), std::size_t{0});
+  std::stable_sort(order.begin(), order.end(),
+                   [&](std::size_t x, std::size_t y) {
+                     return row_body[x] != row_body[y]
+                                ? row_body[x] < row_body[y]
+                                : std::less<SEXP>()(row_agent[x], row_agent[y]);
+                   });
+  std::optional<robotstxtyandex::TokenMatcher> matcher;
+  std::size_t matcher_row = 0;  // the row `matcher` was made for
 
-    const std::string crawler(agents[r]);
+  for (const std::size_t row : order) {
+    cpp11::check_user_interrupt();  // a time limit or Ctrl-C (#137)
+    const R_xlen_t r = static_cast<R_xlen_t>(row);
+    const std::size_t b = row_body[row];
     const std::string target = raw_sexp_to_bytes(targets[r]);
 
     // Per-body constants replicated onto every row that used this body.
@@ -214,22 +237,29 @@ cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids,
         body_truncated[b] ? cpp11::r_bool(TRUE) : cpp11::r_bool(FALSE);
     matcher_request_target_raw[r] = bytes_to_raws(target);
 
-    const robotstxtyandex::TokenEvaluationResult result =
-        parsed[b].policy.EvaluateToken(std::string_view(crawler),
-                                       std::string_view(target));
+    if (!matcher.has_value() || row_body[matcher_row] != b ||
+        row_agent[matcher_row] != row_agent[row]) {
+      matcher.reset();  // free the last one first
+      matcher.emplace(parsed[b].policy.MatcherFor(std::string(agents[r])));
+      matcher_row = row;
+    }
+    const robotstxtyandex::CheckedEvaluationResult result =
+        matcher->Evaluate(target);
 
     native_evaluation_status[r] = status_name(result.status);
     selection_profile[r] = cpp11::r_string(NA_STRING);
     selection_tier[r] = cpp11::r_string(NA_STRING);
-    if (result.selection.has_value()) {
-      selection_profile[r] = selection_profile_name(result.selection->profile);
-      selection_tier[r] = selection_tier_name(result.selection->tier);
+    // The matcher also has a selection when the target is invalid.
+    if (result.status == robotstxtyandex::EvaluationStatus::evaluated) {
+      const robotstxtyandex::TokenSelection& selection = *matcher->selection();
+      selection_profile[r] = selection_profile_name(selection.profile);
+      selection_tier[r] = selection_tier_name(selection.tier);
     }
 
     if (result.status != robotstxtyandex::EvaluationStatus::evaluated) {
       // Non-evaluated (unsupported_crawler, a token outside the grammar /
       // invalid_request_target). The standalone precedence -- unsupported over
-      // invalid -- is decided inside EvaluateToken; the adapter does NOT
+      // invalid -- is decided inside the library; the adapter does NOT
       // re-prevalidate.
       url_decision[r] = cpp11::na<cpp11::r_bool>();
       decision_source[r] = cpp11::r_string(NA_STRING);
@@ -467,17 +497,17 @@ cpp11::writable::list inventory_of_yandex(
       continue;
     }
     const std::string token(tokens[t]);
-    const robotstxtyandex::TokenEvaluationResult result =
-        parsed.policy.EvaluateToken(std::string_view(token),
-                                    std::string_view("/"));
-    if (!result.selection.has_value()) {
+    const robotstxtyandex::TokenMatcher matcher =
+        parsed.policy.MatcherFor(token);
+    if (!matcher.selection().has_value()) {
       continue;
     }
-    const R_xlen_t n_used =
-        static_cast<R_xlen_t>(result.selection->groups.size());
+    const std::vector<robotstxtyandex::SelectedGroup>& groups =
+        matcher.selection()->groups;
+    const R_xlen_t n_used = static_cast<R_xlen_t>(groups.size());
     cpp11::writable::integers used(n_used);
     for (R_xlen_t u = 0; u < n_used; ++u) {
-      used[u] = as_int_ydx(result.selection->groups[u].start_line);
+      used[u] = as_int_ydx(groups[u].start_line);
     }
     selected[t] = used;
   }

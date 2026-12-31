@@ -41,6 +41,41 @@ test_that("a shared body parses once and distinct bodies each parse once", {
   expect_identical(mixed$matcher_input_bytes[c(1L, 3L)], rep(length(b1), 2L))
 })
 
+test_that("rows of two crawlers and bodies in any order keep their answers", {
+  bodies <- lapply(c(
+    "User-agent: Foo\nDisallow: /a\n\nUser-agent: *\nAllow: /\n",
+    "User-agent: *\nDisallow: /a\nAllow: /a/b\n"
+  ), charToRaw)
+  rows <- expand.grid(target = c("/a", "/a/b", "no-slash", "/c"),
+                      token = c("Foo", "YandexBot", "Foo/2", "foo"),
+                      body = 1:2, stringsAsFactors = FALSE)
+  batch <- function(at) {
+    out <- yandex_evaluate_checked_batch(
+      bodies, rows$body[at], rows$token[at], lapply(rows$target[at], charToRaw)
+    )
+    out[names(out) != "n_parse_calls"]
+  }
+  whole <- batch(seq_len(nrow(rows)))
+  # Every row asked alone, and every order of them, gives the same.
+  alone <- lapply(seq_len(nrow(rows)), batch)
+  for (column in names(whole)) {
+    expect_identical(whole[[column]],
+                     do.call(c, lapply(alone, `[[`, column)), info = column)
+  }
+  turned <- order(rows$target, rows$body)
+  expect_identical(batch(turned), lapply(whole, `[`, turned))
+  # A selection only on an evaluated row, as the groups are picked before the
+  # target is looked at.
+  read <- whole$native_evaluation_status == "evaluated"
+  expect_identical(!is.na(whole$selection_tier), read)
+  expect_identical(!is.na(whole$selection_profile), read)
+  expect_true(any(!read & rows$token == "Foo"))
+  expect_error(
+    yandex_evaluate_checked_batch(bodies, 3L, "Foo", list(charToRaw("/a"))),
+    "body index out of range", fixed = TRUE
+  )
+})
+
 # --- Every evaluated DecisionSource & raw(0) vs NULL ------------------------
 
 test_that("evaluated DecisionSources including effective_empty_disallow map", {

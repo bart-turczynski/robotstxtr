@@ -325,22 +325,22 @@ test_that("shipped manifest is well-formed and self-describing", {
 
   parsed <- read_yandex_vendor_manifest(manifest)
   expect_equal(parsed$vendor_root, "src/vendor/robotstxtyandex")
-  expect_equal(nrow(parsed$files), 23L)
+  expect_equal(nrow(parsed$files), 21L)
   expect_true(all(nchar(parsed$files$sha256) == 64L))
   expect_equal(
     parsed$header[["PayloadCommit"]],
-    "cd7d37265e362605c031ffe6d7f2b0dc4da402d7"
+    "a3599b02aede046ccb73ab7c28dc074ccc510def"
   )
   expect_equal(
     parsed$header[["PayloadTagObject"]],
-    "1419302e0afd401c64013459afa2601d4243323f"
+    "45dfdb862582532194e5009b6bbd3a88e81a1c92"
   )
-  expect_equal(parsed$header[["ProfileId"]], "yandex-0.3.0")
-  expect_equal(parsed$header[["LibraryVersion"]], "0.5.0")
-  expect_equal(parsed$header[["ContractId"]], "robotstxtr.yandex-backend/v3")
+  expect_equal(parsed$header[["ProfileId"]], "yandex-0.4.0")
+  expect_equal(parsed$header[["LibraryVersion"]], "0.6.0")
+  expect_equal(parsed$header[["ContractId"]], "robotstxtr.yandex-backend/v4")
   expect_equal(
     parsed$header[["ContractFile"]],
-    "design/robotstxtyandex-integration-v3-spec.md"
+    "design/robotstxtyandex-integration-v4-spec.md"
   )
-  expect_equal(parsed$header[["AcceptedExpectationCount"]], "564")
+  expect_equal(parsed$header[["AcceptedExpectationCount"]], "571")
 })

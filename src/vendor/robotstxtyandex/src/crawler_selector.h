@@ -1,7 +1,6 @@
 #ifndef ROBOTSTXTYANDEX_SRC_CRAWLER_SELECTOR_H_
 #define ROBOTSTXTYANDEX_SRC_CRAWLER_SELECTOR_H_
 
-#include <cstddef>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -12,63 +11,52 @@
 
 namespace robotstxtyandex::detail {
 
-enum class CrawlerProfile {
-  yandex,
-  yandex_additional_bot,
+// Which crawler names an evaluation accepts.
+enum class TokenMode {
+  // Only the evidence-backed profile names: `YandexBot`, its alias `Yandex`
+  // (YDX-uawkbqtk) and `YandexAdditionalBot`, in any ASCII case.
+  recorded_profiles,
+  // The generic token mode (YDX-vmsxfcsc): also any other RFC 9309 section
+  // 2.2.1 identifier, 1*(ALPHA / "-" / "_").
+  any_identifier,
 };
 
-// Recognizes the evidence-backed public profile names using locale-independent
-// ASCII case folding: `YandexBot` and its alias `Yandex` name the main indexing
-// robot's profile (YDX-uawkbqtk), and `YandexAdditionalBot` names its own.
-std::optional<CrawlerProfile> ParseCrawlerProfile(
-    std::string_view crawler) noexcept;
+struct SelectedRules;
 
-// The one table of what each recorded profile selects, and the profile
-// EvaluateToken reports. SelectAccessRules and EvaluateToken both read it, so
-// the two paths cannot drift (YDX-vmsxfcsc).
-// The switch behind it has no default: -Wswitch refuses a new CrawlerProfile
-// that this table does not handle.
-//
-// AdditionalBot uses the explicit ranks in SPEC §8. Otherwise a value
-// selects when it is an ASCII case-insensitive prefix of
-// `identity` at least `min_prefix_length` bytes long. A `min_prefix_length`
-// equal to `identity.size()` is whole-value equality. The longest selecting
-// value wins, and every group declaring a value of that length is selected.
-struct ProfileSelector {
-  SelectionProfile profile;
-  std::string_view identity;
-  std::size_t min_prefix_length;
-  bool wildcard_fallback;
+// A crawler name that a mode accepts, and with it how groups are selected. It
+// views the name's bytes, which must outlive it.
+class RecognizedToken {
+ private:
+  friend std::optional<RecognizedToken> RecognizeToken(std::string_view token,
+                                                       TokenMode mode) noexcept;
+  friend SelectedRules SelectRules(const std::vector<Group>& groups,
+                                   const RecognizedToken& token);
+
+  RecognizedToken(SelectionProfile profile, std::string_view token) noexcept
+      : profile_(profile), token_(token) {}
+
+  SelectionProfile profile_;
+  std::string_view token_;
 };
 
-ProfileSelector SelectorFor(CrawlerProfile profile) noexcept;
+// Recognizes `token` in `mode`, or returns nothing for an unsupported one. A
+// recorded profile name gives the same value in both modes.
+std::optional<RecognizedToken> RecognizeToken(std::string_view token,
+                                              TokenMode mode) noexcept;
 
-// The generic token mode (YDX-vmsxfcsc): whole-value equality with `token`,
-// else `*`, else none. It inherits no profile's prefix widening.
-ProfileSelector GenericSelector(std::string_view token) noexcept;
-
-// Projects all access rules from the selected tier in physical file order.
-// Returned views remain valid while groups remain alive.
-std::vector<AccessRuleView> SelectAccessRules(
-    const std::vector<Group>& groups, CrawlerProfile profile);
-
-// RFC 9309 section 2.2.1 product-token identifier: 1*(ALPHA / "-" / "_"),
-// ASCII only. The generic token mode (YDX-vmsxfcsc) accepts nothing else.
-bool IsProductTokenIdentifier(std::string_view token) noexcept;
-
-struct TokenRuleSelection {
+// What a token selects. The rules are those of the selected groups in file
+// order; they view the groups they came from.
+struct SelectedRules {
+  TokenSelection selection;
   std::vector<AccessRuleView> rules;
-  SelectionTier tier;
-  std::vector<SelectedGroup> groups;
 };
 
-// Selects the groups declaring the highest ranking value under
-// `selector`, else, when `selector.wildcard_fallback` holds, the `*` groups,
-// else none, and reports the tier and every selected group in physical order,
-// zero-rule groups included. The two tiers are never combined. Returned rule
-// views remain valid while groups remain alive.
-TokenRuleSelection SelectTokenAccessRules(const std::vector<Group>& groups,
-                                          const ProfileSelector& selector);
+// Selects the groups declaring the value that ranks highest for `token`, else,
+// except for AdditionalBot, the `*` groups, else none. The two tiers are never
+// combined. The selection lists every selected group in file order, groups
+// without rules included.
+SelectedRules SelectRules(const std::vector<Group>& groups,
+                          const RecognizedToken& token);
 
 }  // namespace robotstxtyandex::detail
 

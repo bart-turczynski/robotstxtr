@@ -11,8 +11,8 @@
     {
       "engine": "yandex",
       "path": "inst/yandex-corpus/cases.json",
-      "sha256": "e453c1101c2413c8c948b76b754ad818014a260c14ddc46ba740198b04302041",
-      "case_count": 564
+      "sha256": "d203b2a9ae392b0af2d44e7722b909c937bec47311e46b4f242e412266bc7381",
+      "case_count": 571
     }
   ]
 }
