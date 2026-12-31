@@ -186,6 +186,11 @@ test_that("rurl reads each host once (#202)", {
                           paste0("https://b\u00fccher.test/", 1:50),
                           "bot", reader = "google")
   expect_identical(read$urls, rep("https://b\u00fccher.test/", 2L))
+  # Without that check, the RFC 3986 reading needs no rurl.
+  url <- "https://b\u00fccher.test/a/../b"
+  got <- preprocess_matcher_url_v1(url, "rfc3986", decision_only = TRUE)
+  expect_identical(read$urls, rep("https://b\u00fccher.test/", 2L))
+  expect_identical(got$matcher_url, "https://b\u00fccher.test/b")
   expect_identical(
     rows$matcher_url,
     c(paste0("https://xn--bcher-kva.test/", 1:50), paste0("/", 1:50))

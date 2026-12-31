@@ -175,13 +175,15 @@ url_plain_v1 <- function(url) {
 # url_targets_alike_v1() folds, so that the readings never disagree: for every
 # known URL without an escaped character or a host that WHATWG writes in another
 # way. The other URLs are in both as given.
-url_readings_v1 <- function(url) {
+# `hosts`: whether to have rurl read the other hosts, which costs more than the
+# RFC 3986 reading of such a URL alone.
+url_readings_v1 <- function(url, hosts = TRUE) {
   as_given <- list(url = url, note = rep(NA_character_, length(url)))
   plain <- url_plain_v1(url)
   out <- list(
     known = plain, alike = plain, rfc3986 = as_given, whatwg = as_given
   )
-  parts <- url_common_parts_v1(url, !plain)
+  parts <- url_common_parts_v1(url, !plain, hosts)
   at <- parts$at
   if (length(at) == 0L) {
     return(out)
@@ -227,11 +229,12 @@ url_readings_of_v1 <- function(readings, at) {
 # backslash before the query (WHATWG reads one as "/"), no space at the end or,
 # without a scheme, before the fragment (WHATWG drops it), valid UTF-8, no more
 # bytes than the disagreement flag compares, and no U+0085, U+2028 or U+2029:
-# rurl up to 3.1.1 at least refuses one before a ":" in a URL that has a port.
+# rurl 3.1.0 refuses one before a ":" in a URL that has a port, and 3.1.1 reads
+# it.
 # `given`: the scheme, host and port as written; `origin` and `folded`: what
 # url_whatwg_origins_v1() says of them. Marked as bytes, so that substr() counts
 # bytes.
-url_common_parts_v1 <- function(url, rows) {
+url_common_parts_v1 <- function(url, rows, hosts) {
   at <- which(
     rows & !is.na(url) & !(Encoding(url) %in% c("bytes", "latin1")) &
       nchar(url, type = "bytes") <= url_disagreement_max_bytes_v1()
@@ -263,23 +266,24 @@ url_common_parts_v1 <- function(url, rows) {
   )
   parts$at <- at[hit]
   parts$given <- paste0(parts$scheme, parts$host, parts$port)
-  parts <- c(parts, url_whatwg_origins_v1(parts))
+  parts <- c(parts, url_whatwg_origins_v1(parts, hosts))
   lapply(parts, `[`, !is.na(parts$origin))
 }
 
 # `origin`: the scheme, host and port of each URL in `parts` as WHATWG writes
-# them, NA where rurl can't parse them, "" where there are none. In lower case
-# and without the default port, and any host that isn't plain then
-# (url_plain_v1()), such as one outside ASCII or a number, as rurl gives it for
-# each distinct one. `folded`: whether lower case and the port are all that
-# WHATWG changes.
-url_whatwg_origins_v1 <- function(parts) {
+# them, NA where rurl can't parse them or isn't asked (`hosts`), "" where there
+# are none. In lower case and without the default port, and any host that isn't
+# plain then (url_plain_v1()), such as one outside ASCII or a number, as rurl
+# gives it for each distinct one. `folded`: whether lower case and the port are
+# all that WHATWG changes.
+url_whatwg_origins_v1 <- function(parts, hosts) {
   lower <- ascii_lower_chr_v1(paste0(parts$scheme, parts$host))
   default <- parts$port == ifelse(startsWith(lower, "https:"), ":443", ":80")
   lower <- paste0(lower, ifelse(default, "", parts$port))
   origin <- lower
   other <- nzchar(lower) & !url_plain_v1(paste0(lower, "/"))
-  if (any(other)) {
+  origin[other] <- NA_character_
+  if (hosts && any(other)) {
     given <- paste0(parts$given[other], "/")
     Encoding(given) <- "UTF-8"
     origin[other] <- sub("/$", "", whatwg_serialize_v1(given))
@@ -290,10 +294,14 @@ url_whatwg_origins_v1 <- function(parts) {
 # `x` with every byte outside ASCII, and each character of `also`, as "%HH" in
 # upper case.
 url_escape_v1 <- function(x, also) {
-  held <- unique(charToRaw(paste(x, collapse = "")))
+  at <- which(grepl(paste0("[^!-~]|[", also, "]"), x, perl = TRUE,
+                    useBytes = TRUE))
+  # The bytes of each string on its own: all of them as one string could be
+  # longer than R allows.
+  held <- unique(unlist(lapply(x[at], function(one) unique(charToRaw(one)))))
   for (byte in held[held > as.raw(0x7f) | held %in% charToRaw(also)]) {
-    x <- gsub(rawToChar(byte), sprintf("%%%02X", as.integer(byte)), x,
-              fixed = TRUE, useBytes = TRUE)
+    x[at] <- gsub(rawToChar(byte), sprintf("%%%02X", as.integer(byte)), x[at],
+                  fixed = TRUE, useBytes = TRUE)
   }
   x
 }
@@ -420,10 +428,12 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     ))
   }
   none <- identical(url_normalization, "none")
-  readings <- if (!none) url_readings_v1(url)
   # With WHATWG selected, only the comparison needs a second RFC 3986
-  # reading. WHATWG's own scheme-less fallback stays in its primary path.
-  rfc3986 <- if (!none && (!decision_only || url_normalization == "rfc3986")) {
+  # reading, and with RFC 3986 selected, only that needs a WHATWG one. WHATWG's
+  # own scheme-less fallback stays in its primary path.
+  rfc3986_only <- decision_only && url_normalization == "rfc3986"
+  readings <- if (!none) url_readings_v1(url, hosts = !rfc3986_only)
+  rfc3986 <- if (!none && (!decision_only || rfc3986_only)) {
     rfc3986_matcher_urls_v1(url, readings)
   }
   whatwg <- if (identical(url_normalization, "whatwg")) {
