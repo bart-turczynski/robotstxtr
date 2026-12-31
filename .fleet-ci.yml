@@ -124,6 +124,7 @@ gate_locale_tests:
   - tests/testthat/test-ai-vendor-report.R
   - tests/testthat/test-allowed_by_robots_text.R
   - tests/testthat/test-binding-google.R
+  - tests/testthat/test-ascii.R
   - tests/testthat/test-bing-unicode-warning.R
   - tests/testthat/test-catch-all-mode.R
   - tests/testthat/test-claude-malformed-bytes.R
