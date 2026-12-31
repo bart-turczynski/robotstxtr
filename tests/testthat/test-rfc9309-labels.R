@@ -5,28 +5,45 @@ skip_on_cran()
 # reading out (design/rfc9309-matcher.md sections 4.2, 4.4, 4.6 and 4.8).
 
 # `rules` as octets, `~` for the octets `odd`.
-rfc_label <- function(rules, path, odd = raw()) {
+rfc_body <- function(rules, odd = raw()) {
   octets <- charToRaw(paste0("User-agent: *\n", rules, "\n"))
   at <- which(octets == charToRaw("~"))
-  body <- unlist(lapply(seq_along(octets), function(k) {
+  unlist(lapply(seq_along(octets), function(k) {
     if (k %in% at) odd else octets[[k]]
   }))
+}
+
+rfc_label <- function(rules, path, odd = raw()) {
   row <- robots_evaluate_text_v1(
-    body, paste0("https://example.com", path), "FooBot", reader = "rfc9309",
-    url_normalization = "none"
+    rfc_body(rules, odd), paste0("https://example.com", path), "FooBot",
+    reader = "rfc9309", url_normalization = "none"
   )$results
   c(row$url_decision, row$rfc9309_basis, row$rfc9309_basis_points)
+}
+
+# Whether `path` is allowed when the named points take these readings.
+rfc_allows <- function(rules, path, readings, odd = raw()) {
+  x <- rfc9309_reading_p_v1()
+  x[names(readings)] <- readings
+  body <- rfc9309_body_context_v1(rfc_body(rules, odd))
+  target <- rfc9309_request_targets_v1(paste0("https://example.com", path))
+  batch <- rfc9309_batch_v1(body, target, "FooBot", Inf)
+  rfc9309_evaluate_v1(batch, rfc9309_group_v1(1L), x)$allow
 }
 
 test_that("a `$` can end its pattern where it stands", {
   ends <- c("allow", "choice", "inner_dollar")
   expect_identical(rfc_label("Disallow: /a$b", "/a"), ends)
   expect_identical(rfc_label("Disallow: /*a$b$", "/xa"), ends)
-  # What follows the `$` counts for nothing, so the Allow is the longer rule.
-  expect_identical(
-    rfc_label("Allow: /*ab\nDisallow: /ab$cdef", "/ab")[1:2],
-    c("allow", "choice")
-  )
+  # What follows the `$` counts for nothing, whichever way length is counted:
+  # the rule ties with `/ab$`, where the Allow wins, and is longer than `/a`.
+  for (count in rfc9309_variant_points_v1()$specificity$readings) {
+    x <- c(inner_dollar = "ends_pattern", specificity = count)
+    expect_true(rfc_allows("Allow: /ab$\nDisallow: /ab$cdef", "/ab", x),
+                info = count)
+    expect_false(rfc_allows("Allow: /a\nDisallow: /ab$cdef", "/ab", x),
+                 info = count)
+  }
   # A `$` at the end is no such rule, and neither is one past the URL.
   expect_identical(rfc_label("Disallow: /a$", "/a"),
                    c("disallow", "required", NA))
@@ -55,17 +72,25 @@ test_that("U+0080 to U+009F can be control characters", {
     c("disallow", "required", NA)
   )
   # DEL alone can be one: the comment on its own range says so.
-  rules <- "Disallow: /a\nAllow: /*%C2%85\nDisallow: /a\x7f~"
-  expect_identical(
-    rfc_label(sub("%C2%85", "~", rules, fixed = TRUE), "/a%7F%C2%85",
-              as.raw(c(0xC2, 0x85)))[1:2],
-    c("disallow", "choice")
-  )
+  c1 <- as.raw(c(0xC2, 0x85))
+  drops <- function(reading, path, odd) {
+    rfc_allows("Disallow: /a~", path,
+               c(del_octet = reading, pattern_ws = "skip"), odd)
+  }
+  expect_true(drops("control", "/a%7F", as.raw(0x7F)))
+  expect_false(drops("control", "/a%C2%85", c1))
+  expect_true(drops("control_c1", "/a%7F", as.raw(0x7F)))
+  expect_true(drops("control_c1", "/a%C2%85", c1))
 })
 
 test_that("an allow wins a tie of three only if it equals each disallow", {
   three <- "Allow: /a*\nDisallow: /a*\nDisallow: /*a"
   expect_identical(rfc_label(three, "/a"), c("allow", "choice", "tie"))
+  for (tie in c("allow_identical", "allow_same_set")) {
+    expect_false(rfc_allows(three, "/a", c(tie = tie)), info = tie)
+    expect_true(rfc_allows(paste0(three, "\nAllow: /*a"), "/a", c(tie = tie)),
+                info = tie)
+  }
   # The SHOULD settles these: each disallow has an equal allow.
   settled <- c("allow", "recommended", "tie")
   expect_identical(rfc_label("Allow: /a*\nDisallow: /a*", "/a"), settled)

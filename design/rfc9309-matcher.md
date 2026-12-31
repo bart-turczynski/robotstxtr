@@ -707,8 +707,9 @@ exists". That is fixed.
 - Readings in `C`. `assert` (p): each raw `$` asserts the end of the target, wherever it stands, so
   `/a$b` can never match and `/a$$` is `/a$`. `literal`: a `$` that is not last is the data octet
   `$`, compared as `%24`. `skip`: the rule is malformed and skipped. `ends_pattern`: the pattern ends
-  at its first `$`, so `/a$b` is `/a$`, and its length is that of `/a$`. Figure 5 says so word for
-  word (added 2026-12-31, #245).
+  at its first `$`, so `/a$b` is `/a$`, and its length is that of `/a$`. That is the plain sense of
+  Figure 5's sentence, which does not say what becomes of the octets after the `$` (added
+  2026-12-31, #245).
 - In `R`. All four.
 - `p`. `assert`. Reason: Figure 5 gives a raw `$` one meaning, and `assert` keeps it wherever the
   `$` stands. A literal `$` has its own spelling, `%24` (Figure 6).
