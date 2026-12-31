@@ -44,7 +44,7 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       invalid_utf8_comment (warning, line 2)
-      Only a comment holds bytes that are not well-formed UTF-8; no rule changes.
+      Only a comment holds bytes that are not well-formed UTF-8; no rule changes for Google, Bing or Yandex. The package's RFC 9309 matcher skips the line.
 
 # canonical message: malformed_line
 

@@ -188,7 +188,9 @@ NULL
 #'     written that way. \cr
 #'   \code{invalid_utf8_comment} \tab warning \tab
 #'     A line's bytes that are not well-formed UTF-8 all sit in its comment,
-#'     after the first \code{#}; no rule changes. A \code{#} after a NUL
+#'     after the first \code{#}; no rule changes for Google, Bing or Yandex.
+#'     The package's RFC 9309 matcher skips the line, which the message says
+#'     where the line holds a rule or a name. A \code{#} after a NUL
 #'     counts: the package's Bing and Yandex matchers read past the NUL, and
 #'     Google's matcher reads nothing after it, which the message then
 #'     says. \cr
@@ -863,7 +865,8 @@ NULL
 #'   \code{user_agent_joined_across_blank} \tab info \tab
 #'     A User-agent line shares a group with the agents before it across
 #'     blank or comment lines only: Google and Bing join them, Yandex ends
-#'     the group at the first such line. Anchored on the joined line. \cr
+#'     the group at the first such line, but skips one with only a form feed
+#'     or vertical tab. Anchored on the joined line. \cr
 #'   \code{user_agent_repeated_group} \tab info or warning \tab
 #'     A crawler (or \code{*}) is named in a later group as well as an
 #'     earlier one, so Google, Bing and Yandex merge the groups. Anchored on
@@ -895,9 +898,10 @@ NULL
 #'     message names the other groups and the stacked group. Not reported
 #'     for a body cut at \code{max_bytes}. \cr
 #'   \code{empty_disallow_with_full_block} \tab warning \tab
-#'     The rules one crawler follows hold an empty \code{Disallow:} and a
-#'     full block (\code{Disallow: /}, no non-empty Allow): Google and Bing
-#'     block every path, Yandex allows the paths no longer Disallow matches.
+#'     The rules one crawler follows hold an empty \code{Disallow:} and
+#'     \code{Disallow: /}: Google and Bing block every path that no Allow
+#'     opens, Yandex allows the paths no longer Disallow matches. Not
+#'     reported beside an Allow of every path, such as \code{Allow: /}.
 #'     Anchored on the full-block line. Not reported for a body cut at
 #'     \code{max_bytes}. \cr
 #'   \code{disallow_tied_by_allow} \tab warning \tab
@@ -1566,7 +1570,8 @@ NULL
 #' or Yandex does not read as User-agent gets nothing there, while one
 #' whose break is followed by no line it reads as User-agent before the
 #' rules still gets them); an info when only blank or comment lines do,
-#' which Google and Bing join and Yandex's tester splits, counted from the
+#' which Google and Bing join and Yandex's tester splits (not at a line with
+#' only a form feed or vertical tab, which has no colon), counted from the
 #' last line the package's Bing matcher reads as anything but User-agent,
 #' blank or comment; it names only the agents since the last
 #' directive, where Bing ends the group if it reads the line, and whose
@@ -1600,7 +1605,12 @@ NULL
 #' agent, so an agent an earlier break cuts off is said to get nothing from
 #' that engine, and agents counted but not named get no engine claim unless
 #' all of them read alike. Where the engine's own parse of the file shows
-#' otherwise, the message makes no such claim and gives no advice. Each message
+#' otherwise, the message makes no such claim and gives no advice. Nor does a
+#' `user_agent_joined_across_directive` message where Bing or Yandex would
+#' give an agent the rules but does not read each of those lines as a rule,
+#' such as a misspelled `Disalow`, or a `user_agent_joined_across_blank` one
+#' where Bing or Yandex does not; it then says that not every crawler reads
+#' them all. Each message
 #' names at most five earlier agents and three directive lines, and counts
 #' the rest. An agent whose value Google's matcher cuts (`Foo Bar`, read as
 #' `Foo`) is named as written, and the message adds a sentence pointing to
@@ -1616,7 +1626,9 @@ NULL
 #' does not follow every one of the groups, or is not blocked. Where Bing or
 #' Yandex, as it parses the file, does not give the crawler the rules of those
 #' groups, or the full block and the empty `Disallow:`, the message leaves that
-#' engine out and gives no advice. The advice on a full block and an empty
+#' engine out and gives no advice. An `empty_disallow_with_full_block` message
+#' gives none either where a matcher groups the file's User-agent lines
+#' otherwise than Google's. The advice on a full block and an empty
 #' `Disallow:` says what to write in place of a line and never to delete it, as
 #' the User-agent lines of a group left without a rule join the next group (RFC
 #' 9309 section 2.2.1). A repeat is
@@ -1632,7 +1644,8 @@ NULL
 #' `wildcard_rules_not_inherited` report owns; where the `Allow` wins for
 #' every crawler of the `Disallow`'s group, `disallow_tied_by_allow` says it
 #' instead. The `empty_disallow_with_full_block` warning fires
-#' within one group too, where the engines split the same way. An every-path
+#' within one group too, where the engines split the same way, and beside an
+#' Allow of some paths, which Google and Bing then leave open. An every-path
 #' Allow beside `Disallow: /` is no split (every engine allows) and draws
 #' neither. A `user_agent_repeated_group` row never counts a User-agent on
 #' line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read
@@ -6877,7 +6890,8 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
     agents = agents, parsed = parsed, lines = lines, group_rules = group_rules,
     crawler_lines = joined_crawler_lines(groups, parsed, agents, lines),
     # What each crawler follows in the engines' own parses (ROBO-krwiccrm).
-    reach = engine_reach(groups, views)
+    reach = engine_reach(groups, views),
+    unread = joined_unread_rules(groups, views)
   )
   out <- lapply(joins, joined_user_agent_row, known)
   check_rows(
@@ -6885,6 +6899,18 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
     vapply(out, `[[`, "", "message"), vapply(out, `[[`, "", "severity"),
     vapply(out, `[[`, "", "code")
   )
+}
+
+# By reader, whether each group holds a rule line, as Google reads the file,
+# that the reader does not read as a rule (#239).
+joined_unread_rules <- function(groups, views) {
+  n_groups <- max(groups$agents$group)
+  readers <- c("bing", names(bing_crawler_labels), "yandex")
+  lapply(stats::setNames(readers, readers), function(reader) {
+    own <- views(reader)$rule_group
+    # NULL where Bing refuses the file.
+    tabulate(groups$rules$group[is.na(own)], n_groups) > 0L
+  })
 }
 
 # The next-line lookups of joined_user_agent_diagnostics(), from
@@ -7694,8 +7720,9 @@ same_rules_list <- function(items, cap, noun) {
 # both block every path; Yandex reads it as allowing every path that no
 # longer Disallow matches (tester, ydx-11). Tokens merge as in
 # tied_disallow_diagnostics(), within one group or across groups. A full
-# block is as in wildcard_inheritance_diagnostics(): a `disallow /` key and
-# no non-empty Allow. An every-path Allow is no such split: every engine
+# block is a `disallow /` key here, also beside an Allow of some paths: those
+# stay open on Google and Bing, and Yandex opens the others too (#235). An
+# every-path Allow is no such split: every engine
 # allows, and `Allow: /` is disallow_tied_by_allow's. One warning per
 # full-block line, on the first one a token follows, naming every token
 # whose first it is. Linear in the agent and rule lines: flags are summed
@@ -7737,6 +7764,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   flags <- list(empty = rules$type == "disallow" & rules$empty,
                 root = !is.na(rules$key) & rules$key == "disallow /",
                 allow = rules$type == "allow" & !rules$empty)
+  flags$every <- flags$allow & wildcard_every_path(rules$value)
   hit <- empty_disallow_blocked_ids(pair, rules$group, flags,
                                     max(agents$group))
   if (length(hit) == 0L) {
@@ -7748,13 +7776,17 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   per_group <- function(x, group) {
     split(x, factor(group, seq_len(max(agents$group))))
   }
+  blocks <- flags$root |
+    (rules$type == "disallow" & wildcard_every_path(rules$value))
   known <- list(
     ids_of_group = per_group(pair$id, pair$group),
     empty_lines = per_group(rules$line[flags$empty], rules$group[flags$empty]),
     root_lines = per_group(rules$line[flags$root], rules$group[flags$root]),
     longer_in = tabulate(rules$group[rules$type == "disallow" &
                                        !rules$empty & !flags$root],
-                         max(agents$group)) > 0L
+                         max(agents$group)) > 0L,
+    # Every Disallow of every path, `/*$` too: one left in place still blocks.
+    block_lines = per_group(rules$line[blocks], rules$group[blocks])
   )
   pair <- pair[pair$id %in% hit, , drop = FALSE]
   first_root <- rules$line[flags$root][match(pair$group,
@@ -7768,6 +7800,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   in_written <- match(names(anchor), names(written))
   anchor_row <- match(anchor, rules$line)
   holds <- empty_disallow_holds(groups, views, hit, flags, bing_follows)
+  anchor_hit <- match(names(anchor), hit)
   # An engine can also be left out because it reads a line of these as no rule.
   alike <- all(engine_parts_alike(groups, views, agents$line))
   sets <- split(seq_along(anchor), factor(anchor, sort(unique(anchor))))
@@ -7778,13 +7811,14 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
         ai_training_name(written[[in_written[[at_set[[i]]]]]])
     }), use.names = FALSE)
     cut_at <- unlist(cut_rows[in_written[at_set]], use.names = FALSE)
-    is_set <- hit %in% ids
+    is_set <- anchor_hit[at_set]
     paste0(
       empty_disallow_message(
         ids, names, rules[anchor_row[[at_set[[1L]]]], ], groups_of[at_set],
         known,
         list(bing = all(holds$bing[is_set]), yandex = all(holds$yandex[is_set]),
-             freed = names(holds$freed)[holds$freed %in% ids], alike = alike),
+             freed = names(holds$freed)[holds$freed %in% ids], alike = alike,
+             opened = any(holds$opened[is_set])),
         cap
       ),
       cut_agent_note(named$name[cut_at], named$line[cut_at],
@@ -7796,20 +7830,22 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
 }
 
 # The tokens whose rules, merged over their groups, hold an empty `Disallow:`
-# and a full block and no non-empty Allow (`flags` over the rules, of the
+# and a full block and no every-path Allow (`flags` over the rules, of the
 # groups `rule_group`).
 empty_disallow_blocked_ids <- function(pair, rule_group, flags, n_groups) {
   has <- lapply(flags, function(flag) {
     in_group <- tabulate(rule_group[flag], n_groups)[pair$group] > 0L
     rowsum(as.integer(in_group), pair$id, reorder = FALSE)[, 1L] > 0L
   })
-  names(has$empty)[has$empty & has$root & !has$allow]
+  names(has$empty)[has$empty & has$root & !has$every]
 }
 
 # Per token of `hit`, whether Bing blocks it (`bing`) and Yandex gives it an
 # empty `Disallow:` (`yandex`), each by its own parse (ROBO-krwiccrm). `freed`
 # holds the tokens whose Bing crawler was blocked by exact field names alone
-# and is not as it reads the file, by the name of that crawler.
+# and is not as it reads the file, by the name of that crawler. `opened`: an
+# Allow opens some paths on Google. Then an Allow that Bing gives a token does
+# not lift its block either, unless it is one of every path.
 empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
   gets <- function(reader, flag, as) {
     view <- views(reader)
@@ -7817,35 +7853,55 @@ empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
     followed$of %in%
       followed$key[followed$group %in% view$rule_group[flag]]
   }
-  blocked <- function(reader, as) {
-    gets(reader, flags$root, as) & !gets(reader, flags$allow, as)
+  pairs <- unique(data.frame(
+    id = ifelse(groups$agents$global, "*", groups$agents$key),
+    group = groups$agents$group
+  ))
+  opened <- hit %in% pairs$id[pairs$group %in%
+                                groups$rules$group[flags$allow]]
+  blocked <- function(reader, as, opened) {
+    gets(reader, flags$root, as) & !gets(reader, flags$every, as) &
+      (opened | !gets(reader, flags$allow, as))
   }
   star <- !is.null(groups$bing_crawlers) &&
     bing_star_is_bingbot(groups$agents, groups$bing_crawlers)
-  freed <- bing_freed_crawlers(bing_follows, groups$rules$line[flags$root])
+  key_of <- names(bing_follows)
+  if (star) {
+    key_of[key_of == "bingbot"] <- "*"
+  }
+  freed <- bing_freed_crawlers(
+    bing_follows, groups$rules$line[flags$root],
+    groups$rules$line[flags$every], key_of %in% hit[opened]
+  )
   if (star) {
     freed[names(freed) == "bingbot"] <- "*"
   }
-  bing <- blocked("bing", hit)
+  bing <- blocked("bing", hit, opened)
   for (own in intersect(names(bing_crawler_labels), hit)) {
-    bing[hit == own] <- blocked(own, own) || own %in% freed
+    bing[hit == own] <- blocked(own, own, opened[hit == own]) ||
+      own %in% freed
   }
   if (star && "*" %in% hit && !"*" %in% freed) {
-    bing[hit == "*"] <- bing[hit == "*"] && blocked("bingbot", "bingbot")
+    bing[hit == "*"] <- bing[hit == "*"] &&
+      blocked("bingbot", "bingbot", opened[hit == "*"])
   }
-  list(bing = bing, yandex = gets("yandex", flags$empty, hit), freed = freed)
+  list(bing = bing, yandex = gets("yandex", flags$empty, hit), freed = freed,
+       opened = opened)
 }
 
 # Bing's crawlers that the full blocks on the lines `root` block by exact
 # field names and not as they read the file (`bing_follows`), named by
-# themselves.
-bing_freed_crawlers <- function(bing_follows, root) {
-  blocks <- function(view) {
-    any(as.integer(names(view)) %in% root) && !any(view == "allow")
+# themselves. Any Allow lifts a block, but for a crawler that is `opened` only
+# one on the lines `every`, of every path.
+bing_freed_crawlers <- function(bing_follows, root, every, opened) {
+  blocks <- function(view, opened) {
+    line <- as.integer(names(view))
+    any(line %in% root) &&
+      !any(view == "allow" & (!opened | line %in% every))
   }
-  freed <- names(bing_follows)[vapply(bing_follows, function(view) {
-    blocks(view$exact) && !blocks(view$own)
-  }, NA)]
+  freed <- names(bing_follows)[as.logical(mapply(function(view, opened) {
+    blocks(view$exact, opened) && !blocks(view$own, opened)
+  }, bing_follows, opened))]
   stats::setNames(freed, freed)
 }
 
@@ -7872,7 +7928,8 @@ empty_disallow_change <- function(lines, shared, every, to, global_only,
 # One empty_disallow_with_full_block message: the crawlers `ids`, written as
 # `names`, whose first full block is `rule`, a row of the rules. `groups_of`
 # holds each one's groups; `known` the lookups by group; `on` what Bing and
-# Yandex do for all of them.
+# Yandex do for all of them, and whether an Allow opens some paths for one of
+# them (`opened`).
 empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
                                    cap) {
   global_only <- identical(names, "*")
@@ -7888,10 +7945,11 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   lines_in <- function(by, gs) sort(unlist(by[gs], use.names = FALSE))
   gs <- unique(unlist(groups_of, use.names = FALSE))
   empties <- lines_in(known$empty_lines, gs)
-  roots <- lines_in(known$root_lines, gs)
+  blocks <- lines_in(known$block_lines, gs)
   # The groups holding the lines named: each rule line is in one group.
   with_empty <- gs[lengths(known$empty_lines[gs]) > 0L]
   with_root <- gs[lengths(known$root_lines[gs]) > 0L]
+  with_block <- gs[lengths(known$block_lines[gs]) > 0L]
   signature <- vapply(groups_of, function(g) {
     paste(lines_in(known$empty_lines, g), collapse = " ")
   }, "")
@@ -7910,13 +7968,15 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
                            on, any(known$longer_in[gs])),
-    if (on$bing && on$yandex) {
+    # A changed line does the same for every reader only in the same groups.
+    if (on$bing && on$yandex && on$alike) {
       sprintf(
-        " If %s meant to be let in, %s; if %s meant to be kept out, %s.",
+        " If %s meant to be let in, %s; if %s meant to be kept out%s, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
-        advice(roots, with_root, "rule that blocks every path",
+        advice(blocks, with_block, "rule that blocks every path",
                "an empty `Disallow:`"),
         if (several) "they are" else "it is",
+        if (on$opened) " of all other paths" else "",
         advice(empties, with_empty, "empty `Disallow:`", "`Disallow: /`")
       )
     } else if (!on$alike) {
@@ -7955,12 +8015,13 @@ empty_disallow_reading <- function(rule, crawlers, empties, reach, on,
     sprintf(
       paste0("%s`Disallow: %s` (line %d) covers every path for %s, and the ",
              "empty `Disallow:` on %s %s. %s an empty `Disallow:` and %s ",
-             "every path"),
+             "every path%s"),
       if (on$bing) "" else "On Google, ",
       ai_training_name(render_validation_line(charToRaw(rule$value))),
       rule$line, crawlers, empties, reach,
       if (on$bing) "Google and Bing ignore" else "Google ignores",
-      if (on$bing) "block" else "blocks"
+      if (on$bing) "block" else "blocks",
+      if (on$opened) " that no `Allow` opens" else ""
     ),
     if (on$bing && length(on$freed) > 0L) {
       sprintf(" (but Bing does not for %s, which reads the groups otherwise)",
@@ -8072,47 +8133,91 @@ joined_across_blank_message <- function(join, known) {
   earlier <- join$earlier
   named <- c(join$i, earlier)
   group <- agents$group[[join$i]]
-  bing_one <- !lines$bing_unavailable &&
+  readers <- joined_bing_readers(agents, named)
+  bing_joins <- !lines$bing_unavailable &&
     joined_reach_agrees(c(reach$bing[named], reach$bingbot[named]), TRUE)
-  # NA where Yandex reads through every line between, such as a lone form feed.
-  yandex_end <- line_before(lines$next_yandex[[join$prev]], join$cur)
-  sprintf(
+  bing_one <- bing_joins && !joined_unread(readers, group, known)
+  yandex <- joined_blank_yandex(join, known)
+  engines <- if (lines$bing_unavailable) {
+    joined_bing_unavailable(join, lines)
+  } else if (bing_joins &&
+               joined_unread(c(readers, "yandex"), group, known)) {
+    # What Yandex does with the lines between, but no advice.
+    c(yandex$text, joined_unread_note)
+  } else if (bing_joins && !is.null(yandex$text)) {
+    paste0(yandex$text, yandex$advice)
+  } else if (!bing_one || !yandex$one) {
+    engine_groups_note
+  }
+  paste(c(sprintf(
     paste0("`User-agent: %s` (line %d) shares a group with %s: only blank ",
            "or comment lines come between them, and a `User-agent` line ",
            "starts a new group only after an `Allow` or `Disallow` line. ",
-           "%s one group, so the rules on %s apply to %s%s. %s"),
+           "%s one group, so the rules on %s apply to %s%s."),
     joined_agent_names(agents, join$i, "name"), join$cur,
     joined_and(
       sprintf("`User-agent: %s` (line %d)",
               joined_agent_names(agents, earlier, "name"),
               agents$line[earlier]), join$more
     ),
-    if (bing_one) "Google and Bing read" else "Google reads",
+    if (bing_one && yandex$one) "Google, Bing and Yandex read" else
+      if (bing_one) "Google and Bing read" else "Google reads",
     known$group_rules$text[[group]],
     if (join$plural) "all of them" else "both",
-    known$group_rules$block[[group]],
-    if (lines$bing_unavailable) {
-      joined_bing_unavailable(join, lines)
-    } else if (bing_one && !is.na(yandex_end) &&
-                 joined_reach_agrees(reach$yandex[earlier], FALSE)) {
-      joined_yandex_split(join, known, yandex_end)
-    } else {
-      engine_groups_note
-    }
-  )
+    known$group_rules$block[[group]]
+  ), engines), collapse = " ")
+}
+
+# What a user_agent_joined_across_blank row says of Yandex: `one`, whether it
+# reads one group too, as where only a lone form feed comes between, a line it
+# skips; and the `text` where it ends the group for the crawlers named earlier,
+# with the `advice` for that, or where a line it reads untested comes between
+# (#242). NULL otherwise.
+joined_blank_yandex <- function(join, known) {
+  lines <- known$lines
+  yandex <- known$reach$yandex
+  earlier <- join$earlier
+  # From the first line that names one of the earlier crawlers.
+  from <- min(join$from, if (join$more > 0L) join$hidden_from)
+  end <- line_before(lines$next_yandex[[from]], join$cur)
+  unread <- line_before(lines$next_unread[[from]], join$cur)
+  last_end <- line_before(lines$next_yandex[[join$prev]], join$cur)
+  splits <- !is.na(last_end) && joined_reach_agrees(yandex[earlier], FALSE)
+  text <- if (is.na(end) && !is.na(unread)) {
+    sprintf("Yandex's reading of line %d is untested.", unread)
+  } else if (splits) {
+    joined_yandex_split(
+      join, known, last_end,
+      line_before(lines$next_unread[[join$prev]], last_end)
+    )
+  }
+  list(one = is.na(end) && is.na(unread) &&
+         identical(unique(yandex[c(join$i, earlier)]), "all") &&
+         !joined_unread("yandex", known$agents$group[[join$i]], known),
+       text = text, advice = if (splits) joined_split_advice(join, known))
 }
 
 # What Yandex does with a run only blank or comment lines break, the first of
-# them that ends it on line `end`, and what to do about it.
-joined_yandex_split <- function(join, known, end) {
+# them that ends it on line `end`. `unread`: a line before that whose reading
+# is untested, or NA.
+joined_yandex_split <- function(join, known, end, unread) {
   names <- joined_agent_names(known$agents, join$earlier, star = "`*`")
   short <- joined_and(names, join$more)
   sprintf(
     paste0("Yandex ends a group at every blank or comment line, as ",
-           "at line %d, and gives %s no rules. ",
-           "If %s meant to share these rules, remove the blank or ",
+           "at line %d%s, and gives %s no rules."),
+    end, if (is.na(unread)) "" else
+      sprintf(" (its reading of line %d is untested)", unread), short
+  )
+}
+
+# What to do about such a split.
+joined_split_advice <- function(join, known) {
+  names <- joined_agent_names(known$agents, join$earlier, star = "`*`")
+  short <- joined_and(names, join$more)
+  sprintf(
+    paste0(" If %s meant to share these rules, remove the blank or ",
            "comment lines; if not, give %s %s own rules before line %d."),
-    end, short,
     if (join$plural) "they are all" else "both are", short,
     if (join$plural) "their" else "its", join$cur
   )
@@ -8145,7 +8250,8 @@ joined_across_directive_message <- function(join, known) {
   }
   if (is.null(engines)) {
     engines <- engine_groups_note
-  } else if (!lines$bing_unavailable) {
+  } else if (!lines$bing_unavailable &&
+               !identical(engines, joined_unread_note)) {
     engines <- paste0(engines, ".", joined_advice(join, known, between))
   }
   opener <- joined_agent_names(agents, join$group_start, "name")
@@ -8265,7 +8371,8 @@ joined_ends_hold <- function(ends, bing, yandex) {
 # naming each: a break after it cuts it off, so an engine that may join
 # across the lines before the joined one is never named for a crawler a break
 # cut off (ROBO-byybbdct). NULL where their own parses do not bear a sentence
-# out.
+# out, and joined_unread_note where an engine that would give the rules does
+# not read all of them as rules (#239).
 joined_engines_text <- function(join, known) {
   agents <- known$agents
   reach <- known$reach
@@ -8300,22 +8407,59 @@ joined_engines_text <- function(join, known) {
   if (!true) {
     return(NULL)
   }
+  unnamed <- joined_unnamed_ends(join, known)
+  read <- c(
+    mapply(joined_rules_read, ends, joined_bing_readers(agents, earlier),
+           MoreArgs = list(join, known)),
+    is.null(unnamed) || joined_rules_read(unnamed, "bing", join, known),
+    is.null(star_text) || joined_rules_read(star_ends, "bingbot", join, known)
+  )
+  if (!all(read)) {
+    return(joined_unread_note)
+  }
   names <- joined_agent_crawlers(agents, earlier)
   if (!is.null(star_text)) {
     names[agents$global[earlier]] <-
       "every other crawler without a group of its own"
   }
   joined_engines_list(text, names, join$from, join$more,
-                      joined_unnamed_ends(join, known, sentence), star_text)
+                      if (!is.null(unnamed)) sentence(unnamed), star_text)
 }
 
-# The joined_engines_sentence() of the crawlers counted but not named, or NULL
-# where it is not known. They are named no earlier than `hidden_from`, and a
+# Whether each engine that `ends` (joined_run_ends()) says gives the rules, or
+# may give them, reads all of them as rules: Yandex, and Bing as `reader`.
+joined_rules_read <- function(ends, reader, join, known) {
+  group <- known$agents$group[[join$i]]
+  reads <- function(end, who) !is.na(end) || !joined_unread(who, group, known)
+  reads(ends$bing, reader) && reads(ends$yandex, "yandex")
+}
+
+# Which reader of joined_unread_rules() Bing's answers for the agents of `rows`
+# come from.
+joined_bing_readers <- function(agents, rows) {
+  key <- ifelse(agents$global[rows], "*", agents$key[rows])
+  ifelse(key %in% names(bing_crawler_labels), key, "bing")
+}
+
+# Whether one of `readers` does not read each rule line of `group` as a rule.
+joined_unread <- function(readers, group, known) {
+  any(vapply(unique(readers), function(reader) {
+    known$unread[[reader]][[group]]
+  }, NA))
+}
+
+joined_unread_note <- paste(
+  "Not every crawler reads all of these rules as Google does, so check",
+  "what each does before you change this line."
+)
+
+# The joined_run_ends() of the crawlers counted but not named, or NULL where
+# they are not known. They are named no earlier than `hidden_from`, and a
 # later line has no break that its run lacks; so when Bing and Yandex
 # conclude for `hidden_from` as for the line before the joined one, they
 # conclude so for each of them, who join that line's sentence. Each may be any
 # of Bing's crawlers, so all readings must agree.
-joined_unnamed_ends <- function(join, known, sentence) {
+joined_unnamed_ends <- function(join, known) {
   if (join$more == 0L) {
     return(NULL)
   }
@@ -8329,7 +8473,7 @@ joined_unnamed_ends <- function(join, known, sentence) {
                   gives(prev))
     }, NA
   )
-  if (all(agree)) sentence(prev)
+  if (all(agree)) prev
 }
 
 # The sentences (`text`) of the crawlers `names`, named last on the lines
