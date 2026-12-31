@@ -44,13 +44,16 @@ point that 4.7 of that file holds to one reading. RFC 3986 clauses carry its own
 keywords), and `normative prose` for a statement with neither word. Two more cell values:
 `not checked (needs network)` for a web document and `not tested` for a live channel.
 
-Every TESTED cell is pinned in `tests/testthat/test-reserved-escapes-nchzlupa.R`, and names the
-`test_that` block that holds it: **[grid]** "raw and escaped reserved octets never meet, in path
+The test that first held every TESTED cell was retired on 2026-12-11. Now
+`tests/testthat/test-matcher-rules.R` holds the rules the cells show, in its section on escapes,
+but not every cell: `%2F` and `%3C` stand for the other hex cases, and it leaves out the raw `é`
+beside `%2f`, [pre], and, for bing, a plain rule with an escaped target, which nobody has asked its
+tester (#210). Each cell still carries the name of the retired `test_that` block: **[grid]** "raw and escaped reserved octets never meet, in path
 or query"; **[hex]** "hex case: google and bing upper-case the rule, yandex the target";
 **[meta]** "rule metacharacters and the fragment: `*`, `$`, `#`"; **[pct]** "`%` alone, malformed
 escapes and %00"; **[ctrl]** "controls: %2f against %2F, %41 against A, non-ASCII by an escape";
 **[pre]** "preprocessing: rfc3986 changes no reserved octet; whatwg one". A backend change that
-moves a cell turns its block red.
+breaks one of the rules turns the new test red.
 
 ## Layer 1: the documents
 
@@ -126,7 +129,7 @@ INFERRED from source, then TESTED below.
   steps is ROBO-oxllshcb.
 - **Request-target extraction**, in front of the bing and yandex matchers
   (`bing_extract_request_target()`, `yandex_extract_request_target()`): byte-transparent, with
-  the fragment dropped and `%23` kept (`tests/testthat/test-fragment-convergence-irdjzbay.R`).
+  the fragment dropped and `%23` kept (`tests/testthat/test-matcher-rules.R`).
 
 ### The cases (TESTED, `url_normalization = "none"`)
 
@@ -223,7 +226,7 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
 | `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Lone `%`, 2026-07-14, one date: the rule `/p19/literal/%$` leaves `/p19/literal/%25` allowed; for a target with a raw lone `%` the analyzer shows no answer. Any reserved octet other than `/`, and the served file: not tested. YandexBot: Figure 6 and lone % pending. |
 | `claude` | google | Anthropic documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`, `strip_trailing_slash` and `encode_query_slash`. TESTED only in the matrix's rows: h1 to h4 and s4, x1 to x5, x6 to x8. This file's test does not run it. | Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`; `%2B` inconclusive. Any other reserved octet: not tested. ClaudeBot: not tested. |
 | `chatgpt` | google | OpenAI documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`. TESTED only in the matrix's rows: h1 to h4 and s4, x6 to x8. This file's test does not run it. | ChatGPT-User, Responses API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that lower-case escapes were sent upper case, after the model's call (before or after the robots.txt check unknown), and that `%2C` was requested as `,`; the case of `%7B` did not matter in the rule or the URL (OBSERVED, inconclusive on the strict reading, which drops API refusals of unconfirmed wording); `%2B` inconclusive. Any other reserved octet: not tested. GPTBot, OAI-SearchBot: not tested. |
-| `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | TESTED (`tests/testthat/test-rfc9309-matcher-tcgppljp.R`, since ROBO-tcgppljp, 2026-12-04): as written on both sides under `p` (`reserved_class = as_written`, [rfc9309-matcher.md](rfc9309-matcher.md), D5), hex case ignored; Figure 6 as the spec says, pinned as pending ROBO-yzkpvkfg; the lone `%` as written since 2026-12-26 (`lone_percent`, #126). A row they move is `choice` with `reserved_class` or `lone_percent` in `rfc9309_basis_points`. | n/a |
+| `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | TESTED (`tests/testthat/test-matcher-rules.R`, since ROBO-tcgppljp, 2026-12-04): as written on both sides under `p` (`reserved_class = as_written`, [rfc9309-matcher.md](rfc9309-matcher.md), D5), hex case ignored; Figure 6 as the spec says, pinned as pending ROBO-yzkpvkfg; the lone `%` as written since 2026-12-26 (`lone_percent`, #126). A row they move is `choice` with `reserved_class` or `lone_percent` in `rfc9309_basis_points`. | n/a |
 
 The tester readings on record are in the matrix's
 [per-reader cases](target-encoding-matrix.md#the-cases). Y7 (Yandex analyzer, submitted body) is

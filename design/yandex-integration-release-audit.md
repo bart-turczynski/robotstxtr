@@ -29,8 +29,9 @@ confirms the activation is complete and reproducible within the unreleased
 
 The activated backend's identity is byte-frozen. The values below byte-match
 `inst/vendor/robotstxtyandex/MANIFEST.dcf` and the corpus
-`inst/yandex-corpus/PROVENANCE.dcf`, and are asserted by
-`tests/testthat/test-yandex-identity-fidelity-huhaxrtp.R`.
+`inst/yandex-corpus/PROVENANCE.dcf`, and were asserted by a
+test of their own until 2026-12-11. Since then `tests/testthat/test-engine-contract.R` checks the
+revisions and `tests/testthat/test-spec-vendor-corpora.R` the corpus.
 
 | Field | Value |
 | --- | --- |
@@ -94,8 +95,8 @@ verifier helpers:
 
 These are reachable only from dev/CI scripts and tests (which now skip cleanly
 when `sha256sum` is absent — see task 3 / `skip_if_no_sha256()` in
-`tests/testthat/test-yandex-corpus-novczgii.R` and
-`tests/testthat/test-vendor-manifest-verify-zfhakxcn.R`), never from any
+`tools/ci/corpus-verify/test-corpus-verify.R` and
+`tools/ci/vendor-and-legal/test-vendor-manifest-verify-zfhakxcn.R`), never from any
 exported evaluation path. Both helpers **fail closed** with a clear `stop()` on
 old R. **Conclusion:** no floor bump. The dev/CI vendor-fidelity lane requires
 R >= 4.5 and runs on CI `release`.

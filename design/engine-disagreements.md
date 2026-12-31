@@ -56,11 +56,12 @@ classes; a name without a path is a case id in `tests/spec/compliance.jsonl`:
 | Class | Held by |
 |---|---|
 | 1 | `stacked-agents-crawl-delay-bingbot`, `stacked-agents-crawl-delay-yandex` |
+| 1b | `tests/testthat/test-matcher-rules.R` |
 | 2 | `bom-leading-ua-hidden-bingbot`, `bom-leading-skipped-yandex`, `bom-before-comment-bingbot` |
 | 3 | `ua-suffix-slash-yandex`, `ua-suffix-slash-bingbot` |
 | 4 | `space-before-colon-trimmed` (Google and Yandex); Bing: `body-prec-bingbot-ows-around-colon` in `inst/bing-corpus` |
 | 6 | `raw-non-ascii-rule-yandex`, `raw-non-ascii-rule-bingbot` |
-| 7 | Yandex: `ydx-served-rl66-cr-cr-lf` in `inst/yandex-corpus`; Bing: no current pin found |
+| 7 | `tests/testthat/test-matcher-rules.R`; Yandex: `ydx-served-rl66-cr-cr-lf` in `inst/yandex-corpus` |
 | 8 | `lone-cr-line-endings-all-engines` |
 | 10 | `wildcard-length-yandex`, `wildcard-length-bingbot`, `final-dollar-length-yandex` |
 | 11 | `hex-case-lower-rule-yandex`, `hex-case-lower-rule-bingbot`, `hex-case-lower-target-yandex` |
@@ -68,8 +69,9 @@ classes; a name without a path is a case id in `tests/spec/compliance.jsonl`:
 | 13 | `prefix-key-disallow-yandex`; the names Bing's crawlers read as `Disallow` or `Allow`: `tests/testthat/test-binding-bing.R`; `AllowAITraining` on any backend: no current pin found |
 | 14 | Yandex after a rule: `ydx-parser-user-agent-space` in `inst/yandex-corpus`; Bing, `User agent`, `Useragent` and `User-agents`: `tests/testthat/test-binding-bing.R` |
 
-No current pin of a class 1b decision was found. Classes 5 and 9 are refuted and
-only listed here.
+Since #213 `tests/testthat/test-matcher-rules.R` has a row for each rule of the
+four matchers, these classes included. Classes 5 and 9 are refuted and only
+listed here.
 
 Since the re-vendor of robotstxtbing 0.2.0 and robotstxtyandex 0.3.0
 (ROBO-jtsmzesl, 2026-12-06) no class is a LOCAL-FIDELITY-GAP: each gap's owning

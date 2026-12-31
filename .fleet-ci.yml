@@ -130,6 +130,7 @@ gate_locale_tests:
   - tests/testthat/test-condition-urls.R
   - tests/testthat/test-cran-core.R
   - tests/testthat/test-escape-families.R
+  - tests/testthat/test-matcher-rules.R
   - tests/testthat/test-odd-url-vectors.R
   - tests/testthat/test-product-token-grammar.R
   - tests/testthat/test-r-encoding-locale.R

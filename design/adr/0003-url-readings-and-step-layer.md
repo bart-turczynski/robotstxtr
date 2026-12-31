@@ -82,16 +82,19 @@ For `https://evil.com\@good.com/x`:
 | curl | `good.com` | claim from the ticket, not run here |
 | RFC 3986 (rurl `url_standard = "rfc3986"`) | refused: `\` is not allowed in a URI | claim from the ticket, not run here |
 
-The tripwire is the test "the URL parse is the WHATWG URL Standard's" in
-`tests/testthat/test-origin-case-fold-lpsmbnmp.R`. It pins `robots_origin()` of that URL to NA
+The tripwire was the test "the URL parse is the WHATWG URL Standard's", retired on 2026-12-11
+with the old suite. `tests/testthat/test-robots-origin-vector.R` holds its `robots_origin()`
+values for a raw `\` before an `@` and for `127.1`; no test holds the `redirect_url_parts()`
+values. It pinned `robots_origin()` of that URL to NA
 (the raw `\` splits it from the matcher's path, section 9) and `redirect_url_parts()$host` to
 `evil.com`, `http://127.1/x` to
 `http://127.0.0.1/robots.txt` and `127.0.0.1`, and `redirect_url_parts()$host` of
 `https:\\example.com\x` to `example.com` (`robots_origin()` still refuses it at its `^https?://`
 guard). Each value is the same on rurl 3.1.0 and on rurl's main branch. The test after it, "every
-rurl URL parse in R/ names its URL standard", walks the package's functions and fails on any
+rurl URL parse in R/ names its URL standard", walked the package's functions and failed on any
 `safe_parse_url()` or `safe_parse_urls()` call without `url_standard`, so a change to rurl's
-default cannot move these readings on any rurl version.
+default could not move these readings on any rurl version. It was retired too, and no test does
+that now.
 
 Before ROBO-bbnrfsky the differential split the origin key from the fetch, and ssrfr refused such a
 URL as `ssrf_blocked` ("a URL whose host the two URL parsers read differently", `robots_fetch()`
@@ -360,8 +363,9 @@ The owner, on ROBO-bbnrfsky: "accept". Built in ROBO-bbnrfsky.
   `%20`; `redirect_url_parts()` reads `https://evil.com\@good.com/x` as
   `evil.com` (`robots_origin()` refuses it, rule below), and
   `robots_origin()` keys `http://127.1/x` as `127.0.0.1`.
-- Other verdicts that moved, each pinned in
-  `test-origin-case-fold-lpsmbnmp.R` (the same on rurl 3.1.0 and main):
+- Other verdicts that moved (the same on rurl 3.1.0 and main). Their test was
+  retired on 2026-12-11; `test-robots-origin-vector.R` holds the origin key
+  of a raw tab and of a second `@`, and no test holds the others:
   - A tab in the host or right after `//` is stripped by the Sitemap check
     and `redirect_url_parts()` (`http://exa<TAB>mple.com/x` reads as
     `example.com`); the origin key refuses it (rule below, arm b).
