@@ -776,9 +776,11 @@ Webmaster Tools' tester obeyed on at least two dates
 has a cell where the tester disallowed and named a line. The `Allow` forms rest
 on a contrast: the tester names no line for an allow, and only the opposite
 answer on an otherwise identical body ties it to the line. No accepted
-expectation covers any of them. The one crawler check is of `Allow /t/` tied
-with `Disallow: /t/`: Bingbot fetched the path under both orders, on one date
-([crawler-malformed-rule-probes.md](crawler-malformed-rule-probes.md)). The
+expectation covers any of them. The crawler checks: with `Allow /t/` tied with
+`Disallow: /t/`, Bingbot fetched the path under both orders, on two dates; with
+the longer `Allow /s/t/` after `Disallow: /s/`, it skipped `/s/t/` on one date,
+2026-12-31, where the tester and the backend allow it (#66; second date due
+2027-01-07; [crawler-malformed-rule-probes.md](crawler-malformed-rule-probes.md)). The
 library infers nothing from the list, and `AllowAITraining` was not probed, so
 it stays an unknown field. Yandex: the accepted
 tester case `ydx-parser-directive-suffix` (`inst/yandex-corpus/`: a

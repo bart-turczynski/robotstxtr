@@ -346,13 +346,19 @@ under the google ruleset cites this section.
   bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
   which the backend refuses.
 
-What the crawlers themselves did with malformed lines agrees with the profiles above `[observed]`, one date for each
-crawler, two for Claude-User (December 2026,
+What the crawlers themselves fetched from files with malformed lines agrees with the profiles above `[observed]`
+(December 2026, read last on 2026-12-31,
 [crawler-malformed-rule-probes.md](crawler-malformed-rule-probes.md#what-the-results-answer)). `Allow /x` with no colon
-wins a tie with `Disallow: /x`, in either order, for Bingbot, GPTBot and Claude-User. A `Useragent:` line opens a group
-for the same three, and `User-agent x` with no colon for Googlebot, GPTBot and Claude-User. Claude-User also obeys
-`Disallow /x` and the misspellings `Disalow`, `Dissallow`, `Diasllow` and `DisallowAITraining`, as Google's matcher
-does. YandexBot, ClaudeBot and OAI-SearchBot left no evidence.
+wins a tie with `Disallow: /x`, in either order, for Bingbot and Claude-User on two dates and GPTBot on one. A
+`Useragent:` line opens a group for the same three (Bingbot on one date), and `User-agent x` with no colon for Googlebot
+and Claude-User on two dates and GPTBot on one. Claude-User also obeys `Disallow /x` and the misspellings `Disalow`,
+`Dissallow`, `Diasllow` and `DisallowAITraining`, as Google's matcher does. YandexBot, ClaudeBot and OAI-SearchBot left
+no evidence.
+
+Bingbot's skips, one date each (2026-12-31), differ from the `bing` profile, which allows all three paths: the
+longer `Allow /s/t/` did not win over `Disallow: /s/` (c6a, #66), `User-agent Other` with no colon did not take the
+`Disallow: /t/` after it away from `*` (c5b), and a `Disallow: /u/` after the line `User-agent: * Disallow: /t/` was
+obeyed (c2b). The profile stays as it is until a second date (reading of 2027-01-07; maintainer, 2026-12-29).
 
 Where the backends' group selection, parsing, matching or rule precedence make the same body
 answer differently, the classes, fixtures, verdicts and sources are in
