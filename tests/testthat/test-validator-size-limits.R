@@ -546,3 +546,34 @@ test_that("a byte-order mark that keeps lines unread says so (#244)", {
   expect_identical(sl_decide(bytes, "/blocked"), "allow")
   expect_identical(sl_decide(bytes[-(1:3)], "/blocked"), "disallow")
 })
+
+test_that("a cut that can hide a line the mark keeps out says so (#244)", {
+  row <- function(file, size) {
+    rows <- validate_document_bytes(
+      file[seq_len(size)], "s", "network", max_bytes = size,
+      body_truncated = TRUE
+    )$diagnostics
+    rows$message[rows$code == "byte_order_mark"]
+  }
+  same <- "no rule changes|stays allowed everything"
+  cut <- "The body was cut, and lines past the cut were not read."
+  for (eol in sl_eols) {
+    for (head in c("User-agent: bingbot\n", "User-agent: adidxbot\n",
+                   "User-agent: *\n")) {
+      # The rule comes in without the mark; the cut hides its last bytes, or
+      # only its line break.
+      file <- c(sl_edge(512003L, head, "Disallow:/x", eol, mark = TRUE),
+                charToRaw(eol))
+      expect_gt(sl_read(file[-(1:3)]), sl_read(file))
+      for (size in c(512000L, 512003L)) {
+        expect_no_match(row(file, size), same)
+        expect_match(row(file, size), cut, fixed = TRUE)
+      }
+      # A line that this cut leaves unfinished ends past the limit either way.
+      longer <- c(sl_edge(512004L, head, "Disallow:/x", eol, mark = TRUE),
+                  charToRaw(eol))
+      expect_identical(sl_read(longer[-(1:3)]), sl_read(longer))
+      expect_match(row(longer, 512004L), "no rule changes", fixed = TRUE)
+    }
+  }
+})

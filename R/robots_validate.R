@@ -15466,9 +15466,11 @@ validation_encoding_signature_message <- function(found) {
 # refuses line 1 or the body at a limit, the message says so in place of what
 # it cannot know. `moves`: more lines are read as Google and Bing without the
 # mark (google_body_edit_moves(), #244); the message then says that, and
-# neither what those lines do nor that no rule changes.
+# neither what those lines do nor that no rule changes. `unseen`: a cut may hide
+# such a line, so the latter is not said either.
 byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
-                                    truncated = FALSE, moves = FALSE) {
+                                    truncated = FALSE, moves = FALSE,
+                                    unseen = FALSE) {
   first <- if (length(raw_lines) > 0L) raw_lines[[1L]][-(1:3)] else raw()
   line1 <- byte_order_mark_field(first)
   value <- line1$value
@@ -15483,7 +15485,7 @@ byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
   } else if (identical(bare$kind, "agent") && length(value) > 0L) {
     own <- crawlers[[reading]]
     lost <- byte_order_mark_agent_cost(raw_lines, if (is.null(own)) bing else
-      own, value, moves)
+      own, value, moves || unseen)
     cost <- lost$text
     after <- c(
       if (!is.null(only)) {
@@ -15550,8 +15552,8 @@ byte_order_mark_other_cost <- function(bare, line1, only) {
 
 # What the mark costs where line 1 without it is a User-agent line naming the
 # crawler `value`: list(text, open), `open` when a rule, a `*` group or
-# another line naming the crawler, past a cut, could change it. `moves`: as in
-# byte_order_mark_message(); a group with no rule may then get one.
+# another line naming the crawler, past a cut, could change it. `moves`: more
+# lines may be read without the mark, so a group with no rule may get one.
 byte_order_mark_agent_cost <- function(raw_lines, bing, value, moves = FALSE) {
   lost <- ", so for that tester the User-agent line is lost"
   if (is.null(bing)) {

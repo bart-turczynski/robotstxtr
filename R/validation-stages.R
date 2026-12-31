@@ -180,6 +180,7 @@ report_byte_order_marks <- function(doc, log) {
   raw_lines <- doc$raw_lines
   groups <- doc$groups
   if (doc$has_bom) {
+    size <- length(utf8_bom)
     log$add(
       1L, "warning", "byte_order_mark", NA_character_,
       byte_order_mark_message(
@@ -187,7 +188,10 @@ report_byte_order_marks <- function(doc, log) {
         length(raw_lines) > 0L &&
           misplaced_bom_offset(raw_lines[[1L]], TRUE) > 0L,
         doc$body_truncated,
-        moves = google_body_edit_moves(doc$lines, 1L, -length(utf8_bom))
+        moves = google_body_edit_moves(doc$lines, 1L, -size),
+        # A line that a cut left unfinished can end where it comes in.
+        unseen = doc$body_truncated &&
+          length(doc$stored_bytes) <= google_body_limit() + size
       )
     )
   }
