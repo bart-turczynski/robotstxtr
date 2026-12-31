@@ -167,7 +167,10 @@ NULL
 #'   \code{byte_order_mark} \tab warning \tab
 #'     The document starts with a UTF-8 byte-order mark. The parser skips it;
 #'     the message says Bing Webmaster Tools' tester read it as part of line
-#'     1, and names the directive there that the tester lost, if any. \cr
+#'     1, and names the directive there that the tester lost, if any. Where
+#'     the file without the mark would have more lines inside the first
+#'     512,000 bytes, all that is read as Google and Bing, the message says so
+#'     and leaves open what those lines change. \cr
 #'   \code{misplaced_byte_order_mark} \tab warning \tab
 #'     A UTF-8 byte-order mark after the start of the file begins a line, so
 #'     the parser reads it as part of the key and ignores that line's
@@ -524,7 +527,9 @@ NULL
 #'     (\code{FeedFetcher-Google}), where no group is stated; and where the
 #'     group cannot be stated, such as on a body cut at \code{max_bytes}, or
 #'     for ClaudeBot in a file that also names it with a version
-#'     (\code{ClaudeBot/1.0}).
+#'     (\code{ClaudeBot/1.0}). Also info, with no word on what the correction
+#'     changes, where the corrected name would move a line into or out of the
+#'     first 512,000 bytes, all that is read as Google and Bing.
 #'     A cut value Google reads keeps its \code{user_agent_cut} row, and one
 #'     holding a second directive key draws no row of this code. \cr
 #'   \code{user_agent_product_name} \tab info \tab
@@ -4800,10 +4805,12 @@ claudebot_versioned <- function(agents) {
 # crawl did not (user_agent_cut says so); for Claude's reader, a body that is
 # not valid UTF-8 (`claude_user` FALSE) or over its size limit; for Yandex, a
 # fetched body (`fetched`) over 512,000 bytes, where the yandex ruleset allows
-# every path; and a body Bing's parser refuses. `read` is FALSE for a
-# User-agent line past Google's 512,000 bytes. `budget`: Inf tries every path
+# every path; and a body Bing's parser refuses. Where correcting the value
+# changes which lines are read, the row is info and says that what it changes is
+# not stated (google_body_edit_moves(), #244). `lines`: where each line of
+# `bytes` is and whether Google reads it. `budget`: Inf tries every path
 # (robots_validate_full()).
-user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
+user_agent_near_miss_rows <- function(groups, raw_lines, bytes, lines,
                                       extra_crawlers = NULL,
                                       truncated = FALSE, fetched = FALSE,
                                       claude_user = TRUE, nul_reading = "",
@@ -4866,13 +4873,13 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
   }
   effect <- data.frame(
     unstated = unstated, where = NA_character_, read = TRUE, past = FALSE,
-    bingbot = FALSE, path = NA_character_, opens = NA, partial = FALSE,
-    stringsAsFactors = FALSE
+    bingbot = FALSE, moves = FALSE, path = NA_character_, opens = NA,
+    partial = FALSE, stringsAsFactors = FALSE
   )
   ask <- which(is.na(unstated) & !ignoring)
   if (length(ask) > 0L) {
     effect[ask, ] <- user_agent_near_miss_effect(
-      groups, raw_lines, bytes, at[ask], reader[ask], read, budget
+      groups, raw_lines, bytes, at[ask], reader[ask], lines, budget
     )
   }
   status <- crawlers$status[crawler]
@@ -5140,18 +5147,19 @@ user_agent_near_miss_core <- function(kind) {
 # crawler (`readers`, one per line): `unstated`, why no group is stated (NA);
 # `where`, the clause naming the group the crawler gets; `read`, whether its
 # reader reads the line at all; `past`, whether the line ends past the bytes it
-# reads; `bingbot`, whether only Bingbot of Bing's
-# crawlers reads it, for its field name; and
-# user_agent_near_miss_compare()'s `path`,
+# reads; `bingbot`, whether only Bingbot of Bing's crawlers reads it, for its
+# field name; `moves`, whether the correction changes which lines are read, and
+# then nothing is compared; and user_agent_near_miss_compare()'s `path`,
 # `opens` and `partial`. Lines that misspell one crawler in one group, as its
 # reader groups the lines, put one question, unless a line holds a NUL, which
 # readers treat differently.
 user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
-                                        readers, read, budget = NULL) {
+                                        readers, lines, budget = NULL) {
+  read <- lines$inside[groups$agents$line]
   out <- data.frame(
     unstated = rep(NA_character_, length(at)), where = NA_character_,
-    read = TRUE, past = FALSE, bingbot = FALSE, path = NA_character_,
-    opens = NA, partial = FALSE, stringsAsFactors = FALSE
+    read = TRUE, past = FALSE, bingbot = FALSE, moves = FALSE,
+    path = NA_character_, opens = NA, partial = FALSE, stringsAsFactors = FALSE
   )
   kinds <- vapply(readers, `[[`, "", "kind")
   # Where Bing's two crawlers read the file differently, each is a reader of
@@ -5168,6 +5176,7 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
     crawlers <- readers[rows][!duplicated(name)]
     crawler <- match(name, unique(name))
     line <- groups$agents$line[at[rows]]
+    value <- groups$agents$value[at[rows]]
     view <- if (kind == "google") {
       user_agent_near_miss_google(groups, bytes, crawlers, read)
     } else {
@@ -5183,14 +5192,20 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
       out$bingbot[rows] <- is.na(group) &
         groups$bing_crawlers$bingbot[line] == "agent"
     }
+    # Yandex's matcher has no window.
+    moves <- kind != "yandex" & google_body_edit_moves(
+      lines, line, nchar(name, "bytes") - nchar(value, "bytes")
+    )
+    out$moves[rows] <- moves
     nul <- vapply(raw_lines[line], function(b) any(b == as.raw(0L)), NA)
-    key <- paste(crawler, group, ifelse(nul, line, ""))
-    ask <- which(!is.na(group) & is.na(out$unstated[rows]) & !duplicated(key))
+    key <- paste(crawler, group, ifelse(nul, line, ""), moves)
+    ask <- which(!is.na(group) & is.na(out$unstated[rows]) & !moves &
+                   !duplicated(key))
     if (length(ask) == 0L) {
       next
     }
     found <- user_agent_near_miss_compare(
-      raw_lines, bytes, line[ask], groups$agents$value[at[rows[ask]]],
+      raw_lines, bytes, line[ask], value[ask],
       crawlers, crawler[ask], group[ask], view, kind,
       1 / length(unique(asked)), budget
     )
@@ -5652,6 +5667,11 @@ user_agent_near_miss_message <- function(value, token, operator, purpose,
   change[unread & effect$bingbot] <- paste(
     "Bing does not read this line for it, whatever name it holds: of its",
     "crawlers, only Bingbot reads it as `User-agent`."
+  )
+  change[effect$moves] <- paste(
+    "Correcting the name changes the file's length, and with it which lines",
+    "lie in the first 512,000 bytes, all that is read of a file for it, so",
+    "what the correction changes is not stated."
   )
   said <- sprintf("%s gets %s. %s", token, effect$where, change)
   said <- ifelse(
@@ -15592,9 +15612,13 @@ validation_encoding_signature_message <- function(found) {
 # Bingbot for `*`, and canonically for any other crawler; a line 1 that only
 # they read (`misspelled`) says whose reading that is. Where Bing's parser
 # refuses line 1 or the body at a limit, the message says so in place of what
-# it cannot know.
+# it cannot know. `moves`: more lines are read as Google and Bing without the
+# mark (google_body_edit_moves(), #244); the message then says that, and
+# neither what those lines do nor that no rule changes. `unseen`: a cut may hide
+# such a line, so the latter is not said either.
 byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
-                                    truncated = FALSE) {
+                                    truncated = FALSE, moves = FALSE,
+                                    unseen = FALSE) {
   first <- if (length(raw_lines) > 0L) raw_lines[[1L]][-(1:3)] else raw()
   line1 <- byte_order_mark_field(first)
   value <- line1$value
@@ -15609,7 +15633,7 @@ byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
   } else if (identical(bare$kind, "agent") && length(value) > 0L) {
     own <- crawlers[[reading]]
     lost <- byte_order_mark_agent_cost(raw_lines, if (is.null(own)) bing else
-      own, value)
+      own, value, moves || unseen)
     cost <- lost$text
     after <- c(
       if (!is.null(only)) {
@@ -15627,6 +15651,13 @@ byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
     "A UTF-8 byte-order mark starts the file. Google's parser skips it, but ",
     "Bing Webmaster Tools' tester, given the mark as text, read it as part ",
     "of line 1", cost, after,
+    if (moves) {
+      paste0(
+        " The mark also takes up three of the first 512,000 bytes, all that ",
+        "is read as Google and Bing: without it, they read further down the ",
+        "file, and what that changes is not stated."
+      )
+    },
     " Save the file as UTF-8 without a byte-order mark."
   ), collapse = "")
 }
@@ -15669,8 +15700,9 @@ byte_order_mark_other_cost <- function(bare, line1, only) {
 
 # What the mark costs where line 1 without it is a User-agent line naming the
 # crawler `value`: list(text, open), `open` when a rule, a `*` group or
-# another line naming the crawler, past a cut, could change it.
-byte_order_mark_agent_cost <- function(raw_lines, bing, value) {
+# another line naming the crawler, past a cut, could change it. `moves`: more
+# lines may be read without the mark, so a group with no rule may get one.
+byte_order_mark_agent_cost <- function(raw_lines, bing, value, moves = FALSE) {
   lost <- ", so for that tester the User-agent line is lost"
   if (is.null(bing)) {
     return(list(text = paste0(
@@ -15699,9 +15731,10 @@ byte_order_mark_agent_cost <- function(raw_lines, bing, value) {
   } else if (after == "agent") {
     paste0(": its group names only the crawlers of the User-agent lines ",
            "after it", byte_order_mark_falls(alone, star), ".")
-  } else if (!is.null(alone)) {
+  } else if (!is.null(alone) && (!moves || (alone$fallback && star))) {
     byte_order_mark_no_rule(alone, star)
-  } else if (is.null(profile) && !identical(value, as.raw(0x2a))) {
+  } else if (moves ||
+               (is.null(profile) && !identical(value, as.raw(0x2a)))) {
     # A crawler Bing's tester does not evaluate: no claim about it.
     ", but its group holds no rule there."
   } else {

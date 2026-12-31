@@ -64,8 +64,9 @@ validation_log <- function(raw_lines) {
 
 # The document every stage reads: `bytes` (what is validated; a cut body's
 # partial last line is dropped) and `stored_bytes`, `raw_lines` (the bytes of
-# each line, also those past Google's window), `inside` (whether Google reads
-# the line), `parsed` (Google's parse), `views` (how each other reader reads
+# each line, also those past Google's window), `lines` (where each line is,
+# google_body_line_ranges(), and whether Google reads it), `inside` (the
+# latter alone), `parsed` (Google's parse), `views` (how each other reader reads
 # the file, engine_views()), `groups` (validation_groups()), `hidden` (the
 # values holding a second directive key), `has_bom`, `bom_lines` (those with a
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
@@ -86,7 +87,8 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
   )
   doc <- list(
     bytes = bytes, stored_bytes = stored_bytes, raw_lines = raw_lines,
-    inside = reading$lines$inside, parsed = reading$parsed, views = views,
+    lines = reading$lines, inside = reading$lines$inside,
+    parsed = reading$parsed, views = views,
     groups = groups, hidden = hidden,
     has_bom = has_bom, bom_lines = misplaced_bom_lines(raw_lines, has_bom),
     nul_counts = vapply(raw_lines, function(line) sum(line == as.raw(0)),
@@ -178,13 +180,18 @@ report_byte_order_marks <- function(doc, log) {
   raw_lines <- doc$raw_lines
   groups <- doc$groups
   if (doc$has_bom) {
+    size <- length(utf8_bom)
     log$add(
       1L, "warning", "byte_order_mark", NA_character_,
       byte_order_mark_message(
         raw_lines, groups$bing, groups$bing_crawlers,
         length(raw_lines) > 0L &&
           misplaced_bom_offset(raw_lines[[1L]], TRUE) > 0L,
-        doc$body_truncated
+        doc$body_truncated,
+        moves = google_body_edit_moves(doc$lines, 1L, -size),
+        # A line that a cut left unfinished can end where it comes in.
+        unseen = doc$body_truncated &&
+          length(doc$stored_bytes) <= google_body_limit() + size
       )
     )
   }
