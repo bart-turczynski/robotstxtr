@@ -4,7 +4,8 @@
 # design/reserved-escapes.md and design/rfc9309-matcher.md section 4, and never
 # from a run. dev/matcher-faults/ breaks the rules one by one to check this.
 #
-# Google's index-page rule has its rows in tests/spec/compliance.jsonl (#206).
+# Google's index-page rule has its rows in tests/spec/compliance.jsonl (#206),
+# most with Yandex's answer.
 # Left out, because the answer is about to change or is not known: an index
 # page on Bing (#81), and a `User-agent:` line without a name after a rule on
 # Bing (#174).
@@ -110,6 +111,14 @@ test_that("the longest rule wins, and a tie allows", {
       c(group("Allow: /ab|Disallow: /ab*"), "/ab", "DDA."),
       c(group("Allow: /ab|Disallow: /ab$"), "/ab", "DDA.")
     )
+  }
+})
+
+test_that("on Yandex an Allow of an index page does not open its folder", {
+  # design/tester-shape-coverage.md: its tester prohibited `/` on 2026-07-12.
+  for (name in c("*", "<me>")) {
+    mr_check(c(paste0("User-agent: ", name, "|Disallow: /|Allow: /index.html"),
+               "/", "..D."))
   }
 })
 

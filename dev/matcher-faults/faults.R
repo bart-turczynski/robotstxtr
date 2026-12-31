@@ -13,7 +13,9 @@
 # Also left out, because lines_for_agent() in src/matcher_binding.cpp holds
 # them a second time, so that one fault changes no answer: Google's rules that
 # an `Allow` or `Disallow` before any name is ignored, that an `Allow` ends the
-# list of names, and that an own group without a match hides `*`.
+# list of names, and that an own group without a match hides `*`. And Yandex's
+# rule that an empty `Allow` allows nothing, because its matcher skips one in
+# two places. tests/testthat/test-matcher-rules.R holds the answer.
 
 bytes <- function(...) {
   unlist(lapply(list(...), function(p) if (is.raw(p)) p else charToRaw(p)))
@@ -1132,10 +1134,6 @@ yandex_faults <- c(
     fault("yandex-length-dollar", "class 10: `$` doesn't count in the length",
           c("(has_terminal_anchor && index + 1 == pattern.size())", "false"),
           yb(star("Allow: /ab", "Disallow: /ab$"), "/ab")),
-    fault("yandex-empty-allow", "an empty `Allow` allows nothing",
-          c("    if (rule.type == RuleType::allow && rule.value.empty()) {\n      continue;",
-            "    if (false) {\n      continue;"),
-          yb(star("Allow:", "Disallow: /"), "/a")),
     fault("yandex-empty-disallow", "an empty `Disallow` allows everything",
           c("        rule.type == RuleType::disallow && rule.value.empty();",
             "        false;"),

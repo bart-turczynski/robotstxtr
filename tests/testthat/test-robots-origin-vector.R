@@ -154,3 +154,41 @@ test_that("rurl reads a site once, however many addresses it has", {
   # does, that again as WHATWG does, and before punycode.
   expect_lte(read, 4L)
 })
+
+# --- The reading of an address ------------------------------------------------
+
+test_that("redirect_url_parts() reads the host as the WHATWG URL Standard", {
+  hosts <- list(
+    # `\` ends the host of an http or https URL, so the `@` is in the path.
+    c("https://evil.test\\@good.test/x", "evil.test"),
+    c("https:\\\\news.test\\x", "news.test"),
+    c("http:\\\\localhost\\x", "localhost"),
+    c("http:news.test/x", "news.test"), c("http:/news.test/x", "news.test"),
+    # The last `@` ends the userinfo, and a tab is no part of a URL.
+    c("http://a@b@news.test/x", "news.test"),
+    c("http://ne\tws.test/x", "news.test"),
+    c("http://\tnews.test/x", "news.test"),
+    # The IPv4 parser: a number is the address it means.
+    c("http://127.1/x", "127.0.0.1"), c("http://0x7f.1/x", "127.0.0.1"),
+    c("http://2130706433/x", "127.0.0.1"),
+    c("http://[::ffff:127.0.0.1]/x", "[::ffff:7f00:1]"),
+    # One key for each spelling of a name, and none for its root dot.
+    c("https://B\u00dcCHER.test/x", "xn--bcher-kva.test"),
+    c("https://b%C3%BCcher.test/x", "xn--bcher-kva.test"),
+    c("https://News.Test./x", "news.test")
+  )
+  for (case in hosts) {
+    expect_identical(redirect_url_parts(case[[1L]])$host, case[[2L]],
+                     info = encodeString(case[[1L]]))
+  }
+  expect_identical(redirect_url_parts("https://news.test/s.xml\\..\\x")$path,
+                   "/x")
+  # No host: a forbidden character, also after UTS #46, a last label that is a
+  # number but no address, an empty authority, and bytes that are no text.
+  for (url in c("https://exa|mple.test/x", "https://exa mple.test/x",
+                "https://news.test\uff0fevil.test/", "http://foo.0x10/x",
+                "http://256.1.1.1/x", "https:///news.test/x",
+                "https://b\xffcher.test/x", "", NA)) {
+    expect_null(redirect_url_parts(url), info = encodeString(url))
+  }
+})

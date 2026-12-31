@@ -529,7 +529,8 @@ up to and including that `/`, plus `$`, on the same line. So:
 Fixtures and the reference's recorded answers: the `index` family of
 `dev/google-fidelity/fixtures/cases.R`. The suite holds the rule for Google and
 RFC 9309: `index-html-fallback` and the `index-fallback-*` cases in
-`tests/spec/compliance.jsonl`. No test holds the Bing and Yandex answers.
+`tests/spec/compliance.jsonl`. Most of those cases hold Yandex's answer too, and
+`test-matcher-rules.R` holds the one its tester gave. No test holds Bing's (#81).
 
 ### 23. Lines `go`'s tokenizer reads differently
 
