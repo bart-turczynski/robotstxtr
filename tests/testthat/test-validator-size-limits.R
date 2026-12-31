@@ -13,6 +13,13 @@ sl_body <- function(size, head, tail = "") {
   fill <- size - nchar(head) - nchar(tail) - 2L
   paste0(head, "#", strrep("x", fill), "\n", tail)
 }
+# `tail` after comment lines that fill the file up to `size` bytes: no line is
+# too long for a reader, which would take some advice away.
+sl_lines <- function(size, tail) {
+  left <- size - nchar(tail, "bytes") - 2L
+  pad <- sl_pad(left %/% 100L)
+  charToRaw(enc2utf8(paste0(pad, "#", strrep("x", left %% 100L), "\n", tail)))
+}
 
 test_that("a rule past what Google reads draws and hides no row (#134)", {
   body <- paste0("User-agent: *\nDisallow: /a$\nDisallow: /q/\n",
@@ -161,12 +168,107 @@ test_that("no line to add where it takes the file past a size limit (#226)", {
   expect_identical(refused, "disallow")
 })
 
+test_that("the other rows that say to add lines count them too (#229)", {
+  limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
+  # `added`: what a reader of the row adds, for all rows of the code. `gone`:
+  # what the row no longer says. `kept`: what it still says.
+  cases <- list(
+    # A rule copied with its comment, one that the message shows longer than it
+    # is written, and the `*` Allow it takes along.
+    wildcard_disallows_not_inherited = list(
+      tail = paste0("User-agent: *\nDisallow: /a # all of it\n",
+                    "Disallow:/\u00e9\nAllow: /a/b\n\n",
+                    "User-agent: foo\nDisallow: /c\n"),
+      added = c("Disallow: /a # all of it", "Disallow: /%C3%A9",
+                "Allow: /a/b"),
+      gone = " If the group was meant to add to `User-agent: *`, repeat",
+      kept = "foo obeys only this group"
+    ),
+    allow_reopens_wildcard_disallow = list(
+      tail = paste0("User-agent: *\nDisallow: /p/secret\n\n",
+                    "User-agent: foo\nDisallow: /\nAllow: /p/\n"),
+      added = "Disallow: /p/secret",
+      gone = " If this path was meant to stay blocked for it, repeat",
+      kept = "so Allows there reopen this path"
+    ),
+    # Two groups, each with the name and the rules of the `*` group.
+    named_group_not_obeyed = list(
+      tail = paste0("User-agent: *\nDisallow: /d\n\n",
+                    "User-agent: ChatGPT-User\nDisallow: /d\nDisallow: /e\n",
+                    "\nUser-agent: ChatGPT-User\nUser-agent: foo\n",
+                    "Disallow: /d\nDisallow: /f\n"),
+      added = rep(c("User-agent: OAI-SearchBot", "Disallow: /d"), 2L),
+      gone = " To restrict them, name `OAI-SearchBot` in this group",
+      kept = "naming `OAI-SearchBot`. The same holds the other way"
+    ),
+    user_agent_product_name = list(
+      tail = paste0("User-agent: Claude\nDisallow: /a\n\n",
+                    "User-agent: claude\nDisallow: /b\n"),
+      added = rep("User-agent: ClaudeBot", 2L),
+      gone = " add a `User-agent: ClaudeBot` line",
+      kept = "`ClaudeBot`. Whether ClaudeBot takes `Claude` as its name"
+    ),
+    bing_rule_raw_non_ascii = list(
+      tail = "User-agent: *\nDisallow: /\u043f\nAllow:/\u017c # x\n",
+      added = c("Disallow: /%D0%BF", "Allow:/%C5%BC # x"),
+      gone = " Add the escaped form as a second rule",
+      kept = "only to the identically escaped URL."
+    )
+  )
+  for (code in names(cases)) {
+    case <- cases[[code]]
+    said <- function(size) {
+      rows <- robots_validate_text(sl_lines(size, case$tail),
+                                   per_line = TRUE)$diagnostics
+      rows$message[rows$code == code]
+    }
+    most <- limit - sum(nchar(case$added, "bytes") + 2L) - 2L
+    advised <- said(most)
+    expect_gt(length(advised), 0L)
+    expect_true(all(grepl(case$gone, advised, fixed = TRUE)), label = code)
+    # The rows stay, without the advice, also past the limits.
+    for (size in c(most + 1L, 512001L)) {
+      bare <- said(size)
+      expect_length(bare, length(advised))
+      expect_true(all(grepl(case$kept, bare, fixed = TRUE)), label = code)
+      expect_false(any(grepl("repeat |[Aa]dd |, name `", bare)), label = code)
+    }
+  }
+})
+
+test_that("a repeated rule counts as long as it is copied or shown (#229)", {
+  rules <- data.frame(type = c("disallow", "allow", "disallow"),
+                      value = c("/a\001b\tc", "/%C3%A9", "/d"),
+                      line = c(2L, 3L, 5L))
+  # "Disallow: /a\\x01b\\tc", "Allow: /%C3%A9", and line 5 with its comment.
+  expect_equal(repeated_rule_bytes(rules, c(13L, 9L, 9L, 0L, 30L)),
+               c(20, 14, 30))
+})
+
+test_that("advice that adds no line stays at a size limit (#229)", {
+  limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
+  row <- function(tail, code) {
+    rows <- robots_validate_text(sl_lines(limit, tail))$diagnostics
+    rows$message[rows$code == code]
+  }
+  expect_match(row(paste0("User-agent: *\nDisallow: /p\n\n",
+                          "User-agent: foo\nDisallow: /\nAllow: /p/x\n"),
+                   "allow_reopens_wildcard_disallow"),
+               "it, remove the Allow on line", fixed = TRUE)
+  expect_match(row("User-agent: *\nDisallow: /\u043f\nDisallow: /%D0%BF\n",
+                   "bing_rule_raw_non_ascii"),
+               "keep both rules", fixed = TRUE)
+})
+
 test_that("lines_fit_size_limits() counts every line and its end (#226)", {
   limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
   expect_true(lines_fit_size_limits(limit - 7L, "abc"))
   expect_false(lines_fit_size_limits(limit - 6L, "abc"))
   expect_true(lines_fit_size_limits(limit - 12L, c("abc", "abc")))
   expect_false(lines_fit_size_limits(limit - 11L, c("abc", "abc")))
+  # Lines given by their length, past what an integer holds.
+  expect_true(lines_fit_size_limits(limit - 12L, bytes = c(3L, 3L)))
+  expect_false(lines_fit_size_limits(0L, bytes = rep(.Machine$integer.max, 2L)))
 })
 
 test_that("canonical message: file_over_size_limit", {

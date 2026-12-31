@@ -16,6 +16,7 @@
 // no count is read, and a rule is matched the short way where there is one.
 
 #include <algorithm>
+#include <climits>
 #include <cstddef>
 #include <cstring>
 #include <numeric>
@@ -84,7 +85,8 @@ struct Match {
 // Finds the first place of `text` in `in` from `from` on, or npos, in time that
 // grows with both lengths and not their product (Knuth, Morris and Pratt).
 // `last` finds the last place instead, and with `starts` only a place it marks
-// counts.
+// counts. `text` may not be empty, and never is: a literal token holds an octet
+// or more, and RunUncounted() asks only for literals that follow a `*`.
 std::size_t find_text(const std::string& in, const std::string& text,
                       std::size_t from, Check* check, bool last = false,
                       const int* starts = nullptr) {
@@ -237,8 +239,10 @@ class Matcher {
       at_.clear();
       return;
     }
+    // assign() may write over the element before it reads it.
+    const int count = count_.back();
     at_.assign(1, end_);
-    count_.assign(1, count_.back());
+    count_.assign(1, count);
   }
 
   void Literal(const Token& token) {
@@ -433,8 +437,14 @@ cpp11::writable::list robotstxtr_rfc9309_match_(
   for (R_xlen_t i = 0; i < target_of.size(); ++i) {
     const int row = target_of[i] - 1;
     const int from = target_first[row] - 1;
+    // The end of a target is a position too, and all positions are `int`. A size
+    // past `int` comes from R as NA, which is negative.
+    const int octet_count = target_size[row];
+    if (octet_count < 0 || octet_count == INT_MAX) {
+      cpp11::stop("A request target of 2^31 - 1 octets or more is refused");
+    }
     Target target;
-    target.octets.assign(bytes + from, target_size[row]);
+    target.octets.assign(bytes + from, octet_count);
     target.folded = folded(target.octets);
     target.path = target_path[row];
     // Each target has one entry more than octets, for its end.

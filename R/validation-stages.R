@@ -264,6 +264,8 @@ report_invalid_utf8 <- function(doc, log) {
 # one when a group either crawler selects holds it. Other Bing tokens
 # (msnbot, BingPreview) are not recorded, so a rule only they read, or no
 # crawler does (before any User-agent line), gets no row.
+# No row says to add the escaped form where the file could pass a reader's size
+# limit with those of all rows added (lines_fit_size_limits(), #229).
 report_bing_unicode <- function(doc, log) {
   raw_lines <- doc$raw_lines
   apart <- bing_rule_crawlers(doc$views)
@@ -274,6 +276,7 @@ report_bing_unicode <- function(doc, log) {
   delayedAssign("reads", bing_crawler_reads(doc$views))
   delayedAssign("selected", bing_rule_selection(reads, length(raw_lines)))
   delayedAssign("twins", bing_escaped_twins(reads, length(raw_lines)))
+  rows <- list()
   for (k in order(lines)) {
     line <- lines[[k]]
     inert <- bing_unicode_rule_diagnostic(raw_lines[[line]], whose[[k]])
@@ -287,15 +290,21 @@ report_bing_unicode <- function(doc, log) {
     if (length(readers) == 0L) {
       next
     }
-    if (is.null(inert)) {
-      found <- bing_raw_rule_diagnostic(raw, whose[[k]], readers,
-                                        twins[[line]])
-      log$add(line, "warning", "bing_rule_raw_non_ascii", found$directive,
-              found$message)
+    found <- if (is.null(inert)) {
+      c(code = "bing_rule_raw_non_ascii",
+        bing_raw_rule_diagnostic(raw, whose[[k]], readers, twins[[line]]))
     } else {
-      log$add(line, "warning", "bing_rule_inert_unicode", inert$directive,
-              inert$message)
+      c(code = "bing_rule_inert_unicode", inert, added = 0)
     }
+    rows[[length(rows) + 1L]] <- c(line = line, found)
+  }
+  added <- vapply(rows, `[[`, 0, "added")
+  fits <- lines_fit_size_limits(length(doc$stored_bytes),
+                                bytes = added[added > 0])
+  for (row in rows) {
+    advice <- if (fits || row$added == 0) row$advice
+    log$add(row$line, "warning", row$code, row$directive,
+            paste(c(row$message, advice), collapse = " "))
   }
 }
 

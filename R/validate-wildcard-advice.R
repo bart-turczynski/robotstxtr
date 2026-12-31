@@ -17,14 +17,17 @@ wildcard_advice_readers <- c("google", "bing", "yandex")
 # What every question of one document reads: `rules` and `groups`
 # (validation_groups()); `global`, the distinct `*` rules, and `star`, all of
 # them; `views`; `sure`, FALSE where the rows are one engine's reading only;
-# and `most`, the work that wildcard_advice() may do.
+# `most`, the work that wildcard_advice() may do; and the file's `size` and
+# `line_bytes`, as for lines_fit_size_limits() and repeated_rule_bytes().
 wildcard_advice_known <- function(rules, groups, global, star, views, sure,
-                                  most) {
+                                  most, size = 0L, line_bytes = integer()) {
   sure <- sure && !is.null(views)
   agents <- groups$agents
   list(
     rules = rules, groups = groups, global = global, star = star, sure = sure,
-    most = most,
+    most = most, size = size,
+    repeated = replace(numeric(max(0L, rules$line)), rules$line,
+                       repeated_rule_bytes(rules, line_bytes)),
     rule_group = replace(integer(max(0L, rules$line)), rules$line,
                          rules$group),
     agents_of = split(seq_len(nrow(agents)),
@@ -51,7 +54,9 @@ wildcard_question <- function(members, n, rows, id = rows(), drop = integer(),
 # first line of the group to put them in; `drop`, the lines of the Allows to
 # remove; and `keep`, whether an empty `Allow:` has to take their place. The
 # group must name no other crawler, and every reader must have its User-agent
-# lines in one group as Google does, or the change would reach others too.
+# lines in one group as Google does, or the change would reach others too. No
+# answer repeats a rule where the file could pass a reader's size limit with
+# the lines of all answers added (lines_fit_size_limits(), #229).
 wildcard_advice <- function(questions, known) {
   out <- vector("list", length(questions))
   at <- if (known$sure) {
@@ -63,6 +68,11 @@ wildcard_advice <- function(questions, known) {
   for (i in which(lengths(found) > 0L)) {
     out[[at[[i]]]] <- wildcard_advice_lines(questions[[at[[i]]]], found[[i]],
                                             known)
+  }
+  added <- lapply(out, function(fix) c(fix$disallows, fix$allows))
+  if (!lines_fit_size_limits(known$size,
+                             bytes = known$repeated[unlist(added)])) {
+    out[lengths(added) > 0L] <- list(NULL)
   }
   out
 }
