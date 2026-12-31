@@ -1938,7 +1938,8 @@ was tried first: with it, every reader of the group's crawlers gives the
 folder the same answer, Bing's included, unless the row says that Claude-User
 does not. Claude-User asks for \verb{/d/} as \verb{/d}, so it can need a second rule. A
 Disallow is offered only where it closes nothing else that was open, except
-the folder's URL without its last \code{/}.
+the folder's URL without its last \code{/}. An Allow for folders written with a
+\code{*} also opens a URL whose query ends in \code{/}, and the row says so.
 
 \code{rule_query_parameter_valueless} reads a non-empty Disallow whose
 canonical value is led by \code{/} or \code{*} and ends in a parameter name

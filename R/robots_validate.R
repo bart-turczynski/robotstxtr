@@ -2051,7 +2051,8 @@ NULL
 #' folder the same answer, Bing's included, unless the row says that Claude-User
 #' does not. Claude-User asks for `/d/` as `/d`, so it can need a second rule. A
 #' Disallow is offered only where it closes nothing else that was open, except
-#' the folder's URL without its last `/`.
+#' the folder's URL without its last `/`. An Allow for folders written with a
+#' `*` also opens a URL whose query ends in `/`, and the row says so.
 #'
 #' `rule_query_parameter_valueless` reads a non-empty Disallow whose
 #' canonical value is led by `/` or `*` and ends in a parameter name

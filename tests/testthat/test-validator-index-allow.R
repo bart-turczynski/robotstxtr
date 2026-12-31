@@ -98,11 +98,31 @@ test_that("an Allow of another page than the index page is a warning", {
     expect_identical(grepl("whatever follows 'index.htm'", row$message),
                      ends[[end]] == "warning", label = end)
   }
-  # The index page itself is the one the row is about.
+  # Google's matcher goes by the first of two equal rules, and the author of
+  # these did name the index page.
   row <- ix_rows(ix_body("User-agent: *", "Disallow: /",
                          "Allow: /d/index.html.bak", "Allow: /d/index.html"))
-  expect_identical(row$line, 4L)
+  expect_identical(row$line, 3L)
   expect_identical(row$severity, "info")
+  expect_no_match(row$message, "whatever follows")
+})
+
+test_that("the row is about the Allow that decides in the whole file", {
+  # `/***/$` is longer than `/d/$`, so line 4 opens `/d/`, not line 3.
+  txt <- ix_body("User-agent: *", "Disallow: /", "Allow: /d/index.html",
+                 "Allow: /***/index.htm")
+  got <- robots_evaluate_text_v1(txt, "https://example.com/d/", "FooBot",
+                                 "google", "google")
+  expect_identical(got$results$matched_line, 4L)
+  expect_identical(ix_rows(txt)$line, 4L)
+})
+
+test_that("a folder of any length can be asked about", {
+  row <- ix_rows(ix_body("User-agent: *", "Disallow: /", sprintf(
+    "Allow: /%s/index.html", strrep("a", 10002L)
+  )))
+  expect_identical(row$line, 3L)
+  expect_match(row$message, "10004 bytes, cut here")
 })
 
 test_that("there is no row where the readers agree", {
@@ -191,6 +211,14 @@ test_that("a folder with a `*` is shown by an example", {
     "to this group."
   ), fixed = TRUE)
   adv_none(lines, ix_code)
+  # The rule fits a query too, which Google's matcher lets in already.
+  expect_match(row$message, "also opens a URL whose query ends in '/', as this",
+               fixed = TRUE)
+  page <- "/a/b?next=/"
+  expect_identical(ix_answers(ix_body(lines), page)[["google"]], "allow")
+  expect_identical(ix_answers(ix_body(lines), page)[["yandex"]], "disallow")
+  fixed <- ix_answers(ix_body(lines, "Allow: */$"), page)
+  expect_setequal(fixed[names(fixed) != "claude"], "allow")
 })
 
 test_that("the rule that closes a folder closes nothing else", {
@@ -199,12 +227,21 @@ test_that("the rule that closes a folder closes nothing else", {
     # A shorter Allow opens some of the folder.
     c("Disallow: /", "Allow: /assets/index.html", "Allow: /*.css$"),
     c("Disallow: /", "Allow: /index.html", "Allow: /a"),
+    # Google's matcher tries it as `/*/$`, which is shorter than `/long/*$`.
+    c("Disallow: /", "Allow: /long/index.html", "Allow: /*/index.html"),
     # The folder is blocked, and what is in it is not.
-    c("Disallow: /d/$", "Allow: /d/index.html")
+    c("Disallow: /d/$", "Allow: /d/index.html"),
+    # Not every reader takes these for a Disallow.
+    c("Disalow: /", "Allow: /d/index.html"),
+    c("Disallow /", "Allow: /d/index.html"),
+    # An empty one opens the site to Yandex's matcher.
+    c("Disallow: /", "Allow: /d/index.html", "Disallow:")
   )
   for (own in no) {
     lines <- c("User-agent: *", own)
-    expect_no_match(ix_rows(ix_body(lines))$message, close, label = own[[2L]])
+    messages <- ix_rows(ix_body(lines))$message
+    expect_gt(length(messages), 0L)
+    expect_no_match(messages, close, label = own[[2L]])
     adv_none(lines, ix_code)
   }
   lines <- c("User-agent: *", "Disallow: /", "Allow: /d/index.html",
