@@ -162,6 +162,106 @@ url_plain_v1 <- function(url) {
   known
 }
 
+# Both readings of the common URLs, for the whole vector in one step (#202):
+# the plain ones (url_plain_v1()), and those that become plain once these are
+# taken away, which is all that either reading then does to them:
+#   fragment, userinfo   dropped by both
+#   "." and ".."         removed by both, the same way in a path with no "%2e"
+#   no path              "/" under WHATWG
+#   scheme, host         in lower case under WHATWG
+#   the default port     left out under WHATWG
+# `known` says which URLs these are. For them `rfc3986` and `whatwg` hold the
+# URL and the note that rfc3986_matcher_url_v1() and whatwg_matcher_url_v1()
+# give, and the two URLs differ only in what url_targets_alike_v1() folds, so
+# the readings never disagree. The other URLs are in both as given.
+url_readings_v1 <- function(url) {
+  as_given <- list(url = url, note = rep(NA_character_, length(url)))
+  out <- list(known = url_plain_v1(url), rfc3986 = as_given, whatwg = as_given)
+  parts <- url_common_parts_v1(url, !out$known)
+  if (length(parts$at) == 0L) {
+    return(out)
+  }
+  path <- parts$path
+  dots <- grepl("/[.][.]?(?:/|\\z)", path, perl = TRUE)
+  path[dots] <- vapply(path[dots], function(p) {
+    rawToChar(remove_dot_segments_v1(charToRaw(p)))
+  }, "", USE.NAMES = FALSE)
+  origin <- ascii_lower_chr_v1(paste0(parts$scheme, parts$host))
+  default <- parts$port ==
+    ifelse(startsWith(origin, "https:"), ":443", ":80")
+  whatwg <- paste0(
+    origin, ifelse(default, "", parts$port), ifelse(nzchar(path), path, "/"),
+    parts$query
+  )
+  plain <- url_plain_v1(whatwg)
+  at <- parts$at[plain]
+  given <- paste0(parts$scheme, parts$host, parts$port, parts$path, parts$query)
+  notes <- url_common_notes_v1(
+    dots, nzchar(parts$userinfo), nzchar(parts$fragment), whatwg != given
+  )
+  out$known[at] <- TRUE
+  out$rfc3986$url[at] <- paste0(
+    parts$scheme, parts$host, parts$port, path, parts$query
+  )[plain]
+  out$rfc3986$note[at] <- notes$rfc3986[plain]
+  out$whatwg$url[at] <- whatwg[plain]
+  out$whatwg$note[at] <- notes$whatwg[plain]
+  out
+}
+
+# The parts of the URLs among `rows` that url_readings_v1() may be able to
+# read, and their places (`at`): http or https, only characters that RFC 3986
+# allows, "%" only before two hex digits, no "%2e" before the query, and no more
+# bytes than the disagreement flag compares. All ASCII, so characters are bytes.
+url_common_parts_v1 <- function(url, rows) {
+  at <- which(
+    rows & !is.na(url) & Encoding(url) != "bytes" &
+      nchar(url, type = "bytes") <= url_disagreement_max_bytes_v1()
+  )
+  found <- regexpr(
+    paste0(
+      "^(?!.*%(?![0-9A-Fa-f]{2}))(?![^?#]*%2[eE])",
+      "([Hh][Tt][Tt][Pp][Ss]?://)",
+      "([A-Za-z0-9._~!$&'()*+,;=:%-]++@)?",
+      "([A-Za-z0-9.-]++)(:[0-9]++)?",
+      "(/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*+)?",
+      "([?][A-Za-z0-9._~!$&()*+,;=:@%/?-]*+)?",
+      "(#[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*+)?\\z"
+    ),
+    url[at], perl = TRUE, useBytes = TRUE
+  )
+  hit <- found > 0L
+  at <- at[hit]
+  from <- attr(found, "capture.start")[hit, , drop = FALSE]
+  size <- attr(found, "capture.length")[hit, , drop = FALSE]
+  parts <- lapply(seq_len(7L), function(k) {
+    substr(url[at], from[, k], from[, k] + size[, k] - 1L)
+  })
+  names(parts) <- c(
+    "scheme", "userinfo", "host", "port", "path", "query", "fragment"
+  )
+  c(list(at = at), parts)
+}
+
+# Both notes of each URL that url_readings_v1() reads, from what each reading
+# found in it: one text for each different set of answers.
+url_common_notes_v1 <- function(dots, userinfo, fragment, changed) {
+  set <- 1L + dots + 2L * userinfo + 4L * fragment + 8L * changed
+  first <- which(!duplicated(set))
+  rfc3986 <- vapply(first, function(i) {
+    url_preprocessing_note_v1(
+      invalid = character(), no_authority = NA_character_,
+      dots = if (dots[[i]]) "removed" else NA_character_,
+      userinfo = userinfo[[i]], fragment = fragment[[i]]
+    )
+  }, "")
+  whatwg <- vapply(first, function(i) {
+    whatwg_note_v1(changed[[i]], userinfo[[i]], fragment[[i]])
+  }, "")
+  place <- match(set, set[first])
+  list(rfc3986 = rfc3986[place], whatwg = whatwg[place])
+}
+
 # One matcher URL and one note per row, under the selected mode, and the
 # rfc3986 target the disagreement flag compares. The whatwg form is
 # computed here only under "whatwg", for every row; under "rfc3986"
@@ -230,7 +330,7 @@ preprocess_matcher_url_v1 <- function(url, url_normalization,
     rfc3986_url = expand(out$rfc3986_url),
     whatwg_url = expand(out$whatwg_url),
     whatwg_failed = expand(out$whatwg_failed),
-    plain = expand(out$plain),
+    alike = expand(out$alike),
     unique_url = u,
     unique_map = map
   )
@@ -252,14 +352,14 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     ))
   }
   none <- identical(url_normalization, "none")
-  plain <- if (!none) url_plain_v1(url)
+  readings <- if (!none) url_readings_v1(url)
   # With WHATWG selected, only the comparison needs a second RFC 3986
   # reading. WHATWG's own scheme-less fallback stays in its primary path.
   rfc3986 <- if (!none && (!decision_only || url_normalization == "rfc3986")) {
-    rfc3986_matcher_urls_v1(url, plain)
+    rfc3986_matcher_urls_v1(url, readings)
   }
   whatwg <- if (identical(url_normalization, "whatwg")) {
-    whatwg_matcher_urls_v1(url, plain)
+    whatwg_matcher_urls_v1(url, readings)
   }
   selected <- switch(
     url_normalization,
@@ -271,7 +371,7 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     url = url, url_normalization = url_normalization,
     matcher_url = selected$url, note = selected$note,
     rfc3986_url = rfc3986$url, whatwg_url = whatwg$url,
-    whatwg_failed = whatwg$failed, plain = plain
+    whatwg_failed = whatwg$failed, alike = readings$known
   )
 }
 
@@ -294,10 +394,10 @@ preprocess_custom_steps_v1 <- function(url, url_steps, decision_only) {
   )
 }
 
-rfc3986_matcher_urls_v1 <- function(url, plain = url_plain_v1(url)) {
-  out <- url
-  note <- rep(NA_character_, length(url))
-  for (i in which(!is.na(url) & nzchar(url) & !plain)) {
+rfc3986_matcher_urls_v1 <- function(url, readings = url_readings_v1(url)) {
+  out <- readings$rfc3986$url
+  note <- readings$rfc3986$note
+  for (i in which(!is.na(url) & nzchar(url) & !readings$known)) {
     row <- rfc3986_matcher_url_v1(url[[i]])
     out[[i]] <- row$url
     note[[i]] <- row$note
@@ -424,11 +524,11 @@ whatwg_schemeless_input_v1 <- function(url) {
   )
 }
 
-whatwg_matcher_urls_v1 <- function(url, plain = url_plain_v1(url)) {
-  out <- url
-  note <- rep(NA_character_, length(url))
+whatwg_matcher_urls_v1 <- function(url, readings = url_readings_v1(url)) {
+  out <- readings$whatwg$url
+  note <- readings$whatwg$note
   failed <- rep(FALSE, length(url))
-  todo <- which(!is.na(url) & nzchar(url) & !plain)
+  todo <- which(!is.na(url) & nzchar(url) & !readings$known)
   # No scheme as url_split_rfc3986_v1() reads one: no ":" after at least
   # one byte and before the first "/", "?" or "#".
   relative <- !grepl("^[^:/?#]+:", url[todo], useBytes = TRUE)
@@ -518,14 +618,21 @@ whatwg_matcher_url_v1 <- function(url, serialized) {
   given <- url_split_rfc3986_v1(input)
   userinfo <- given$has_authority &&
     !identical(url_host_port_v1(given$authority), given$authority)
-  note <- c(
-    if (!identical(rebuilt, url_rebuild_v1(given))) {
-      "WHATWG URL serialization changed the URL"
-    },
-    if (userinfo) "userinfo removed",
-    if (given$fragment) "fragment dropped"
+  changed <- !identical(rebuilt, url_rebuild_v1(given))
+  list(
+    url = rawToChar(rebuilt),
+    note = whatwg_note_v1(changed, userinfo, given$fragment)
   )
-  list(url = rawToChar(rebuilt), note = paste(note, collapse = "; "))
+}
+
+# The note of a URL under "whatwg": whether the serialization changed it, and
+# what was left out of it.
+whatwg_note_v1 <- function(changed, userinfo, fragment) {
+  paste(c(
+    if (changed) "WHATWG URL serialization changed the URL",
+    if (userinfo) "userinfo removed",
+    if (fragment) "fragment dropped"
+  ), collapse = "; ")
 }
 
 # ---- the disagreement flag ---------------------------------------------------
@@ -820,8 +927,8 @@ url_compared_whatwg_v1 <- function(preprocessed, rows) {
 # Only matcher rows the selected pass decided are compared; every other row
 # is FALSE with NA clients. Under "none" every decided row is NA and
 # nothing is computed. Under "rfc3986" a decided row over the cap is NA,
-# and its whatwg form is never computed. A row whose URL both readings leave
-# as given (url_plain_v1()) is FALSE without one. A compared row is TRUE where
+# and its whatwg form is never computed. A row whose two forms are known to be
+# alike (url_readings_v1()) is FALSE without one. A compared row is TRUE where
 # whatwg cannot parse the URL, or where the two targets differ in more
 # than url_targets_alike_v1() folds and the matcher decides them
 # differently; a second matcher pass runs only on those rows.
@@ -850,7 +957,7 @@ url_disagreement_v1 <- function(preprocessed, matcher_rows, url_decision,
     clients[over] <- url_disagreement_not_compared_v1()
     rows <- setdiff(rows, over)
   }
-  rows <- rows[!preprocessed$plain[rows]]
+  rows <- rows[!preprocessed$alike[rows]]
   if (length(rows) == 0L) {
     return(list(flag = flag, clients = clients))
   }
