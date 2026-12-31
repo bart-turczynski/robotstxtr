@@ -12447,8 +12447,9 @@ slash_open_message <- function(value, line, cap) {
 # NUL is unknown. No row names a line where a file of `size` bytes could pass
 # a reader's size limit with the lines of all rows added
 # (lines_fit_size_limits(), #226). `own` as in slash_split_diagnostics().
-end_anchor_diagnostics <- function(groups, size, written = NULL, budget = NULL,
-                                   nul_cut = integer(), own = NULL) {
+end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
+                                   nul_cut = integer(), own = NULL,
+                                   size = 0L) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
