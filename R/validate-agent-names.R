@@ -109,8 +109,5 @@ yandex_second_names <- c(yandexadditional = "YandexAdditionalBot")
 # Whether a reader that holds to RFC 9309's product token ignores a line with
 # each of `values`, as the package's `rfc9309` reader does.
 agent_value_ignored <- function(values) {
-  p <- rfc9309_reading_p_v1()[["ua_value"]]
-  vapply(values, function(value) {
-    is.null(rfc9309_agent_v1(charToRaw(value), p)$agent)
-  }, NA, USE.NAMES = FALSE)
+  rfc9309_agents_v1(values, rfc9309_reading_p_v1()[["ua_value"]])$skipped
 }

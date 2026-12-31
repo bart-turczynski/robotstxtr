@@ -48,6 +48,10 @@ robotstxtr_batch_body_groups_ <- function(bodies) {
   .Call(`_robotstxtr_robotstxtr_batch_body_groups_`, bodies)
 }
 
+robotstxtr_rfc9309_match_ <- function(tokens, rules, targets, rows) {
+  .Call(`_robotstxtr_robotstxtr_rfc9309_match_`, tokens, rules, targets, rows)
+}
+
 robotstxtr_checked_batch_ <- function(bodies, ids, agents, targets) {
   .Call(`_robotstxtr_robotstxtr_checked_batch_`, bodies, ids, agents, targets)
 }

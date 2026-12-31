@@ -2011,8 +2011,10 @@ NULL
 #' (`'Disallow: /a?' for lines 2 and 3`); past five rules, or where
 #' a listed rule has no line to show, it gives the pattern once. A rule
 #' that gets `rule_cut_by_nul` gets no line, since what the file meant past
-#' the NUL is unknown, and a row of such rules alone names none. A line is
-#' named where Google's matcher, reading the merged rules of a crawler the
+#' the NUL is unknown, and a row of such rules alone names none. No row names
+#' a line in a file that the lines of all these rows could take past 500,000
+#' bytes, the smallest size limit of a reader (`file_over_size_limit`). A line
+#' is named where Google's matcher, reading the merged rules of a crawler the
 #' group names with that line added, disallows the rule's query URL for at
 #' least one of those crawlers. Where an Allow at least as long keeps it
 #' allowed (`Allow: /x?` with `Disallow: /x$`), the row names that Allow
@@ -4065,15 +4067,18 @@ user_agent_cut_ignore_star <- function(group, all_agents,
                                        over_window = FALSE) {
   table <- google_crawler_tokens_v1()
   ignore_star <- table$crawler_token[table$group_selection == "exact_only"]
-  missed <- lapply(group, function(g) {
-    own <- if (over_window) {
-      character()
-    } else {
-      all_agents$key[all_agents$group == g]
-    }
-    ignore_star[!ascii_lower(ignore_star) %in% own]
-  })
-  count <- lengths(missed)
+  folded <- ascii_lower(ignore_star)
+  # Once per group, with the lines sorted into groups in one pass, so the
+  # cost stays linear in the lines (#218).
+  each <- unique(group)
+  at <- match(group, each)
+  own <- if (over_window) {
+    rep(list(character()), length(each))
+  } else {
+    unname(split(all_agents$key, factor(match(all_agents$group, each),
+                                        levels = seq_along(each))))
+  }
+  missed <- lapply(own, function(keys) ignore_star[!folded %in% keys])
   crawlers <- vapply(missed, function(names) {
     if (length(names) == 0L) {
       ""
@@ -4084,7 +4089,7 @@ user_agent_cut_ignore_star <- function(group, all_agents,
              ")")
     }
   }, "", USE.NAMES = FALSE)
-  list(crawlers = crawlers, one = count == 1L)
+  list(crawlers = crawlers[at], one = lengths(missed)[at] == 1L)
 }
 
 # Which wording and severity a cut User-agent row gets (ROBO-jsecjjyo),
@@ -4384,12 +4389,15 @@ user_agent_cut_reach <- function(token, group, kept, all_agents,
   exact_only <- !is.na(row) & table$group_selection[row] == "exact_only"
   named <- paste(all_agents$group, all_agents$key, sep = "\n")
   # Whether a group other than the row's names `token`: Google then gives
-  # the crawler that group, not this one through its `*` line.
+  # the crawler that group, not this one through its `*` line. So a key in
+  # two groups (`shared`) is always named elsewhere, and any other key only
+  # where its one group is not the row's. One pass over the lines (#218).
+  first <- all_agents$group[match(all_agents$key, all_agents$key)]
+  shared <- all_agents$key[all_agents$group != first]
   elsewhere <- function(token) {
-    vapply(seq_along(token), function(k) {
-      !over_window && !is.na(token[[k]]) &&
-        any(all_agents$key == token[[k]] & all_agents$group != group[[k]])
-    }, logical(1L))
+    at <- match(token, all_agents$key)
+    !over_window & !is.na(token) & !is.na(at) &
+      (token %in% shared | all_agents$group[at] != group)
   }
   token_elsewhere <- elsewhere(folded)
   parent_elsewhere <- elsewhere(parent)
@@ -12466,9 +12474,12 @@ slash_open_message <- function(value, line, cap) {
 # `?$`, without the `$` (end_anchor_fixes()), named only where Google's
 # matcher shows that it blocks the witness (end_anchor_open()); lines in
 # `nul_cut` (rule_cut_by_nul) get none, since what the file meant past the
-# NUL is unknown. `own` as in slash_split_diagnostics().
+# NUL is unknown. No row names a line where a file of `size` bytes could pass
+# a reader's size limit with the lines of all rows added
+# (lines_fit_size_limits(), #226). `own` as in slash_split_diagnostics().
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                   nul_cut = integer(), own = NULL) {
+                                   nul_cut = integer(), own = NULL,
+                                   size = 0L) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
@@ -12486,6 +12497,10 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   pair[seq_along(pair) > checked] <- NA_integer_
   hit <- which(!is.na(pair))
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
+  if (length(hit) > 0L &&
+        !lines_fit_size_limits(size, paste("Disallow:", fix$fix))) {
+    fix$state[] <- "cut"
+  }
   fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
   fix <- end_anchor_open_said(own, groups, at[hit], pair[hit], fix)
   held <- own_step(own, groups, at, hit, checked, {
@@ -12689,7 +12704,8 @@ end_anchor_candidates <- function(rules) {
 # without the `$` (end_anchor_fix_value()). `state` is "line", "long" for
 # a line past 40 bytes, which the message would have to cut, so it gives
 # the pattern instead, or "cut" for a line in `nul_cut`, whose written
-# value past the NUL is unknown. end_anchor_open() fills `allow_line`,
+# value past the NUL is unknown; end_anchor_diagnostics() also sets "cut" on
+# every line of a file near a size limit. end_anchor_open() fills `allow_line`,
 # `allow_value`, `open_by` and `closes`.
 end_anchor_fixes <- function(rules, at, written = NULL, nul_cut = integer()) {
   value <- rules$value[at]

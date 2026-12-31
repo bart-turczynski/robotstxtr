@@ -174,24 +174,41 @@ finished round followed by `closure_limit`.
   the same on every machine, and in every order of a batch's rows.
 - **What it does not bound.** `p`'s own evaluation always runs in full, since it gives the
   decision: the count is checked before each further one, so a row can pass `W` by one evaluation.
-  For a file of 500 KB made of `a*`, against a path of 8,000 octets, `p` alone takes two and a half
-  minutes, and the time grows with both. Only refusing to answer would bound that. Not counted
-  either is the work of the other stages, and of splitting the rules into tokens, up to half a second
-  for a file of 500 KB: the ceiling and the parse limit bound it, and a line is read again only under
-  a reading of a point it can fire: 72 times at most for one reading of the file's bytes, however
-  many evaluations the row makes.
+  Not counted either is the work of the other stages, and of splitting the rules into tokens: the
+  ceiling and the parse limit bound it, and a line is read again only under a reading of a point it
+  can fire: 72 times at most for one reading of the file's bytes, however many evaluations the row
+  makes.
 
-`W` is 100 million, about 10 seconds. Of the 643,528 distinct files in the million-robots crawl of
+`W` is 100 million, about 10 seconds when it was chosen. Of the 643,528 distinct files in the million-robots crawl of
 November 2026, the 420 with the most rules and `*` were evaluated for `/`, a URL with a query and up
 to eight paths made from their own rules, the longest of 1,838 octets. An earlier form of the
 count, which charged long literals more, gave 13.9 million at most. The four files that needed the
 most then were measured again with the count above: 6.1 million for that longest path, 16 times less
-than `W`, and 4.7 million for a path of 15 octets. Nor does any manifest row reach `W`. A file of
-4 KB made for the purpose takes under 10 seconds.
+than `W`, and 4.7 million for a path of 15 octets. Nor does any manifest row reach `W`.
 
 The costs an evaluation was given above for choosing `C` are older than the matcher's work of
 2026-12-25, which made most evaluations several times cheaper. `C` stays: raising it would change
 the basis of real rows.
+
+**Costs since 2026-12-31 (#202, #219).** `C`, `W` and the unit keep their values, since the basis
+depends on them, but a unit now costs 10 to 20 ns. Three things changed, none of
+them in an answer:
+
+- Rows of one body and token are evaluated together: each reading reads the body once, and the steps
+  that read the target take all targets at once. The closure parts rows whose triggers differ, so
+  each row's readings, their order and its count are those it has alone.
+- The line and group stages work on positions in the body's octets, not line by line, and the match
+  of a rule with a target is C++ (`src/rfc9309_binding.cpp`). It decides nothing: it returns the
+  counts that the decision reads, and the work.
+- Once a row's count has passed `W`, no one reads it. The rest of that evaluation puts each literal
+  between two `*` at the first place it can have, in time that grows with the rule and the target and
+  not their product, unless the rule has a literal whose form depends on its component.
+
+The measured worst cases, on a server of 2026, for a file of 512,000 octets and a URL of 8,000: up to
+about 2.5 seconds when every literal has one form, and 24 seconds for `/=` followed by thousands of
+`*"`, whose `/` and `=` have another form at each component. That file took 135 seconds before. A longer
+URL takes longer against such files, in step with its length. A time limit or an interrupt stops the
+matcher at any point.
 
 ## 3. The URL and the rules: canonicalization
 

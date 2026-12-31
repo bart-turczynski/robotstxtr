@@ -286,22 +286,22 @@ bing_inventory_kinds <- function(native, raw_lines) {
 bing_colonless_kinds <- function(text) {
   known <- c("user-agent" = "malformed", allow = "malformed",
              sitemap = "malformed", disallow = "no_colon_disallow")
-  vapply(text, function(b) {
-    n <- match(TRUE, b %in% as.raw(c(0x20, 0x09)), nomatch = 0L)
-    word <- if (n > 0L) b[seq_len(n - 1L)] else b
+  end <- vapply(text, function(b) {
+    match(TRUE, b %in% as.raw(c(0x20, 0x09)), nomatch = 0L)
+  }, 0L, USE.NAMES = FALSE)
+  word <- vapply(seq_along(text), function(k) {
+    b <- text[[k]]
+    if (end[[k]] > 0L) b <- b[seq_len(end[[k]] - 1L)]
     # A NUL or non-ASCII byte is in no field name.
-    word <- if (any(word == as.raw(0L) | word >= as.raw(0x80))) "" else
-      ascii_lower(rawToChar(word))
-    if (word %in% names(known)) {
-      known[[word]]
-    } else if (n > 0L) {
-      "end"
-    } else if (word == "crawl-delay") {
-      "malformed"
-    } else {
-      "word"
-    }
-  }, "", USE.NAMES = FALSE)
+    if (any(b == as.raw(0L) | b >= as.raw(0x80))) "" else rawToChar(b)
+  }, "")
+  # Folded in one call, as one for each line is slow (#218).
+  word <- ascii_lower(word)
+  kinds <- ifelse(word == "crawl-delay", "malformed", "word")
+  kinds[end > 0L] <- "end"
+  is_known <- word %in% names(known)
+  kinds[is_known] <- known[word[is_known]]
+  kinds
 }
 
 # The lines Yandex reads as User-agent, from its own parse `native`: those of
@@ -324,25 +324,28 @@ yandex_agent_lines <- function(native) {
 # the rules.
 rfc9309_matcher_lines <- function(bytes) {
   p <- rfc9309_reading_p_v1()
-  stage <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
-  pre <- rfc9309_preparse_v1(stage$lines)
-  agent <- vapply(seq_along(pre), function(k) {
-    line <- pre[[k]]
-    !stage$malformed[[k]] && identical(line$exact, "user-agent") &&
-      !is.null(rfc9309_agent_v1(line$value, p[["ua_value"]])$agent)
-  }, logical(1L))
-  found <- rfc9309_stage_groups_v1(stage$lines, stage$malformed, p, pre)
-  groups <- found$groups
-  rules <- unlist(lapply(groups, `[[`, "rules"), recursive = FALSE)
-  used <- vapply(rules, function(rule) {
-    if (!any(rule$pattern == charToRaw("$"))) {
-      return(length(rule$pattern) > 0L)
-    }
-    op <- rfc9309_rule_tokens_v1(rule$pattern, p)$op
-    !any(op[-seq_len(match("end", op, nomatch = length(op)))] == "lit")
-  }, logical(1L))
-  list(agents = which(agent), rules = rules[used], groups = groups,
-       outside = found$outside, refused = found$refused)
+  lines <- rfc9309_stage_lines_v1(rfc9309_window_v1(bytes), p)
+  found <- rfc9309_group_lines_v1(rfc9309_preparse_v1(lines), lines$malformed,
+                                  p)
+  records <- Map(
+    function(type, line, pattern) {
+      list(type = type, line = line, pattern = charToRaw(pattern))
+    },
+    ifelse(found$allow, "allow", "disallow"), found$line,
+    rfc9309_pattern_text_v1(found$key), USE.NAMES = FALSE
+  )
+  group <- seq_len(max(found$agent_group, 0L))
+  by_group <- function(what, of) unname(split(what, factor(of, group)))
+  groups <- Map(
+    function(agents, rules) list(agents = agents, rules = rules),
+    by_group(found$agents, found$agent_group),
+    by_group(records, found$rule_group)
+  )
+  # A literal after the first `$`, found in one pass.
+  used <- found$rule_group > 0L & nzchar(found$key) &
+    !rfc9309_has_v1("^[^$]*+[$][*$]*+[^*$]", found$key)
+  list(agents = found$agent_line, rules = records[used], groups = groups,
+       outside = records[found$rule_group == 0L], refused = found$refused)
 }
 
 # Whether deleting each line `at` would join two groups for a reader other

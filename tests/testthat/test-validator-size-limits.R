@@ -126,6 +126,49 @@ test_that("no row says what Claude-User may fetch in such a file (#134)", {
   expect_identical(refused, "disallow")
 })
 
+test_that("no line to add where it takes the file past a size limit (#226)", {
+  # Only the smallest limit counts, and the readers' table holds it.
+  limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
+  tail <- "User-agent: *\nAllow: /x\nDisallow: /a$\nDisallow: /b$\n"
+  added <- "Disallow: /a?\r\nDisallow: /b?\r\n"
+  row <- function(size) {
+    rows <- sl_rows(sl_body(size, "", tail))
+    rows$message[rows$code == "rule_end_anchor_query"]
+  }
+  decide <- function(body, path) {
+    robots_evaluate_text_v1(body, paste0("https://example.com", path),
+                            "Claude-User", reader = "claude"
+                            )$results$url_decision
+  }
+  # The largest file with the lines in the row: they may end in CRLF, after a
+  # line end the file lacked.
+  most <- limit - nchar(added) - 2L
+  expect_match(row(most), "add 'Disallow: /a?' for line 4 and", fixed = TRUE)
+  longer <- paste0(sl_body(most, "", tail), "\r\n", added)
+  expect_identical(nchar(longer), limit)
+  expect_identical(decide(longer, "/x"), "allow")
+  expect_identical(decide(longer, "/a?x=1"), "disallow")
+  # Past that, the row says what is wrong and names no line.
+  for (size in c(most + 1L, limit, 512000L, 512001L)) {
+    said <- row(size)
+    expect_match(said, "blocks '/a' but not '/a?x=1'", fixed = TRUE)
+    expect_no_match(said, "Disallow: |[Aa]dd ")
+  }
+  full <- sl_body(limit, "", tail)
+  expect_identical(decide(full, "/x"), "allow")
+  expect_warning(refused <- decide(paste0(full, added), "/x"),
+                 "over its 500,000-byte limit")
+  expect_identical(refused, "disallow")
+})
+
+test_that("lines_fit_size_limits() counts every line and its end (#226)", {
+  limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
+  expect_true(lines_fit_size_limits(limit - 7L, "abc"))
+  expect_false(lines_fit_size_limits(limit - 6L, "abc"))
+  expect_true(lines_fit_size_limits(limit - 12L, c("abc", "abc")))
+  expect_false(lines_fit_size_limits(limit - 11L, c("abc", "abc")))
+})
+
 test_that("canonical message: file_over_size_limit", {
   body <- sl_body(520000L, "User-agent: *\nDisallow: /b\n", "Disallow: /a\n")
   expect_snapshot(sl_limit(sl_rows(body))$message)

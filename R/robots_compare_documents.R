@@ -1672,9 +1672,12 @@ cd_lexical_profile <- function(bytes) {
   lines <- cd_split_lines(bytes)
   content <- lines$content
   has_comment <- grepl("#", content, fixed = TRUE, useBytes = TRUE)
-  stripped <- cd_sub("[ \t]*#.*$", "", content)
-  comment <- ifelse(has_comment, cd_sub("^.*?([ \t]*#.*)$", "\\1", content),
-                    "")
+  # The lookbehind keeps a long run of blanks inside a line from being tried
+  # from each of its blanks (#227; trim_blanks() in R/fetch-policy.R).
+  stripped <- cd_sub("(?<![ \t])[ \t]*#.*$", "", content)
+  comment <- ifelse(
+    has_comment, cd_sub("^.*?((?<![ \t])[ \t]*#.*)$", "\\1", content), ""
+  )
   full <- cd_squash(stripped)
   blank <- grepl("^[ \t]*$", content, perl = TRUE, useBytes = TRUE)
   list(
@@ -1928,7 +1931,8 @@ cd_probe_target <- function(urls) {
   urls <- text_as_utf8_v1(urls)
   marked <- Encoding(urls) == "UTF-8"
   absolute <- cd_is_absolute(urls)
-  urls <- sub("#.*$", "", urls, perl = TRUE, useBytes = TRUE)
+  # `(?s)`: the fragment also holds line feeds (#228).
+  urls <- sub("(?s)#.*", "", urls, perl = TRUE, useBytes = TRUE)
   rest <- sub("^[A-Za-z]+://[^/?#]*", "", urls[absolute],
               perl = TRUE, useBytes = TRUE)
   urls[absolute] <- ifelse(startsWith(rest, "/"), rest, paste0("/", rest))
