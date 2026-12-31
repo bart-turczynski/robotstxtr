@@ -189,7 +189,12 @@ row over the window has \code{matcher_body_truncated = TRUE}, and
 its replacement decoding, below). The \code{rfc9309} backend
 reads the complete lines of the same 512,000 bytes but looks no further,
 so a line whose line break is byte 512,001 is not read
-(\code{design/rfc9309-matcher.md} section 4.3). \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}
+(\code{design/rfc9309-matcher.md} section 4.3). The \code{bing} backend reads the
+same lines as the Google one. Bing documents no limit: on one host, in
+December 2026, Bingbot applied a rule that starts at byte 500,100 and none
+that starts at byte 512,000 or later, so the exact byte is not known. That a
+line cut there is not read is this package's choice.
+\code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}}
 has no window and reads the whole body; \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} reads
 the complete lines of its \code{max_bytes} cut, 512,000 bytes by default
 (\code{design/engine-profiles.md} section 7).
@@ -514,14 +519,17 @@ came near the asks); neither is modeled.
 What a robots.txt over the limit does, per reader, with its evidence
 (\code{design/engine-profiles.md} section 7): Google ignores content after
 500 KiB and parses the first part (documented); robotstxtr matches the
-complete lines of the first 512,000 bytes. Bing: no size limit or
-behavior is recorded (documentation gap); a \code{bing} ruleset row of a cut
-body within the ten redirects Bingbot follows stays
-\code{incomplete_evidence}, and the \code{bing} matcher has limits of
-its own, the package's and not Bing's (see "Limits of the Bing matcher"
-in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). Yandex documents a 500 KB limit with no
-unit, over which the
-site is open (documented); a Yandex tester run of 2026-07-17
+complete lines of the first 512,000 bytes. Bing documents no limit, and
+robotstxtr reads the same lines for it: Bingbot was observed to stop
+somewhere from 500,100 to 512,000 bytes and to ignore the rules after that
+(one host, December 2026). The \code{bing} ruleset gives no answer for a fetched
+file of any length behind ten redirects or fewer: a cut that stored at least
+512,000 bytes is the documentation gap its uncut form is, with the \code{bing}
+matcher, and any other cut \code{incomplete_evidence}. The \code{bing} matcher also has
+limits of its own, the package's and not Bing's (see "Limits of the Bing
+matcher" in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). Yandex documents a 500 KB limit
+with no unit, over which the site is open (documented); a Yandex tester run
+of 2026-07-17
 (\code{YDX-zhkgttrw}) showed no size message up to 512,000 bytes, its first
 at 512,001, and every rule still evaluated (tester). robotstxtr takes
 the line from the tester and the outcome from the documentation:

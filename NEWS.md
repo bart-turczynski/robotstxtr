@@ -22,6 +22,8 @@
 
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; a smaller one is read.
 
+* The v1 `bing` matcher reads a file's first 512,000 bytes, up to the last complete line. Bing documents no limit; Bingbot was seen to stop between 500,100 and 512,000 (#238).
+
 * The v1 `google` ruleset reads a 429 like a 5xx: `context_required` (#139).
 
 * `allowed_by_robots_url()` and the v1 `google` matcher read a file's first 512,000 bytes, not 524,288, up to the last complete line.
@@ -112,7 +114,7 @@
 
 * `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
 
-* The contract's schema revision is `2026-12-29.1`; it was `2026-08-25.1`.
+* The contract's schema revision is `2026-12-31.1`; it was `2026-08-25.1`.
 
 ## Fetching
 

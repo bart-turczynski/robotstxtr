@@ -209,12 +209,13 @@ readers take it.
 
 The \code{bing} backend gives no answer over the limits below, where the other
 three backends read the file. They are this package's, set to bound the
-work of a call, and say nothing about Bing. Over one of the first five, a
+work of a call, and say nothing about Bing. They count what is read, the
+lines inside a file's first 512,000 bytes ("How much of a file is read" in
+\link{robots_evaluation_details}). Over one of the first four, a
 row has \code{matcher_status = "matcher_input_limit_exceeded"},
 \code{error_class = "robots_matcher_input_limit_exceeded"}, \code{url_decision = NA}
 and one of these as its \code{reason}:
 \itemize{
-\item \code{body_limit_exceeded}: the file has more than 2,097,152 bytes;
 \item \code{line_length_limit_exceeded}: a line, comments included, has more than
 65,536 bytes;
 \item \code{record_limit_exceeded}: the file has more than 65,536 lines that Bing's
@@ -222,7 +223,7 @@ parser reads as a directive;
 \item \code{rule_limit_exceeded}: the file has more than 16,384 \code{Allow} and
 \code{Disallow} lines;
 \item \code{request_target_limit_exceeded}: the URL's path and query have more than
-65,536 bytes. Only that URL's row is affected; the other four take every
+65,536 bytes. Only that URL's row is affected; the other three take every
 URL of the file.
 }
 

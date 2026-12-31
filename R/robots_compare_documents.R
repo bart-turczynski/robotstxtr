@@ -318,10 +318,10 @@
 #'   view of a document only where its cells are evaluated: where they read
 #'   `"not_evaluated"` (a cut short of the window, a stored 206) the
 #'   document is declined, with no row and no rules comparison. The `bing`
-#'   reader reads its core's own parse inventory, over the whole body and
-#'   grouped by Bing's rules, not Google's: a rule before the first group is
-#'   listed with
-#'   `group_id` and `group_key` `NA`, and `value_matched` is the value with
+#'   reader reads its core's own parse inventory, over the complete lines of
+#'   the first 512,000 bytes and grouped by Bing's rules, not Google's: a rule
+#'   before the first group is listed with `group_id` and `group_key` `NA`,
+#'   and `value_matched` is the value with
 #'   each `%HH`'s hex digits upper-cased (`NA` on a rule the matcher never
 #'   tries). Bing's readings differ by crawler: Bingbot and AdIdxBot obey
 #'   some misspelled field names, such as `Disalow`, and some lines with no
@@ -1772,8 +1772,9 @@ cd_capabilities <- function() {
       "; selected_group: the groups the core's selection used",
       "(EvaluateToken), their lines joined from its parse inventory; rules,",
       "groups, other_lines: the core's own parse inventory",
-      "(Policy::inventory(), ROBO-clmquwuo), grouped by Bing's rules over",
-      "the whole body, one view per reading the tokens need: bing (Bingbot),",
+      "(Policy::inventory(), ROBO-clmquwuo), grouped by Bing's rules within",
+      "the package's 512,000-byte window for Bing (#238), one view per",
+      "reading the tokens need: bing (Bingbot),",
       "bing_adidxbot (AdIdxBot) and bing_other (any other token), since",
       "Bing's own crawlers obey misspelled field names and lines with no",
       "colon that other tokens do not (#86, #96); Google's view is not a",

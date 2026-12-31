@@ -1196,8 +1196,10 @@ NULL
 #'     The file is longer than a crawler takes. Google reads its first 512,000
 #'     bytes, and the message names the last line in them: the group and rule
 #'     codes above read the lines up to there and no later one, also where they
-#'     speak of another crawler, such as Bing's, whose matcher in this package
-#'     reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
+#'     speak of another crawler. The package's Bing matcher stops there too:
+#'     Bing documents no limit, but Bingbot was observed to stop somewhere from
+#'     500,100 to 512,000 bytes (one host, December 2026). Yandex documents a
+#'     limit of 500 KB. Claude-User was
 #'     observed to fetch no page of a site whose file is over 500,000 bytes, so
 #'     above that size no row says what it may fetch. No
 #'     \code{wildcard_disallows_not_inherited},
@@ -4836,7 +4838,7 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
     unstated[] <- "The body was cut at max_bytes"
   }
   effect <- data.frame(
-    unstated = unstated, where = NA_character_, read = TRUE,
+    unstated = unstated, where = NA_character_, read = TRUE, past = FALSE,
     bingbot = FALSE, path = NA_character_, opens = NA, partial = FALSE,
     stringsAsFactors = FALSE
   )
@@ -5110,7 +5112,8 @@ user_agent_near_miss_core <- function(kind) {
 # What each misspelled line (`at`, rows of `groups$agents`) does to its
 # crawler (`readers`, one per line): `unstated`, why no group is stated (NA);
 # `where`, the clause naming the group the crawler gets; `read`, whether its
-# reader reads the line at all; `bingbot`, whether only Bingbot of Bing's
+# reader reads the line at all; `past`, whether the line ends past the bytes it
+# reads; `bingbot`, whether only Bingbot of Bing's
 # crawlers reads it, for its field name; and
 # user_agent_near_miss_compare()'s `path`,
 # `opens` and `partial`. Lines that misspell one crawler in one group, as its
@@ -5120,8 +5123,8 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
                                         readers, read, budget = NULL) {
   out <- data.frame(
     unstated = rep(NA_character_, length(at)), where = NA_character_,
-    read = TRUE, bingbot = FALSE, path = NA_character_, opens = NA,
-    partial = FALSE, stringsAsFactors = FALSE
+    read = TRUE, past = FALSE, bingbot = FALSE, path = NA_character_,
+    opens = NA, partial = FALSE, stringsAsFactors = FALSE
   )
   kinds <- vapply(readers, `[[`, "", "kind")
   # Where Bing's two crawlers read the file differently, each is a reader of
@@ -5141,12 +5144,14 @@ user_agent_near_miss_effect <- function(groups, raw_lines, bytes, at,
     view <- if (kind == "google") {
       user_agent_near_miss_google(groups, bytes, crawlers, read)
     } else {
-      user_agent_near_miss_native(groups, bytes, crawlers, kind)
+      user_agent_near_miss_native(groups, bytes, crawlers, kind, read)
     }
     out$unstated[rows] <- view$unstated[crawler]
     out$where[rows] <- view$where[crawler]
     group <- view$group[match(line, view$line)]
     out$read[rows] <- !is.na(group)
+    # The package reads Bing's bytes and Google's up to the same line.
+    out$past[rows] <- kind != "yandex" & !read[at[rows]]
     if (kind == "bing" && !is.null(groups$bing_crawlers)) {
       out$bingbot[rows] <- is.na(group) &
         groups$bing_crawlers$bingbot[line] == "agent"
@@ -5221,7 +5226,7 @@ user_agent_near_miss_google <- function(groups, bytes, crawlers, read) {
 # where a group is named so. The core then reads `Yandex` as YandexBot, whose
 # longer names win over a `Yandex` group: with such a group in the file too,
 # no group is stated. Bing's parser may refuse a body: then none is either.
-user_agent_near_miss_native <- function(groups, bytes, crawlers, kind) {
+user_agent_near_miss_native <- function(groups, bytes, crawlers, kind, read) {
   core <- user_agent_near_miss_core(kind)
   n <- length(crawlers)
   token <- vapply(crawlers, `[[`, "", "token")
@@ -5272,7 +5277,8 @@ user_agent_near_miss_native <- function(groups, bytes, crawlers, kind) {
     where = vapply(seq_len(n), function(k) {
       user_agent_near_miss_where(crawlers[[k]], how[[k]], start[[k]],
                                  length(start[[k]]),
-                                 has_star = hex("*") %in% held)
+                                 has_star = hex("*") %in% held,
+                                 all_read = kind == "yandex" || all(read))
     }, ""),
     got = lapply(start, match, parsed$groups$line),
     match = lapply(start, match, parsed$groups$line),
@@ -5527,7 +5533,8 @@ user_agent_near_miss_ask <- function(kind, bodies, ids, readers, token, url,
 # The clause saying which group the crawler of `reader` gets: `how` is "own",
 # "parent", "star" or "none", `lines` the User-agent lines that say so and
 # `merged` how many groups they are in. `has_star`: the file has a `*` group
-# the reader reads; `all_read`: no User-agent line lies past Google's window.
+# the reader reads; `all_read`: no User-agent line lies past the window that
+# the package reads for it, Google's or Bing's.
 # Google's matcher answers "star" also where the file has no such group.
 user_agent_near_miss_where <- function(reader, how, lines, merged,
                                        has_star = TRUE, all_read = TRUE) {
@@ -5555,7 +5562,11 @@ user_agent_near_miss_where <- function(reader, how, lines, merged,
 user_agent_near_miss_no_rules <- function(reader, has_star, all_read) {
   paste0(
     "no rules, as no group ",
-    if (!all_read) "in the first 512,000 bytes, all Google reads, ",
+    if (!all_read) {
+      sprintf("in the first 512,000 bytes, all %s reads, ",
+              if (reader$kind == "bing") "the package's Bing matcher" else
+                "Google")
+    },
     "names ",
     if (reader$token == reader$name) "it" else sprintf("`%s`", reader$token),
     if (reader$star) {
@@ -5605,7 +5616,7 @@ user_agent_near_miss_message <- function(value, token, operator, purpose,
                            "The file is long, so only part of it was tried.")
   unread <- !effect$read
   change[unread] <- ifelse(
-    kind[unread] == "google",
+    effect$past[unread],
     paste("This line lies past the first 512,000 bytes, which is all that is",
           "read of a file for it."),
     sprintf("%s does not read this line at all, whatever name it holds.",

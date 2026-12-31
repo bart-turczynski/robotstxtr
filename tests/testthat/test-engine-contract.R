@@ -13,7 +13,7 @@ test_that("both contracts name themselves and share one schema revision", {
   expect_s3_class(ec_v2, "robots_engine_contract_v2")
   expect_identical(ec_v1$contract_id, "robotstxtr.engine-aware/v1")
   expect_identical(ec_v2$contract_id, "robotstxtr.engine-aware/v2")
-  expect_identical(ec_v1$schema_revision, "2026-12-29.1")
+  expect_identical(ec_v1$schema_revision, "2026-12-31.1")
   expect_identical(ec_v2$schema_revision, ec_v1$schema_revision)
 })
 
@@ -41,7 +41,7 @@ test_that("the selection axes are the published closed sets", {
   expect_named(ec_v1$policy_revisions, ec_v1$robots_policy_rulesets)
   # A changed cell of the Bing rows needs a new revision here.
   expect_identical(
-    ec_v1$policy_revisions[["bing"]], "bing-robots-policy-2026-12-26"
+    ec_v1$policy_revisions[["bing"]], "bing-robots-policy-2026-12-31"
   )
   expect_named(ec_v1$matcher_revisions, ec_v1$matcher_backends)
   expect_identical(

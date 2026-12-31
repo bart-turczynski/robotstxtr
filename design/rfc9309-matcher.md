@@ -1282,13 +1282,14 @@ but one, and the manifest has two rows the table does not list:
 The totals over the manifest's 109 rows are 77 `required`, 6 `recommended`, 25 `choice` and 1
 refused as input. No old `allow` or `disallow` changed its decision under `p`.
 
-**Pending ROBO-yzkpvkfg (2026-12-04).** Figure 6 (3.2: a raw `*` or `$` in the target compares
-as `%2A` or `%24`) is built as this spec states, in one helper of `R/match-rfc9309-v1.R`
-(`rfc9309_figure6_form_v1()`), and its pins carry "pending ROBO-yzkpvkfg". No backend reads it
-that way ([reserved-escapes.md](reserved-escapes.md)); if that issue changes the reading, the
-change is that helper and its pins. `esc-dollar-then-star`'s `choice` basis is pinned as
-predicted, with the same cross-reference. The lone `%`, pending with it at first, is settled as
-`lone_percent` (4.5, #126).
+**Figure 6 stands (ROBO-yzkpvkfg, #69; read on 2026-12-31).** Figure 6 (3.2: a raw `*` or `$` in
+the target compares as `%2A` or `%24`) is built as this spec states, in one helper of
+`R/match-rfc9309-v1.R` (`rfc9309_figure6_form_v1()`). No other backend reads it that way
+([reserved-escapes.md](reserved-escapes.md)), and the live probes agree with them: Bingbot does not
+follow it for `%2A` or `%24`, and Googlebot not for `%24`
+([crawler-fetch-probes.md](crawler-fetch-probes.md)). The reading stays, because this matcher answers
+for what the RFC says. `esc-dollar-then-star`'s `choice` basis is as predicted. The lone `%` is
+settled as `lone_percent` (4.5, #126).
 
 ## 9. Units and the order of work
 

@@ -286,9 +286,12 @@ inspect_agent_backend <- function(rows, inventory, reading, backend) {
   rows$group_id <- rep(NA_integer_, n)
   rows$matcher_token <- rep(NA_character_, n)
   rows$parser_value_raw <- rep(list(NULL), n)
-  if (backend == "google") {
-    inside <- reading$lines$inside[rows$line]
+  # Bing's window (bing_body_window()) is Google's, line for line.
+  inside <- reading$lines$inside[rows$line]
+  if (backend %in% c("google", "bing")) {
     rows$interpretation_status[!inside] <- "outside_window"
+  }
+  if (backend == "google") {
     agents <- reading$groups$agents
     ix <- match(rows$line, agents$line)
     read <- which(!is.na(ix) & inside)

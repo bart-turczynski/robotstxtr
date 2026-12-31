@@ -1081,8 +1081,10 @@ the NUL only shortens is not. Reported even for a body cut at
 The file is longer than a crawler takes. Google reads its first 512,000
 bytes, and the message names the last line in them: the group and rule
 codes above read the lines up to there and no later one, also where they
-speak of another crawler, such as Bing's, whose matcher in this package
-reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
+speak of another crawler. The package's Bing matcher stops there too:
+Bing documents no limit, but Bingbot was observed to stop somewhere from
+500,100 to 512,000 bytes (one host, December 2026). Yandex documents a
+limit of 500 KB. Claude-User was
 observed to fetch no page of a site whose file is over 500,000 bytes, so
 above that size no row says what it may fetch. No
 \code{wildcard_disallows_not_inherited},

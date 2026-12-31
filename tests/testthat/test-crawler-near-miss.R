@@ -639,8 +639,7 @@ test_that("a group past the engine's window does not count", {
   expect_identical(decision(body, "GPTBot", "/a"), "allow")
   # Nor does a rule that the window's end cuts short.
   head <- "User-agent: GTBot\nAllow: /x\n"
-  filler <- paste0("#", strrep("x", 998), "\n")
-  head <- paste0(head, strrep(filler, 511))
+  head <- paste0(head, strrep(paste0("#", strrep("x", 998), "\n"), 511))
   head <- paste0(head, "#", strrep("x", 512000 - nchar(head) - 14), "\n")
   cut <- paste0(head, "Disallow: /abc\n")
   # Once the name is corrected, the window ends after `Disallow: /`.
@@ -650,10 +649,21 @@ test_that("a group past the engine's window does not count", {
   says(row, "No difference was found")
   expect_identical(decision(sub("GTBot", "GPTBot", cut, fixed = TRUE),
                             "GPTBot", c("/", "/abc")), c("allow", "allow"))
-  # Bing's core has no such window.
+  # The package's Bing matcher stops there too (#238).
   body <- late("Bingbto")
-  expect_identical(near_rows(body)$severity, "info")
-  expect_identical(decision(body, "bingbot", "/a", "bing"), "disallow")
+  row <- near_rows(body)
+  expect_identical(row$severity, "warning")
+  says(row, paste("no rules, as no group in the first 512,000 bytes, all the",
+                  "package's Bing matcher reads, names it"))
+  expect_identical(decision(body, "bingbot", "/a", "bing"), "allow")
+  row <- near_rows(sub("GTBot", "Bingbto", past, fixed = TRUE))
+  expect_identical(row$severity, "info")
+  says(row, "This line lies past the first 512,000 bytes")
+  expect_identical(decision(sub("GTBot", "bingbot", past, fixed = TRUE),
+                            "bingbot", "/", "bing"), "allow")
+  # Yandex's core has no such window.
+  row <- near_rows(sub("GTBot", "YandexBto", past, fixed = TRUE))
+  expect_no_match(row$message, "512,000")
 })
 
 test_that("a long file is tried in part, and the row says so", {

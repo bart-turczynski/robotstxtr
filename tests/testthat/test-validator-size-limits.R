@@ -44,8 +44,46 @@ test_that("a rule past what Google reads draws and hides no row (#134)", {
                fixed = TRUE)
   expect_identical(nrow(sl_limit(rows)), 1L)
   expect_match(sl_limit(rows)$message,
-               "Google reads the first 512,000 bytes only, up to line 5122;",
+               "Google reads the first 512,000 bytes only, up to line 5122.",
                fixed = TRUE)
+})
+
+test_that("no row takes a line past the window for one Bing reads (#238)", {
+  tail <- paste0("User-agent: bingbot\nDisalow: /p\nDisallow: /caf\u00e9\n",
+                 "Disallow:/\u200bx\nAllow /q\nDisallow: /q\n")
+  # In a file Bing reads whole, each of these rows speaks of it.
+  bing <- c("bing_rule_raw_non_ascii", "bing_rule_inert_unicode",
+            "disallow_tied_for_some")
+  short <- robots_validate_text(paste0("User-agent: *\nDisallow: /a\n\n",
+                                       tail))$diagnostics
+  expect_true(all(bing %in% short$code))
+  body <- paste0("User-agent: *\nDisallow: /a\n\n", sl_pad(5120L), tail)
+  rows <- robots_validate_text(body, per_line = TRUE)$diagnostics
+  expect_false(any(bing %in% rows$code))
+  late <- rows$message[!is.na(rows$line) & rows$line > 5123L]
+  expect_gt(length(late), 0L)
+  expect_no_match(late, "Bing")
+  expect_match(sl_limit(rows)$message, paste(
+    "The package's Bing matcher stops there too: Bing documents no limit, but",
+    "Bingbot was observed to stop somewhere from 500,100 to 512,000 bytes."
+  ), fixed = TRUE)
+  # The evaluator agrees: Bingbot follows the `*` group.
+  read <- robots_evaluate_text_v1(
+    body, paste0("https://example.com", c("/a", "/p", "/q", "/caf%C3%A9")),
+    "bingbot", reader = "bing"
+  )$results
+  expect_identical(read$url_decision, c("disallow", "allow", "allow", "allow"))
+  expect_identical(unique(read$group_token), "*")
+})
+
+test_that("the file made of a Bing group's rules fits Bing's window (#238)", {
+  # 16,000 rules of 31 bytes: a blank more in each would pass the limit.
+  rules <- paste0("Allow:/", sprintf("%023d", 1:16000), "\n", collapse = "")
+  bytes <- charToRaw(paste0("User-agent:*\n", rules, "Disallow:/zz\n"))
+  read <- reader_star_rules(validation_document(bytes, bytes, FALSE), "bing")
+  expect_identical(read$allows, 16000L)
+  expect_gt(length(read$text), 495000L)
+  expect_identical(bing_body_window(read$text), read$text)
 })
 
 test_that("a group past what Google reads replaces no `*` group (#134)", {
@@ -99,7 +137,7 @@ test_that("the row comes with the first byte over a limit (#134)", {
   # the last line, unless that byte is only the line's end.
   expect_no_match(said(512000L)$message, "Google")
   expect_match(said(512002L)$message,
-               "Google reads the first 512,000 bytes only, up to line 3;",
+               "Google reads the first 512,000 bytes only, up to line 3.",
                fixed = TRUE)
   whole <- said(512001L)$message
   expect_no_match(whole, "Google")

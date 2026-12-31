@@ -991,12 +991,19 @@ These byte-level limits affect the current policy/matcher decision (not future-v
     so the second case is not reachable from a fetch). Untested: non-ASCII
     bodies (bytes against characters), content-coded bodies (robotstxtr counts the stored,
     decoded bytes) and the crawler's own fetch.
-- `bing`: no size limit found `[documentation_gap]`. Bingbot fetched a page whose rule starts at byte
-  512,000, so it stops before that or ignores such a file; the reading that tells the two apart is due on
-  2026-12-29 (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Within the ten redirects Bingbot follows, every
-  fetched `bing` status cell is `documentation_gap` (§4), and a cut stays `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
-  (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
-  (`robotstxtbing-integration-v2-spec.md`).
+- `bing`: Bing documents no size limit. Bingbot reads up to a point between 500,100 and 512,000 bytes and
+  ignores later rules `[observed]`, one host, December 2026 (`design/crawler-fetch-probes.md`, "Bing, size").
+  - robotstxtr reads the first 512,000 bytes (maintainer, 2026-12-31, #238). The measurement alone gives the
+    range. RFC 9309 §2.5 asks a crawler for at least 500 KiB, and Bingbot did not apply a rule that starts at
+    byte 512,000, so if Bing keeps to the RFC, 512,000 is the one limit that fits.
+  - A line that the limit cuts is dropped `[application_choice]`, as for Google: this was not measured for
+    Bing. `bing_body_window()` keeps the same lines as Google's window.
+  - The window is the bing matcher's, so it holds under every ruleset, for supplied and fetched bodies.
+  - Within the ten redirects Bingbot follows, every fetched `bing` status cell is `documentation_gap` (§4), so
+    a fetched file gets no Bing answer at any length. A cut that stored at least 512,000 bytes gets that cell,
+    as its uncut form does; a smaller cut stays `incomplete_evidence`.
+  - The vendored core refuses a body over 2,097,152 bytes (`body_limit_exceeded`), a project safety limit,
+    not Bing's (`robotstxtbing-integration-v2-spec.md`). Behind the window no body reaches it.
 - `claude` reader (§5i): whole-host refusal over 500,000 decoded bytes, including
   a ceiling cut proving at least 500,001 bytes. A smaller cut stays incomplete.
   The refusal is `disallow_all` / `claude_file_over_500000_bytes`, with a
@@ -1042,9 +1049,10 @@ counts stored decoded bytes before UTF-8 replacement decoding.
   with the `rfc9309` matcher backend and `stored_bytes ≥ 512000` reads the same way: the cut holds
   the matcher's whole 512,000-byte window, and the row's `rfc9309_basis` is `choice`, with
   `parse_limit` among its points, since the bytes past the cut are unknown (ROBO-tcgppljp,
-  `design/rfc9309-matcher.md` D30). `yandex`, `google` and `rfc9309` below that size, `google` or
-  `rfc9309` with any other matcher backend (the reading is that matcher's),
-  `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
+  `design/rfc9309-matcher.md` D30). `bing` with the `bing` matcher backend and `stored_bytes ≥ 512000` →
+  the §4 cell of its uncut form too, a `documentation_gap`, so no answer (#238). `yandex`, `google`,
+  `rfc9309` and `bing` below that size, `google`, `rfc9309` or `bing` with any other matcher backend (the
+  reading is that matcher's), and `assumed_rfc9309` → `policy_status = not_evaluated`
   (`incomplete_evidence`; a smaller `yandex` cut cannot tell a file of at most 512,000 bytes, which
   reads its rules, from a larger one), except under `reader = "claude"`, where a 2xx cut that stored more
   than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude` reader bullet above).
@@ -1057,7 +1065,7 @@ What an oversized robots.txt does, per reader:
 | Reader | What robotstxtr does with a file over the limit | Tier and source |
 |---|---|---|
 | Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
-| Bing | no Bing limit recorded; within the ten redirects Bingbot follows, fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; Bingbot did not apply a rule at byte 512,000, lower bound due 2026-12-29 (ROBO-ogwchglq) |
+| Bing | matches the complete lines of the first 512,000 bytes (the cut line dropped); within the ten redirects Bingbot follows, fetched cells `documentation_gap`, a cut that stored at least 512,000 bytes too, a smaller cut `incomplete_evidence` | Bingbot reads up to a point between 500,100 and 512,000 bytes and ignores later rules `[observed]`, one host, December 2026; Bing documents no limit; the dropped line `[application_choice]` (#238) |
 | Yandex | over 512,000 bytes a fetched file is `allow_all` (`yandex_file_over_512000_bytes`), and so is a ceiling cut that stored at least 512,000 bytes (a fetch makes only ceiling cuts; another cut needs more than 512,000); a fetched 200 of 512,000 bytes or fewer reads its rules; any cut that stored fewer than 512,000 bytes (a custom `max_bytes`) stays `incomplete_evidence`, as the file may or may not be over the line, and a supplied file keeps its rules; the tester's rules still evaluated past 512,000 bytes are not modeled | documented: "500 KB", no unit, an oversized file leaves the site open, `allow_all` `[documented]` (Y1); tester: no message to 512,000 bytes, the first at 512,001 with every rule evaluated (run 2026-07-17, YDX-zhkgttrw, robotstxtyandex docs); the 512,000-byte line `[application_choice]` (ROBO-wjgpdpcv) |
 | ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
 | Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |

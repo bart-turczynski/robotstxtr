@@ -232,7 +232,8 @@ included, so every row has
 \code{policy_reason = "policy_documentation_gap"} and \code{url_decision = NA}. To
 match a fetched file with the Bing matcher, name the pair that takes the
 statuses as RFC 9309 does: \code{robots_policy_ruleset = "assumed_rfc9309"} with
-\code{matcher_backend = "bing"}.
+\code{matcher_backend = "bing"}. That pair gives no answer for a file cut at
+\code{max_bytes}, so raise it for a longer file.
 
 \code{reader} reads the fetched file as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, and
 fetches with \code{fetch_user_agent}, never as the agent. The \code{"claude"}
