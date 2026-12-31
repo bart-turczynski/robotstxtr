@@ -946,7 +946,7 @@ yandex_faults <- c(
     y_seal("allow-ends-names", "an `Allow` ends the list",
            y_is("allow"), "Allow: /b"),
     y_seal("refused-rule-ends-names", "a refused rule ends the list",
-           paste0(y_is("disallow"), " && line.value == \"b\""),
+           paste0(y_is("disallow"), " && line.value() == \"b\""),
            "Disallow: b"),
     fault("yandex-no-colon-ends-names",
           "class 1: a line without a colon doesn't end the list",
