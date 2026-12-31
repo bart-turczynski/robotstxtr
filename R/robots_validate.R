@@ -1590,7 +1590,11 @@ NULL
 #' agent, so an agent an earlier break cuts off is said to get nothing from
 #' that engine, and agents counted but not named get no engine claim unless
 #' all of them read alike. Where the engine's own parse of the file shows
-#' otherwise, the message makes no such claim and gives no advice. Each message
+#' otherwise, the message makes no such claim and gives no advice. Nor does a
+#' `user_agent_joined_across_directive` message where Bing or Yandex would
+#' give an agent the rules but does not read each of those lines as a rule,
+#' such as a misspelled `Disalow`; it then says that not every crawler reads
+#' them all. Each message
 #' names at most five earlier agents and three directive lines, and counts
 #' the rest. An agent whose value Google's matcher cuts (`Foo Bar`, read as
 #' `Foo`) is named as written, and the message adds a sentence pointing to
@@ -6838,7 +6842,8 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
     agents = agents, parsed = parsed, lines = lines, group_rules = group_rules,
     crawler_lines = joined_crawler_lines(groups, parsed, agents, lines),
     # What each crawler follows in the engines' own parses (ROBO-krwiccrm).
-    reach = engine_reach(groups, views)
+    reach = engine_reach(groups, views),
+    unread = joined_unread_rules(groups, views)
   )
   out <- lapply(joins, joined_user_agent_row, known)
   check_rows(
@@ -6846,6 +6851,18 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
     vapply(out, `[[`, "", "message"), vapply(out, `[[`, "", "severity"),
     vapply(out, `[[`, "", "code")
   )
+}
+
+# By reader, whether each group holds a rule line, as Google reads the file,
+# that the reader does not read as a rule (#239).
+joined_unread_rules <- function(groups, views) {
+  n_groups <- max(groups$agents$group)
+  readers <- c("bing", names(bing_crawler_labels), "yandex")
+  lapply(stats::setNames(readers, readers), function(reader) {
+    own <- views(reader)$rule_group
+    # NULL where Bing refuses the file.
+    tabulate(groups$rules$group[is.na(own)], n_groups) > 0L
+  })
 }
 
 # The next-line lookups of joined_user_agent_diagnostics(), from
@@ -8126,7 +8143,8 @@ joined_across_directive_message <- function(join, known) {
   }
   if (is.null(engines)) {
     engines <- engine_groups_note
-  } else if (!lines$bing_unavailable) {
+  } else if (!lines$bing_unavailable &&
+               !identical(engines, joined_unread_note)) {
     engines <- paste0(engines, ".", joined_advice(join, known, between))
   }
   opener <- joined_agent_names(agents, join$group_start, "name")
@@ -8246,7 +8264,8 @@ joined_ends_hold <- function(ends, bing, yandex) {
 # naming each: a break after it cuts it off, so an engine that may join
 # across the lines before the joined one is never named for a crawler a break
 # cut off (ROBO-byybbdct). NULL where their own parses do not bear a sentence
-# out.
+# out, and joined_unread_note where an engine that would give the rules does
+# not read all of them as rules (#239).
 joined_engines_text <- function(join, known) {
   agents <- known$agents
   reach <- known$reach
@@ -8281,22 +8300,46 @@ joined_engines_text <- function(join, known) {
   if (!true) {
     return(NULL)
   }
+  unnamed <- joined_unnamed_ends(join, known)
+  key <- ifelse(agents$global[earlier], "*", agents$key[earlier])
+  readers <- ifelse(key %in% names(bing_crawler_labels), key, "bing")
+  read <- c(
+    mapply(joined_rules_read, ends, readers, MoreArgs = list(join, known)),
+    is.null(unnamed) || joined_rules_read(unnamed, "bing", join, known),
+    is.null(star_text) || joined_rules_read(star_ends, "bingbot", join, known)
+  )
+  if (!all(read)) {
+    return(joined_unread_note)
+  }
   names <- joined_agent_crawlers(agents, earlier)
   if (!is.null(star_text)) {
     names[agents$global[earlier]] <-
       "every other crawler without a group of its own"
   }
   joined_engines_list(text, names, join$from, join$more,
-                      joined_unnamed_ends(join, known, sentence), star_text)
+                      if (!is.null(unnamed)) sentence(unnamed), star_text)
 }
 
-# The joined_engines_sentence() of the crawlers counted but not named, or NULL
-# where it is not known. They are named no earlier than `hidden_from`, and a
+# Whether each engine that `ends` (joined_run_ends()) says gives the rules, or
+# may give them, reads all of them as rules: Yandex, and Bing as `reader`.
+joined_rules_read <- function(ends, reader, join, known) {
+  group <- known$agents$group[[join$i]]
+  reads <- function(end, who) !is.na(end) || !known$unread[[who]][[group]]
+  reads(ends$bing, reader) && reads(ends$yandex, "yandex")
+}
+
+joined_unread_note <- paste(
+  "Not every crawler reads all of these rules as Google does, so check",
+  "what each does before you change this line."
+)
+
+# The joined_run_ends() of the crawlers counted but not named, or NULL where
+# they are not known. They are named no earlier than `hidden_from`, and a
 # later line has no break that its run lacks; so when Bing and Yandex
 # conclude for `hidden_from` as for the line before the joined one, they
 # conclude so for each of them, who join that line's sentence. Each may be any
 # of Bing's crawlers, so all readings must agree.
-joined_unnamed_ends <- function(join, known, sentence) {
+joined_unnamed_ends <- function(join, known) {
   if (join$more == 0L) {
     return(NULL)
   }
@@ -8310,7 +8353,7 @@ joined_unnamed_ends <- function(join, known, sentence) {
                   gives(prev))
     }, NA
   )
-  if (all(agree)) sentence(prev)
+  if (all(agree)) prev
 }
 
 # The sentences (`text`) of the crawlers `names`, named last on the lines

@@ -1477,7 +1477,11 @@ What Bing and Yandex give is read from the last line naming each earlier
 agent, so an agent an earlier break cuts off is said to get nothing from
 that engine, and agents counted but not named get no engine claim unless
 all of them read alike. Where the engine's own parse of the file shows
-otherwise, the message makes no such claim and gives no advice. Each message
+otherwise, the message makes no such claim and gives no advice. Nor does a
+\code{user_agent_joined_across_directive} message where Bing or Yandex would
+give an agent the rules but does not read each of those lines as a rule,
+such as a misspelled \code{Disalow}; it then says that not every crawler reads
+them all. Each message
 names at most five earlier agents and three directive lines, and counts
 the rest. An agent whose value Google's matcher cuts (\verb{Foo Bar}, read as
 \code{Foo}) is named as written, and the message adds a sentence pointing to

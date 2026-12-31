@@ -1895,6 +1895,41 @@ test_that("an Allow of some paths leaves the row on a full block (#235)", {
   }
 })
 
+test_that("a joined row gives an engine only rules that it reads (#239)", {
+  code <- "user_agent_joined_across_directive"
+  unread <- paste(
+    "Not every crawler reads all of these rules as Google does, so check what",
+    "each does before you change this line."
+  )
+  gives <- "Bing and Yandex both give these rules to"
+  own <- function(lines, reader) vg_decide(lines, reader, "c", "/own")[[1L]]
+  for (agent in c("c", "*")) {
+    for (rule in c("Disallow /own", "Disalow /own", "Disalow: /own")) {
+      lines <- c(paste("User-agent:", agent), "Foo: bar", "Useragent: z", rule,
+                 "User-agent: b", "Disallow: /x")
+      info <- paste(agent, rule)
+      expect_identical(own(lines, "google"), "disallow", info = info)
+      expect_identical(own(lines, "bing"), "allow", info = info)
+      expect_identical(own(lines, "yandex"), "allow", info = info)
+      expect_match(vg_text(lines, code), unread, fixed = TRUE, info = info)
+      expect_no_match(vg_text(lines, code), "give", fixed = TRUE, info = info)
+    }
+    lines[[4L]] <- "Disallow: /own"
+    expect_identical(own(lines, "yandex"), "disallow", info = agent)
+    expect_match(vg_text(lines, code), gives, fixed = TRUE, info = agent)
+    # One rule of two is not read.
+    lines <- append(lines, "Disalow: /p", 4L)
+    expect_match(vg_text(lines, code), unread, fixed = TRUE, info = agent)
+  }
+  # An engine that gives no rules at all is still named.
+  lines <- vg_split(paste("User-agent: a | Crawl-delay: 5 | User-agent: z |",
+                          "Disalow: /own"))
+  expect_match(vg_text(lines, code), paste(
+    "Bing and Yandex end the group at line 2, so neither gives these rules to",
+    "a."
+  ), fixed = TRUE)
+})
+
 test_that("a joined row says nothing of an engine whose groups it misreads", {
   sitemap <- "Sitemap: https://example.com/s.xml"
   # The policy token and `*` are joined, and then cut off from the rules.
