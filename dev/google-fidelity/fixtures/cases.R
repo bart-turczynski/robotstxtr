@@ -533,7 +533,7 @@ gf_cases <- function() {
     # "/;v@example.com/x", which "/x" does not match. "%3B" is no delimiter.
     # The legacy paths match the URL as given (gf_given_url_paths); the v1
     # paths drop userinfo first (ADR 0002), pinned in
-    # test-url-preprocessing-bnvdmdjr.R.
+    # tests/testthat/test-matcher-rules.R.
     gf_case("userinfo-semicolon", "userinfo",
             gf_b("User-agent: *\nDisallow: /x\n"),
             "FooBot", "https://u;v@example.com/x", 1, 0,

@@ -2,9 +2,12 @@
 
 - Status: comparison record, 2026-11-10; re-run 2026-11-12; re-run
   2026-11-30 with class 26 and the inserted-group control (ROBO-ukpvwowr)
-- Pins: `tests/testthat/test-library-comparison-dqqkvwts.R`
+- Pins: none since 2026-12-11, when the test of these answers was retired. The
+  runner compares the libraries again; `tests/spec/compliance.jsonl`,
+  `tests/testthat/test-edge-decisions.R` and
+  `tests/testthat/test-matcher-rules.R` hold robotstxtr's side of many classes
 - Runner: `dev/library-comparison/run.R`; class fixtures:
-  `tests/testthat/fixtures/library-comparison-dqqkvwts/` (`manifest.csv`
+  `dev/library-comparison/fixtures/classes/` (`manifest.csv`
   records every answer; `catalog-answers.csv` the catalog rows')
 - Generated files at scale, more libraries, and the `rfc9309` reader:
   `dev/library-comparison/generated/README.md`
@@ -54,9 +57,9 @@ agree on every row but one, an error `rtx` raises in its own parser
 ### Inputs
 
 Every row of the edge-case catalog's manifest
-(`tests/testthat/fixtures/edge-cases/manifest.csv`, its URLs and tokens),
+(`dev/library-comparison/fixtures/edge-cases/manifest.csv`, its URLs and tokens),
 plus one synthesized fixture or more per candidate class
-(`tests/testthat/fixtures/library-comparison-dqqkvwts/`; `stack-named`,
+(`dev/library-comparison/fixtures/classes/`; `stack-named`,
 `rule-before-agent` and `q-star` reuse the catalog bodies
 `grp-unknown-between-agents`, `grp-rule-before-user-agent` and
 `esc-query-wildcard`). The same body, URL and token go to
@@ -524,8 +527,9 @@ up to and including that `/`, plus `$`, on the same line. So:
   [tester-shape-coverage.md](tester-shape-coverage.md).
 
 Fixtures and the reference's recorded answers: the `index` family of
-`tests/testthat/fixtures/google-fidelity-deehqhlc/cases.R`; the reported
-rule and the Bing/Yandex rows: `tests/testthat/test-google-index-fallback-yuqtnqbj.R`.
+`dev/google-fidelity/fixtures/cases.R`. The suite holds the rule for Google and
+RFC 9309: `index-html-fallback` and the `index-fallback-*` cases in
+`tests/spec/compliance.jsonl`. No test holds the Bing and Yandex answers.
 
 ### 23. Lines `go`'s tokenizer reads differently
 

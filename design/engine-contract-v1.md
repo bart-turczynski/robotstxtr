@@ -1415,9 +1415,9 @@ To add a backend without changing the core result schema:
    A backend name the registry does not have yet must also be added to
    `engine_matchers_v1()` and to `engine_backend_capability_v1()`; the
    evaluator itself needs no change;
-4. add its conformance corpus and end-to-end facade tests, and run it through
-   the shared adapter-output test helper
-   (`tests/testthat/helper-matcher-registry-bukqpjli.R`); and
+4. add its conformance corpus and end-to-end facade tests; the shape of its
+   output is checked at run time, which
+   `tests/testthat/test-engine-contract-invariants.R` tests; and
 5. issue a new schema revision if any enum or column must change. Adding a
    backend implementation alone does not change the v1 result columns.
 
