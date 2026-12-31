@@ -113,10 +113,10 @@ validation_unsupported <- c(
 #'
 #' @section Diagnostic codes:
 #' [robots_validation_codes] lists every `code`, with its severity, its
-#' meaning and how the check decides. Where a message says "every crawler
-#' without a group of its own", it means the crawlers that follow the
-#' `User-agent: *` group when no group names them, which leaves out Bing's
-#' `AdIdxBot`, Yandex's `YandexAdditionalBot`, Google's `AdsBot-Google`,
+#' meaning and how the check decides. Where a message says "every crawler that
+#' follows `User-agent: *`", it means each one that takes the rules of that
+#' group because no group names it. Some crawlers never do: Bing's `AdIdxBot`,
+#' Yandex's `YandexAdditionalBot`, Google's `AdsBot-Google`,
 #' `AdsBot-Google-Mobile` and `Mediapartners-Google`, and `ChatGPT-User`.
 #'
 #' @name robots_validate_text
@@ -6323,7 +6323,7 @@ ai_training_stacked_rows <- function(groups, parsed, family, class, views) {
   star <- !is.na(star[fire])
   named <- ifelse(star, "*", ai_training_name(agents$name[other]))
   # The crawler by the token Google reads, the line quoted as written.
-  crawler <- ifelse(star, "every crawler no group names",
+  crawler <- ifelse(star, "every crawler that follows `User-agent: *`",
                     ai_training_name(agents$crawler[other]))
   message <- sprintf(
     paste0("`User-agent: %s` shares a group with `User-agent: %s` (line ",
@@ -7348,7 +7348,7 @@ repeated_group_message <- function(token, at, crawler, shown, n, splits,
     paste(crawler, "follows")
   }
   if (is.null(crawler)) {
-    crawler <- paste0("every crawler without a group of its own",
+    crawler <- paste0("every crawler that follows `User-agent: *`",
                       if (!claude_user) ", except Claude-User")
   }
   sprintf(
@@ -7955,10 +7955,10 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   global_only <- identical(names, "*")
   several <- global_only || length(names) > 1L
   crawlers <- if (global_only) {
-    "every crawler without a group of its own"
+    "every crawler that follows `User-agent: *`"
   } else {
     shown <- names[seq_len(min(cap, length(names)))]
-    shown[shown == "*"] <- "every crawler without a group of its own"
+    shown[shown == "*"] <- "every crawler that follows `User-agent: *`"
     joined_and(shown, length(names) - length(shown))
   }
   # A group's rule lines that the message names.
@@ -8131,7 +8131,7 @@ joined_agent_names <- function(agents, rows, column = "crawler", star = "*") {
 # joined_agent_names() in words that say who a `*` line names.
 joined_agent_crawlers <- function(agents, rows) {
   joined_agent_names(agents, rows,
-                     star = "every crawler without a group of its own")
+                     star = "every crawler that follows `User-agent: *`")
 }
 
 # What the crawlers of `of`, a column of engine_reach(), follow is as a
@@ -8440,7 +8440,7 @@ joined_engines_text <- function(join, known) {
   names <- joined_agent_crawlers(agents, earlier)
   if (!is.null(star_text)) {
     names[agents$global[earlier]] <-
-      "every other crawler without a group of its own"
+      "every other crawler that follows `User-agent: *`"
   }
   joined_engines_list(text, names, join$from, join$more,
                       if (!is.null(unnamed)) sentence(unnamed), star_text)
@@ -19015,7 +19015,7 @@ directive_in_value_stack <- function(agents, j, known, big) {
   rules <- known$rule_text[[group]]
   # A `*` line in a group another `*` line names adds no crawler.
   who <- if (agents$global[[j]] && known$stars[[group]] == 1L) {
-    "`*` too, so to every crawler without a group of its own"
+    "`*` too, so to every crawler that follows `User-agent: *`"
   } else if (nzchar(token)) {
     sprintf("the token `%s` Google reads from this line too",
             ai_training_name(token))
