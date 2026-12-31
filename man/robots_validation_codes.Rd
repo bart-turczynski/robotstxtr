@@ -1398,8 +1398,9 @@ reader asks about the path as written too, and blocks the URL if either form
 is blocked (see \link{robots_evaluation_details}). So where only the escaped form
 is blocked, as \verb{/c\%24d} is by \verb{Disallow: /c\%24d}, a check takes the URL as
 open for Claude-User although the \code{claude} reader says blocked, and its rows
-can be wrong or missing for Claude-User there. \code{user_agent_near_miss} alone
-asks about both forms. To know the answer for one URL, ask
+can be wrong or missing for Claude-User there. Only \code{user_agent_near_miss},
+and \code{rule_slash_split} where it says what Claude-User does with a last \code{/},
+ask about both forms. To know the answer for one URL, ask
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} with \code{reader = "claude"}.
 
 The \code{ai_training_} codes follow

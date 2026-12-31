@@ -1515,8 +1515,9 @@ NULL
 #' is blocked (see [robots_evaluation_details]). So where only the escaped form
 #' is blocked, as `/c%24d` is by `Disallow: /c%24d`, a check takes the URL as
 #' open for Claude-User although the `claude` reader says blocked, and its rows
-#' can be wrong or missing for Claude-User there. `user_agent_near_miss` alone
-#' asks about both forms. To know the answer for one URL, ask
+#' can be wrong or missing for Claude-User there. Only `user_agent_near_miss`,
+#' and `rule_slash_split` where it says what Claude-User does with a last `/`,
+#' ask about both forms. To know the answer for one URL, ask
 #' [robots_evaluate_text_v1()] with `reader = "claude"`.
 #'
 #' The `ai_training_` codes follow

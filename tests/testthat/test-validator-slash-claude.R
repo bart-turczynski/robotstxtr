@@ -114,3 +114,31 @@ test_that("repeated rules do not use up the search, and an end is told", {
   full <- full[full$code == "rule_slash_split", ]
   expect_identical(full$line, 403L)
 })
+
+test_that("a path with an escape has to be open in both forms (#246)", {
+  slash_says <- function(...) {
+    text <- paste0(c("User-agent: Claude-User", ...), "\n", collapse = "")
+    found <- robots_validate_text(text, per_line = TRUE)$diagnostics
+    may <- grepl("Claude-User may fetch", found$message, fixed = TRUE)
+    found <- found[found$code == "rule_slash_split" & may, ]
+    asked <- robots_evaluate_text_v1(text, "https://example.com/x%2C/",
+                                     reader = "claude")$results$url_decision
+    list(lines = found$line, decision = asked)
+  }
+  for (rule in c("Disallow: /x%2C/", "Disallow: /x%2C/*")) {
+    # `/x,` and `/x%2C` are open, so Claude-User fetches the page.
+    expect_identical(slash_says(rule), list(lines = 2L, decision = "allow"),
+                     info = rule)
+    # `/x,` is blocked, so it doesn't.
+    for (plain in c("Disallow: /x,", "Disallow: /*,$")) {
+      expect_identical(slash_says(rule, plain),
+                       list(lines = integer(), decision = "disallow"),
+                       info = paste(rule, plain))
+    }
+  }
+  # The next Disallow that is open for it gets the row.
+  expect_identical(slash_says("Disallow: /x%2C/", "Disallow: /x,",
+                              "Disallow: /y/*")$lines, 4L)
+  expect_identical(slash_claude_plain(c("/x%2C", "/x", "/caf%c3%a9", "/x%2F")),
+                   c("/x,", NA, NA, NA))
+})

@@ -4,7 +4,9 @@
 # `/a`. rule_slash_split speaks of a literal rule that decides `/a` and `/a/`
 # otherwise for every crawler of its group; the same holds for Claude-User alone
 # with `/a/*`, `/*/a/` or `/caf%C3%A9/`, and with an Allow under
-# `User-agent: *`.
+# `User-agent: *`. Where it checks a path in a second form too, with some
+# escapes as plain characters (#246), a Disallow counts only if that form is
+# open as well.
 
 # The rows `found` of slash_split_diagnostics() with one more sentence for a
 # Disallow and one for an Allow that Claude-User reads so, each unless a row
@@ -69,9 +71,8 @@ slash_claude_first <- function(groups, type, written = NULL, budget = NULL) {
   done <- 0L
   while (done < length(at)) {
     k <- seq(done + 1L, min(length(at), 4L * done + 50L))
-    read <- witness_pair_reading(own, at[k], own$agents$key, short[k],
-                                 paste0(short[k], "/"), "long",
-                                 written[own$from], budget)
+    read <- slash_claude_read(own, at[k], short[k], written[own$from], budget,
+                              both = type == "disallow")
     hit <- which(read$ok)
     if (length(hit) > 0L) {
       hit <- k[[hit[[1L]]]]
@@ -86,6 +87,42 @@ slash_claude_first <- function(groups, type, written = NULL, budget = NULL) {
     done <- done + length(k)
   }
   list()
+}
+
+# witness_pair_reading() of the rules `at` on their paths without and with the
+# last `/`. With `both`, a rule is `ok` only if the form of `short` with plain
+# characters (slash_claude_plain()) is allowed too.
+slash_claude_read <- function(own, at, short, written, budget, both) {
+  key <- own$agents$key
+  read <- witness_pair_reading(own, at, key, short, paste0(short, "/"), "long",
+                               written, budget)
+  plain <- slash_claude_plain(short)
+  two <- which(read$ok & both & !is.na(plain))
+  if (length(two) == 0L) {
+    return(read)
+  }
+  again <- witness_pair_reading(own, at[two], key, plain[two], plain[two],
+                                "none", written, budget - read$spent)
+  read$ok[two] <- again$ok
+  read$spent <- read$spent + again$spent
+  if (again$read < length(two)) {
+    read$read <- two[[again$read + 1L]] - 1L
+    read$ok[seq_along(at) > read$read] <- FALSE
+  }
+  read
+}
+
+# The form of each path in which Claude-User reads some escapes as plain
+# characters, NA where it checks the path in one form only
+# (agent_matcher_urls_v1()).
+slash_claude_plain <- function(path) {
+  out <- rep(NA_character_, length(path))
+  at <- grep("%", path, fixed = TRUE, useBytes = TRUE)
+  site <- "https://example.com"
+  read <- agent_matcher_urls_v1(paste0(site, path[at]), "claude")
+  two <- !is.na(read$written_url)
+  out[at[two]] <- substring(read$url[two], nchar(site) + 1L)
+  out
 }
 
 # `groups` as one group with the rules Claude-User gets: all those of the groups
