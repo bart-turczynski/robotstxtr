@@ -1996,8 +1996,10 @@ NULL
 #' (`'Disallow: /a?' for lines 2 and 3`); past five rules, or where
 #' a listed rule has no line to show, it gives the pattern once. A rule
 #' that gets `rule_cut_by_nul` gets no line, since what the file meant past
-#' the NUL is unknown, and a row of such rules alone names none. A line is
-#' named where Google's matcher, reading the merged rules of a crawler the
+#' the NUL is unknown, and a row of such rules alone names none. No row names
+#' a line in a file that the lines of all these rows could take past 500,000
+#' bytes, the smallest size limit of a reader (`file_over_size_limit`). A line
+#' is named where Google's matcher, reading the merged rules of a crawler the
 #' group names with that line added, disallows the rule's query URL for at
 #' least one of those crawlers. Where an Allow at least as long keeps it
 #' allowed (`Allow: /x?` with `Disallow: /x$`), the row names that Allow
@@ -12442,9 +12444,12 @@ slash_open_message <- function(value, line, cap) {
 # `?$`, without the `$` (end_anchor_fixes()), named only where Google's
 # matcher shows that it blocks the witness (end_anchor_open()); lines in
 # `nul_cut` (rule_cut_by_nul) get none, since what the file meant past the
-# NUL is unknown. `own` as in slash_split_diagnostics().
+# NUL is unknown. No row names a line where a file of `size` bytes could pass
+# a reader's size limit with the lines of all rows added
+# (lines_fit_size_limits(), #226). `own` as in slash_split_diagnostics().
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                   nul_cut = integer(), own = NULL) {
+                                   nul_cut = integer(), own = NULL,
+                                   size = 0L) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
@@ -12462,6 +12467,10 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   pair[seq_along(pair) > checked] <- NA_integer_
   hit <- which(!is.na(pair))
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
+  if (length(hit) > 0L &&
+        !lines_fit_size_limits(size, paste("Disallow:", fix$fix))) {
+    fix$state[] <- "cut"
+  }
   fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
   fix <- end_anchor_open_said(own, groups, at[hit], pair[hit], fix)
   held <- own_step(own, groups, at, hit, checked, {
@@ -12665,7 +12674,8 @@ end_anchor_candidates <- function(rules) {
 # without the `$` (end_anchor_fix_value()). `state` is "line", "long" for
 # a line past 40 bytes, which the message would have to cut, so it gives
 # the pattern instead, or "cut" for a line in `nul_cut`, whose written
-# value past the NUL is unknown. end_anchor_open() fills `allow_line`,
+# value past the NUL is unknown; end_anchor_diagnostics() also sets "cut" on
+# every line of a file near a size limit. end_anchor_open() fills `allow_line`,
 # `allow_value`, `open_by` and `closes`.
 end_anchor_fixes <- function(rules, at, written = NULL, nul_cut = integer()) {
   value <- rules$value[at]

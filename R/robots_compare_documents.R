@@ -1931,7 +1931,8 @@ cd_probe_target <- function(urls) {
   urls <- text_as_utf8_v1(urls)
   marked <- Encoding(urls) == "UTF-8"
   absolute <- cd_is_absolute(urls)
-  urls <- sub("#.*$", "", urls, perl = TRUE, useBytes = TRUE)
+  # `(?s)`: the fragment also holds line feeds (#228).
+  urls <- sub("(?s)#.*", "", urls, perl = TRUE, useBytes = TRUE)
   rest <- sub("^[A-Za-z]+://[^/?#]*", "", urls[absolute],
               perl = TRUE, useBytes = TRUE)
   urls[absolute] <- ifelse(startsWith(rest, "/"), rest, paste0("/", rest))

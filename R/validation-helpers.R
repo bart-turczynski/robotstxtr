@@ -35,6 +35,18 @@ render_validation_line <- function(bytes) {
   }, character(1L)), collapse = "")
 }
 
+# --- Size of the file -------------------------------------------------------
+
+# Whether a file of `size` bytes still fits every reader's size limit once
+# `lines` are added to it, so a row may advise them (#226): past the smallest
+# limit, a reader refuses the file or leaves its end unread. The limits are
+# those of engine_reader_table_v1(). Each line counts with a CRLF, and one
+# more for a file that doesn't end in a line end.
+lines_fit_size_limits <- function(size, lines) {
+  limit <- min(engine_reader_table_v1()$body_limit_bytes, na.rm = TRUE)
+  size + 2L + sum(nchar(lines, "bytes") + 2L) <= limit
+}
+
 # --- Bytes of a line --------------------------------------------------------
 
 validation_raw_slice <- function(bytes, first, last) {
