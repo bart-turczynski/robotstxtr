@@ -124,6 +124,7 @@ locale_legs:
 # test-validator-advisories.R holds the regression test for the one real bug
 # only a C run has caught (ac6686c); undoing that fix turns this run red.
 gate_locale_tests:
+  - tests/testthat/test-ai-reader-shapes.R
   - tests/testthat/test-ai-vendor-report.R
   - tests/testthat/test-allowed_by_robots_text.R
   - tests/testthat/test-binding-google.R
@@ -156,6 +157,7 @@ gate_locale_tests:
   - tests/testthat/test-validator-lexical-rules.R
   - tests/testthat/test-validator-message-paths.R
   - tests/testthat/test-validator-own-readers.R
+  - tests/testthat/test-validator-plain-rules.R
   - tests/testthat/test-validator-prefix-state.R
   - tests/testthat/test-validator-text-claims.R
   - tests/testthat/test-yandex-unicode-warning.R
