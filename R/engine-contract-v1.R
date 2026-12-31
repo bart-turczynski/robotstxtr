@@ -10,6 +10,15 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2026-12-31.3: the rfc9309 register (`variant_points`) gains two readings
+# (#245): `ends_pattern` of `inner_dollar`, a `$` that ends its pattern where it
+# stands, and `control_c1` of `del_octet`, U+0080 to U+009F as control
+# characters. And where three rules or more tie, `allow_identical` and
+# `allow_same_set` of `tie` allow only if each disallow has an equivalent allow.
+# So `rfc9309_basis` is weaker on some rows; no decision moved. The rfc9309
+# matcher revision moved, no policy revision did. Both facades publish the
+# register, so both moved.
+#
 # 2026-12-29.1: the evidence `safety_block_reason` set gains "redirect-body",
 # a reason code of a coming ssrfr (design/engine-profiles.md section 2). No
 # request robotstxtr makes can get it. Both facades share the evidence schema,
@@ -291,7 +300,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-29.1"
+  "2026-12-31.3"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -306,7 +315,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-29.1"
+  "2026-12-31.3"
 }
 
 engine_rulesets_v1 <- function() {
@@ -4432,7 +4441,12 @@ NULL
 #' not time, so a row gives the same answer on every machine.
 #' `"required"` means invariance over that published model,
 #' not a proof that every conforming implementation answers the same: the
-#' RFC does not close the set of recoveries from malformed input. Both
+#' RFC does not close the set of recoveries from malformed input. It speaks of
+#' the readings this package knows, which
+#' `matcher_capability$rfc9309$variant_points` lists. Section 4 of
+#' `design/rfc9309-matcher.md` explains each one, and names those left out. A
+#' later version can know more readings, and then call the same answer
+#' `"choice"` or `"recommended"`. Both
 #' columns are `NA` on every row the `rfc9309` matcher did not decide. The
 #' target `/robots.txt` is allowed with `reason = "robots_txt_implicit_allow"`
 #' (RFC 9309 section 2.2.2).
@@ -4753,7 +4767,11 @@ NULL
 #' URL has no query or fragment, so `Allow: /dir/index.html` with
 #' `Disallow: /` disallows `/dir/` for Claude-User and allows it for
 #' ChatGPT-User. Nothing in the URL is decoded, and a `%` without two hex
-#' digits is left as it is. No other byte is changed: a raw space or byte
+#' digits is left as it is. So both readers read `%24` and `%2A` as Google's
+#' matcher does, as written. In a first live test, on one host on 31 December
+#' 2026, both agents requested them as a plain `$` and `*`, and some pages were
+#' fetched or refused against these readers' answer; they don't model that
+#' yet. No other byte is changed: a raw space or byte
 #' outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 #' excludes (`"<>^{|}` and the backquote), a `[` or `]` outside the host, a
 #' second `#`, a `%` without two hex digits, an encoded `/` in the path

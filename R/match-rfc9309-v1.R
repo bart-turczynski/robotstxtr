@@ -58,9 +58,9 @@ rfc9309_build_variant_points_v1 <- function() {
         c("read", "drop"), c("read", "drop"), "read"),
     row("pattern_ws", "RFC 9309 section 2.2 ABNF path-pattern", "silent",
         c("skip", "cut", "keep"), c("skip", "cut", "keep"), "skip"),
-    row("del_octet", "RFC 9309 section 2.2 ABNF UTF8-1-noctl",
-        "textual conflict", c("octet", "control"), c("octet", "control"),
-        "octet"),
+    row("del_octet", "RFC 9309 section 2.2 ABNF UTF8-char-noctl",
+        "textual conflict", c("octet", "control", "control_c1"),
+        c("octet", "control", "control_c1"), "octet"),
     row("misspelling", "RFC 9309 section 2.2.4", "MAY",
         c("none", "one_edit"), c("none", "one_edit"), "none"),
     row("ua_value", "RFC 9309 section 2.2 ABNF product-token; section 2.2.1",
@@ -84,8 +84,8 @@ rfc9309_build_variant_points_v1 <- function() {
     row("slashless_other", "RFC 9309 section 2.2 ABNF path-pattern", "silent",
         c("skip", "prefix_slash"), c("skip", "prefix_slash"), "skip"),
     row("inner_dollar", "RFC 9309 section 2.2.3, Figure 5", "silent",
-        c("assert", "literal", "skip"), c("assert", "literal", "skip"),
-        "assert"),
+        c("assert", "literal", "skip", "ends_pattern"),
+        c("assert", "literal", "skip", "ends_pattern"), "assert"),
     row("empty_pattern", "RFC 9309 section 2.2 ABNF empty-pattern; 2.2.2",
         "silent", c("none", "all"), c("none", "all"), "none"),
     row("rule_decoding", "RFC 9309 section 2.2.2, Figure 4", "silent",
@@ -157,7 +157,7 @@ rfc9309_reading_p_v1 <- function() {
 # `p` changes, since each such change moves basis values (section 7). The two
 # limits of the closure are not part of the model: a row they stop says so.
 rfc9309_matcher_revision_v1 <- function() {
-  "robotstxtr-rfc9309-matcher-v1;register=2026-12-26.1"
+  "robotstxtr-rfc9309-matcher-v1;register=2026-12-31.1"
 }
 
 # The parse limit under `p` (4.3): 500 KiB, the smallest the MUST allows.
@@ -577,10 +577,12 @@ rfc9309_trimmed_v1 <- function(text, first, last, black, longest = Inf) {
   out
 }
 
-# The octets of a value that `pattern_ws` reads, as a regular expression: white
-# space and control octets, DEL among them where `del_octet = control`.
-rfc9309_ws_octet_v1 <- function(del_control) {
-  if (del_control) "[\\x01-\\x20\\x7F]" else "[\\x01-\\x20]"
+# What `pattern_ws` reads in a value, as a regular expression: white space and
+# control characters, with DEL and U+0080 to U+009F, two octets each, as the
+# reading of `del_octet` has it.
+rfc9309_ws_octet_v1 <- function(del_octet) {
+  switch(del_octet, octet = "[\\x01-\\x20]", control = "[\\x01-\\x20\\x7F]",
+         control_c1 = "(?:[\\x01-\\x20\\x7F]|\\xC2[\\x80-\\x9F])")
 }
 
 # grepl() on octets.
@@ -609,7 +611,7 @@ rfc9309_agents_v1 <- function(value, reading) {
 # (rfc9309_pattern_text_v1()). NA for a line that is skipped.
 rfc9309_rule_keys_v1 <- function(value, x) {
   key <- value
-  ws <- rfc9309_ws_octet_v1(x[["del_octet"]] == "control")
+  ws <- rfc9309_ws_octet_v1(x[["del_octet"]])
   if (x[["pattern_ws"]] == "cut") {
     key <- sub(paste0("(?s)", ws, ".*+$"), "", key, perl = TRUE,
                useBytes = TRUE)
@@ -622,6 +624,9 @@ rfc9309_rule_keys_v1 <- function(value, x) {
   )
   for (pattern in skipped) {
     key[rfc9309_has_v1(pattern, key)] <- NA_character_
+  }
+  if (x[["inner_dollar"]] == "ends_pattern") {
+    key <- sub("(?s)[$].++$", "$", key, perl = TRUE, useBytes = TRUE)
   }
   key
 }
@@ -636,10 +641,11 @@ rfc9309_pattern_text_v1 <- function(key) {
 # The points a line's own value fires, for the values of rules: those whose
 # reading can change how the line reads. A list of logical vectors.
 rfc9309_value_points_v1 <- function(value) {
-  # Under `del_octet = control` a DEL is one of the octets `pattern_ws` reads,
-  # so it fires that trigger too (2.4's contract, self-test C).
+  # Where `del_octet` reads a character as a control, `pattern_ws` reads it, so
+  # it fires that trigger too (2.4's contract, self-test C).
   patterns <- c(
-    pattern_ws = rfc9309_ws_octet_v1(TRUE), del_octet = "\\x7F",
+    pattern_ws = rfc9309_ws_octet_v1("control_c1"),
+    del_octet = "\\x7F|\\xC2[\\x80-\\x9F]",
     slashless_star = "^[*]", slashless_other = "^[^/*]",
     # A `$` before the last octet.
     inner_dollar = "[$]."
@@ -755,14 +761,14 @@ rfc9309_read_lines_v1 <- function(pre, malformed, points, x) {
     name[rule] <- rfc9309_rule_keys_v1(pre$value[rule], x)
     kind[rule[is.na(name[rule])]] <- 4L
   }
-  # The class says which points the values fire, but whether a DEL is one of the
-  # octets `pattern_ws` reads is a point itself. A misspelled line that is not
+  # The class says which points the values fire, but whether `pattern_ws` reads
+  # DEL and U+0080 to U+009F is a point itself. A misspelled line that is not
   # read as its near key fires `misspelling` alone.
   fired <- intersect(points, "misspelling")
   if (any(agents$invalid)) fired <- c(fired, "ua_value")
   if (length(rule) > 0L && !malformed) {
     ws <- "pattern_ws" %in% points && any(rfc9309_has_v1(
-      rfc9309_ws_octet_v1(x[["del_octet"]] == "control"), pre$value[rule]
+      rfc9309_ws_octet_v1(x[["del_octet"]]), pre$value[rule]
     ))
     fired <- c(fired, if (ws) "pattern_ws",
                setdiff(points, c("misspelling", "pattern_ws")))
@@ -1469,9 +1475,9 @@ rfc9309_implicit_allow_v1 <- function(stage, x) {
     (stage$robots_txt_query & x[["robots_txt_query"]] == "any_query")
 }
 
-# Whether an allow wins the tie with a disallow in the rows `tied`, under a
-# reading of `tie` that asks for more than a tie: an allow and a disallow, both
-# the most specific, with one key.
+# Whether an allow wins the tie in the rows `tied`, under a reading of `tie`
+# that asks for more than a tie: of the most specific rules, each disallow has
+# an allow with its key. One without such an allow still disallows.
 rfc9309_tie_allows_v1 <- function(stage, side, tied, x) {
   if (x[["tie"]] == "disallow_all") {
     return(rep(FALSE, length(tied)))
@@ -1484,7 +1490,7 @@ rfc9309_tie_allows_v1 <- function(stage, side, tied, x) {
                         x[["path_case"]] == "insensitive")
   key <- paste(row[top], key, sep = "\r")
   allow <- stage$hits$allow[side$hit[top]]
-  tied %in% row[top][allow & key %in% key[!allow]]
+  !tied %in% row[top][!allow & !key %in% key[allow]]
 }
 
 # The reason of each row's answer (`allow`), and the place of the rule that

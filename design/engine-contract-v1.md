@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-29.1`
+- Schema revision: `2026-12-31.3`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -137,6 +137,12 @@ Schema revision `2026-12-29.1` adds `redirect-body` to the values of
 `safety_block_reason`, a reason code of a coming ssrfr. No request that
 robotstxtr makes can get it (`engine-profiles.md` section 2). No column, type or
 order changed.
+
+Schema revision `2026-12-31.3` (#245) adds two readings to `variant_points`,
+`ends_pattern` of `inner_dollar` and `control_c1` of `del_octet`, and narrows two
+readings of `tie` where three rules or more tie (`rfc9309-matcher.md` sections
+4.2, 4.4 and 4.6). `rfc9309_basis` is weaker on some rows. No decision, column,
+type or order changed.
 
 ## Redirect limit and connect timeout
 

@@ -41,7 +41,7 @@ shared_tests <- c("test-matcher-rules.R", "test-spec-compliance.R",
                   "test-spec-replay.R", "test-adversarial-limits.R",
                   "test-product-token-grammar.R", "test-projection.R")
 matcher_tests <- list(
-  rfc9309 = c("test-edge-decisions.R", shared_tests,
+  rfc9309 = c("test-edge-decisions.R", shared_tests, "test-rfc9309-labels.R",
               "test-rfc9309-schemeless-target.R", "test-catch-all-mode.R",
               "test-r-encoding-locale.R", "test-user-agent-cut.R"),
   google = c("test-edge-decisions.R", "test-binding-google.R", shared_tests,
