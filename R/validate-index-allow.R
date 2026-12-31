@@ -393,7 +393,7 @@ index_allow_fixes <- function(table, groups, found, left) {
   star <- grepl("*", found$folder, fixed = TRUE)
   short <- nchar(found$folder, "bytes") <= 60L
   two <- !star & found$folder != "/"
-  try <- function(type, count, at) {
+  ask <- function(type, count, at) {
     out <- integer(nrow(found))
     asked <- lapply(list(
       c("google", "bing", "yandex", "claude", "chatgpt"), "rfc9309"
@@ -412,8 +412,8 @@ index_allow_fixes <- function(table, groups, found, left) {
     list(count = out, past = past)
   }
   both <- function(type, at) {
-    one <- try(type, 1L, at)
-    more <- try(type, 2L, at[one$count[at] < 1L & two[at]])
+    one <- ask(type, 1L, at)
+    more <- ask(type, 2L, at[one$count[at] < 1L & two[at]])
     list(count = ifelse(more$count > 0L, more$count, one$count),
          past = min(one$past, more$past))
   }

@@ -237,3 +237,23 @@ test_that("past its work limit the check says how far it got", {
   expect_gt(read, 5L)
   expect_match(row$message, sprintf("and %d more[.]", read - 5L))
 })
+
+test_that("robots_validate_full() reads every folder", {
+  # More than the limit takes, and one crawler of the group has another group.
+  n <- 90L
+  txt <- ix_body("User-agent: foo", "User-agent: bar", "Disallow: /",
+                 sprintf("Allow: /d%d/index.html", seq_len(n)), "",
+                 "User-agent: bar", "Disallow: /own")
+  some <- robots_validate_text(txt)$diagnostics
+  expect_in("rule_check_stopped", some$code)
+  all <- robots_validate_full(txt)$diagnostics
+  expect_false("rule_check_stopped" %in% all$code)
+  expect_match(all$message[all$code == ix_code],
+               sprintf("and %d more[.]", n - 5L))
+})
+
+test_that("canonical message: allow_index_opens_folder", {
+  rows <- ix_rows(ix_body("User-agent: *", "Disallow: /",
+                          "Allow: /d/index.html.bak"))
+  expect_snapshot(rows$message)
+})
