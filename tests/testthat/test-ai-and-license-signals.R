@@ -126,21 +126,20 @@ test_that("a Google-Extended group is said to bind Gemini's fetcher (#235)", {
   expect_no_match(other$message, "also applies to", fixed = TRUE)
 })
 
-test_that("groups naming Google-Extended count together for Gemini (#235)", {
-  txt <- paste0("User-agent: Google-Extended\nDisallow: /a\n\n",
-                "User-agent: Google-Extended\nAllow: /a/b\n")
-  d <- robots_validate_text(txt)$diagnostics
-  message <- d$message[d$code == "agent_family_partial"]
-  expect_match(message, paste("what is closed to `Google-Extended` is closed",
-                              "to those fetches too."), fixed = TRUE)
-  for (reader in c("gemini", "google")) {
-    answer <- robots_evaluate_text_v1(
-      txt, c("https://example.com/a", "https://example.com/a/b"),
-      if (reader == "google") "Google-Extended", reader = reader
-    )$results
-    expect_identical(answer$url_decision, c("disallow", "allow"),
-                     label = reader)
-  }
+test_that("the Google-Extended sentence speaks of the group only (#235)", {
+  # Google resolves the `..` before matching and Gemini's fetcher does not, so
+  # what is closed to one can be open to the other.
+  txt <- "User-agent: Google-Extended\nDisallow: /private\n"
+  url <- "https://example.com/a/../private"
+  google <- robots_evaluate_text_v1(txt, url, "Google-Extended",
+                                    reader = "google")$results
+  gemini <- robots_evaluate_text_v1(txt, url, reader = "gemini")$results
+  expect_identical(c(google$url_decision, gemini$url_decision),
+                   c("disallow", "allow"))
+  expect_match(ai_rows(txt, "agent_family_partial")$message,
+               "2026-12-08 and 2026-12-09).", fixed = TRUE)
+  expect_no_match(ai_rows(txt, "agent_family_partial")$message, "closed",
+                  fixed = TRUE)
 })
 
 test_that("a name that only another matcher reads is not called absent", {

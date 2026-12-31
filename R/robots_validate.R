@@ -6049,8 +6049,7 @@ gemini_fetcher_note <- function(agents) {
   sprintf(paste(
     " The group that names `Google-Extended` on line %d also applies to",
     "GoogleAgent-URLContext, which fetches pages for Gemini's users (inferred",
-    "from cases observed 2026-11-20, 2026-12-08 and 2026-12-09): what is",
-    "closed to `Google-Extended` is closed to those fetches too."
+    "from cases observed 2026-11-20, 2026-12-08 and 2026-12-09)."
   ), line[[1L]])
 }
 
