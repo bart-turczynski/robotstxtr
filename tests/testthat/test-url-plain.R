@@ -88,11 +88,14 @@ test_that("the shortcut reads a common URL as each reading does (#202)", {
     paste(c("", sample(piece, k, TRUE)), collapse = "/")
   }, "")
   urls <- paste0(
-    pick(c("http://", "https://", "https://", "HTTPS://", "Http://", "ftp://")),
+    pick(c("http://", "https://", "https://", "HTTPS://", "Http://", "ftp://",
+           "//")),
     pick(c("", "", "", "u@", "u:p@", "@", ":@", "u%40b@", "u%4@", "a@b@")),
     pick(often(c("a.test", "A.Test", "a-B.c1.de", "I.test"), c(
       "a--b.test", "1.2.3.4", "0X7f.1", "XN--a.test", "xn--bcher-kva.test",
-      "a.test.", "[::1]", "a_b.test", ""
+      "a.test.", "[::1]", "a_b.test", "", "b\u00fccher.test",
+      "B\u00dccher.Test",
+      "\u0130.test", "a%41.test", "a%.test", "a..b", "1.2.3.999", "a b.test"
     ))),
     pick(c("", "", "", ":", ":80", ":443", ":080", ":8443", ":65536")),
     path,
@@ -101,6 +104,9 @@ test_that("the shortcut reads a common URL as each reading does (#202)", {
     pick(c("", "", "#", "#f", "#/../a?b", "#a#b", "#%2e", "#%4", "#a b",
            "#\u00e9", "#a'b", "#:~:text=a%20b", "#\\<{ "))
   )
+  # Without a scheme, and mostly without a host.
+  bare <- sample.int(length(urls), 1500L)
+  urls[bare] <- sub("^[A-Za-z]*:?//[^/?#]*", "", urls[bare])
   long <- strrep("a", 2028L)
   urls <- unique(c(urls, paste0("https://a.test/", long, c("#abcd", "#abcde")),
                    NA, "", "/a#b", "//a.test/#b", "https://a.test/a\n#b",
@@ -112,6 +118,9 @@ test_that("the shortcut reads a common URL as each reading does (#202)", {
   whatwg <- whatwg_matcher_urls_v1(urls, slow)
   expect_gt(sum(short$alike & !url_plain_v1(urls)), 300L)
   expect_gt(sum(short$known & !short$alike), 300L)
+  is_like <- function(pattern) grepl(pattern, urls, useBytes = TRUE)
+  expect_gt(sum(short$known[is_like("^/[^/]")]), 300L)
+  expect_gt(sum(short$known[is_like("^[Hh][a-zTPS]+://(b\u00fc|0X7f)")]), 10L)
   expect_gt(sum(!short$known), 300L)
   read <- rfc3986_matcher_urls_v1(urls, short)
   expect_identical(read, rfc3986)
@@ -132,16 +141,18 @@ test_that("the shortcut takes the common forms and leaves the rest (#202)", {
     paste0("https://a.test/", strrep("a", 2028L), "#abcd"),
     "https://a.test/caf\u00e9", "https://a.test/?q=\u6771#\u4eac",
     "https://a.test/a b", "https://a.test/a|b[c]?{d}", "https://a.test/#%zz",
-    "https://a.test/%zz/../b", "https://a.test/?\\"
+    "https://a.test/%zz/../b", "https://a.test/?\\", "https://1.2.3.4/#b",
+    "http://0x7f.1", "https://xn--bcher-kva.test/#b", "https://a.test:080/",
+    "https://b\u00fccher.test/", "/a#b", "/a/../b?u=https://c.test/"
   )
   expect_identical(known(common), rep(TRUE, length(common)))
   others <- c(
-    NA, "", "/a#b", "//a.test/#b", "ftp://a.test/#b", "https://1.2.3.4/#b",
-    "https://xn--bcher-kva.test/#b", "https://a.test/a/%2e%2e/../b",
+    NA, "", "//a.test/#b", "ftp://a.test/#b", "https://[::1]/#b",
+    "https://a%zz.test/", "https://1.2.3.999/", "a.test/a", "/a//b", "/a #b",
+    "https://a.test/a/%2e%2e/../b",
     "https://a.test/a\\b", "https://a.test/a ", "https://a.test/caf\xe9",
     iconv("https://a.test/caf\u00e9", "UTF-8", "latin1"),
-    "https://b\u00fccher.test/", "https://a.test/a\u2028b",
-    "https://a.test:080/", "https://a.test/a\n#b",
+    "https://a.test/a\u2028b", "https://a.test/a\n#b",
     paste0("https://a.test/", strrep("a", 2028L), "#abcde")
   )
   expect_identical(known(others), rep(FALSE, length(others)))
@@ -154,6 +165,33 @@ test_that("a long URL that the shortcut refuses costs it little (#202)", {
   time <- system.time(known <- url_readings_v1(urls)$known)
   expect_false(any(known))
   expect_lt(time[["user.self"]], 3)
+})
+
+test_that("rurl reads each host once (#202)", {
+  read <- new.env()
+  read$urls <- character()
+  serialize <- whatwg_serialize_v1
+  local_mocked_bindings(whatwg_serialize_v1 = function(url) {
+    read$urls <- c(read$urls, unique(url))
+    serialize(url)
+  })
+  rows <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /3\n",
+    c(paste0("https://b\u00fccher.test/", 1:50), paste0("/", 1:50)),
+    "bot", reader = "google", url_normalization = "whatwg"
+  )$results
+  expect_identical(read$urls, "https://b\u00fccher.test/")
+  # The disagreement check takes the reading that is there.
+  robots_evaluate_text_v1("User-agent: *\nDisallow: /3\n",
+                          paste0("https://b\u00fccher.test/", 1:50),
+                          "bot", reader = "google")
+  expect_identical(read$urls, rep("https://b\u00fccher.test/", 2L))
+  expect_identical(
+    rows$matcher_url,
+    c(paste0("https://xn--bcher-kva.test/", 1:50), paste0("/", 1:50))
+  )
+  expect_identical(which(rows$url_decision == "disallow"),
+                   c(3L, 30:39, 53L, 80:89))
 })
 
 test_that("each character is escaped as rurl escapes it (#202)", {
