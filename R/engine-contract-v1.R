@@ -19,6 +19,23 @@ engine_contract_id_v1 <- function() {
 # matcher revision moved, no policy revision did. Both facades publish the
 # register, so both moved.
 #
+# 2026-12-31.2: the bing matcher reads the complete lines of a file's first
+# 512,000 bytes (#238, bing_body_window()), so decisions move on a longer file,
+# and a fetched file cut after at least that many has the bing ruleset's own
+# cell, the documentation gap of its uncut form, where it was
+# `incomplete_evidence`: no answer, as before. The limit is observed on one
+# host, within a range of 500,100 to 512,000 bytes, and Bing documents none.
+# The bing row of `readers$readers` publishes `body_limit_bytes` 512000 from
+# "bing", both NA before, and bing rows have it as `policy_body_limit_bytes`.
+# The bing policy revision moved; the matcher revision did not, as the vendored
+# core is the same. Both facades publish the reader table, so both moved.
+#
+# 2026-12-31.1: robotstxtyandex 0.6.0 (profile yandex-0.4.0, #203): between two
+# `User-agent` lines the yandex matcher skips a line without a colon, as
+# Yandex's tester does, so both lines name one group. The yandex matcher and
+# profile revisions moved, no policy revision did. Both facades publish the
+# profile revision, so both moved.
+#
 # 2026-12-29.1: the evidence `safety_block_reason` set gains "redirect-body",
 # a reason code of a coming ssrfr (design/engine-profiles.md section 2). No
 # request robotstxtr makes can get it. Both facades share the evidence schema,
@@ -378,7 +395,7 @@ engine_policy_revisions_v1 <- function() {
     google = "google-robots-policy-2026-12-26",
     yandex = "yandex-robots-policy-2026-11-28",
     rfc9309 = "rfc9309-policy-2022",
-    bing = "bing-robots-policy-2026-12-26",
+    bing = "bing-robots-policy-2026-12-31",
     assumed_rfc9309 = "assumed-rfc9309-policy-2026-07-17"
   )
 }
@@ -643,7 +660,8 @@ agent_preset_measured_token_v1 <- function(reader) {
 # `url_steps` lists agent_preset_url_steps_v1() in the order they run, NA
 # where `url_normalization` applies, and "" for gemini, which has none (the
 # URL as given). `body_limit_bytes` is the size cell:
-# Google's and Yandex's 512,000 bytes; ChatGPT's and Gemini's own caps are
+# Google's and Yandex's 512,000 bytes; Bing's, observed and not documented
+# (bing_body_limit_v1()); ChatGPT's and Gemini's own caps are
 # unmeasured, so they read Google's window, labeled as Google's; Claude's is
 # a refusal
 # limit, not a window: over it the whole host is refused
@@ -675,11 +693,11 @@ engine_reader_table_v1 <- function() {
     measured_token = measured,
     url_steps = steps,
     body_limit_bytes = c(
-      512000L, NA_integer_, 512000L, rfc9309_parse_limit_v1(), 512000L,
+      512000L, bing_body_limit_v1(), 512000L, rfc9309_parse_limit_v1(), 512000L,
       claude_refusal_limit_v1(), 512000L
     ),
     body_limit_source = c(
-      "google", NA_character_, "yandex", "rfc9309", "google", "claude",
+      "google", "bing", "yandex", "rfc9309", "google", "claude",
       "google"
     ),
     surface = c(
@@ -2323,7 +2341,7 @@ engine_backend_capability_v1 <- function() {
       matcher_semantics = "yandex",
       note = paste0(
         "Yandex backend selects groups for its recorded Yandex vendor ",
-        "profiles (supported_profiles, profile yandex-0.3.0) as Yandex was ",
+        "profiles (supported_profiles, profile yandex-0.4.0) as Yandex was ",
         "observed to; any other token in RFC 9309's identifier grammar gets ",
         "the core's generic token mode (exact_else_wildcard), project ",
         "behavior rather than observed Yandex behavior. It is not backed by ",
@@ -2609,7 +2627,7 @@ engine_policy_table_v1 <- function() {
 #' <https://gitlab.com/bart-turczynski/robotstxtr>):
 #' `readers`, one row per reader with its ruleset, backend, default and
 #' measured token, whether it takes `catch_all = TRUE`, URL steps, body
-#' limit and its source (`"google"`,
+#' limit and its source (`"google"`, `"bing"`,
 #' `"yandex"`, `"rfc9309"` or `"claude"`; the `"claude"` row's 500,000 bytes
 #' is a refusal limit over which the whole host is disallowed, and the
 #' `"chatgpt"` and `"gemini"` rows
@@ -3250,9 +3268,13 @@ http_status_within_v1 <- function(status, from, to) {
 # the rfc9309 backend reads such a cut in the same way, and the evaluator
 # forces that row's basis to `choice`, since the bytes past the cut are
 # unknown. A body_too_large row is not cut (`body_truncated` FALSE) and
-# stays incomplete. assumed_rfc9309 and bing keep a cut incomplete, as do
-# yandex short of its line, google or rfc9309 below 512,000 stored bytes,
-# and google or rfc9309 with any other backend.
+# stays incomplete. A cut that holds the bing matcher's whole window
+# (bing_body_window(), #238) goes on to the bing ruleset's table too, where a
+# fetched 2xx is a documentation gap at any length: more bytes would give no
+# answer, so the row must not say that they are what is missing.
+# assumed_rfc9309 keeps a cut incomplete, as do yandex short of its line,
+# google, rfc9309 or bing below 512,000 stored bytes, and those three with any
+# other backend.
 ceiling_cut_readable_v1 <- function(evidence, ruleset,
                                     matcher_backend = NA_character_) {
   if (!isTRUE(evidence$body_truncated)) {
@@ -3266,6 +3288,9 @@ ceiling_cut_readable_v1 <- function(evidence, ruleset,
   }
   if (identical(ruleset, "rfc9309") && identical(matcher_backend, "rfc9309")) {
     return(evidence$stored_bytes >= rfc9309_parse_limit_v1())
+  }
+  if (identical(ruleset, "bing") && identical(matcher_backend, "bing")) {
+    return(evidence$stored_bytes >= bing_body_limit_v1())
   }
   FALSE
 }
@@ -3497,8 +3522,9 @@ google_group_token_v1 <- function(group, product_tokens, parents) {
 }
 
 # The selection tier the bing and yandex cores report from
-# `Policy::EvaluateToken` (`named`, `wildcard`, `none`; NA on a row the core
-# did not evaluate) as `group_token` (ROBO-bqfdoimn): the caller's token
+# `Policy::EvaluateToken` and `Policy::MatcherFor` (`named`, `wildcard`,
+# `none`; NA on a row the core did not evaluate) as `group_token`
+# (ROBO-bqfdoimn): the caller's token
 # where groups naming it decided, as google_group_token_v1() reads the own
 # group, `"*"` where the `*` groups decided, NA otherwise. The named tier
 # keeps the caller's spelling even where the group's value is wider: under
@@ -3617,21 +3643,21 @@ match_google_batch_v1 <- function(bodies, urls, product_tokens,
 # below byte-equals that manifest's MatcherRevision field.
 yandex_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.5.0",
-    payload_commit = "cd7d37265e362605c031ffe6d7f2b0dc4da402d7",
-    profile_id = "yandex-0.3.0",
-    accepted_corpus_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6",
+    library_version = "0.6.0",
+    payload_commit = "a3599b02aede046ccb73ab7c28dc074ccc510def",
+    profile_id = "yandex-0.4.0",
+    accepted_corpus_revision = "d2a7221856e920c2e7a5f4c8f3c351de63a01d98",
     evidence_snapshot = paste0(
-      "ef8126eee5aab9f9f74ca1a817c90a3c",
-      "07ce8c20dfacbebd976f418174c4ffc1"
+      "1273056693f01011f7d051f2101fb4e9",
+      "d63a0e406b5852ba596f246e755955e7"
     ),
-    profile_source_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6"
+    profile_source_revision = "d2a7221856e920c2e7a5f4c8f3c351de63a01d98"
   )
 }
 
 # Compose the frozen Yandex identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtyandex-integration-v1-spec.md (kept by
-# design/robotstxtyandex-integration-v3-spec.md) and MUST byte-equal
+# design/robotstxtyandex-integration-v4-spec.md) and MUST byte-equal
 # inst/vendor/robotstxtyandex/MANIFEST.dcf's MatcherRevision field.
 yandex_matcher_revision_v1 <- function() {
   id <- yandex_matcher_identity_v1()
@@ -3897,8 +3923,8 @@ decide_urls_v1 <- function(registry, backends, bodies, urls, product_tokens,
 }
 
 # The size limit each ruleset states, its own reader's: Google's and Yandex's,
-# and the rfc9309 reader's window (ROBO-tcgppljp, D27). NA for bing and
-# assumed_rfc9309, which state none.
+# the rfc9309 reader's window (ROBO-tcgppljp, D27) and Bing's observed one
+# (#238). NA for assumed_rfc9309, which states none.
 policy_limit_v1 <- function(ruleset) {
   table <- engine_reader_table_v1()
   table$body_limit_bytes[match(ruleset, table$reader)]
@@ -4560,7 +4586,12 @@ NULL
 #' its replacement decoding, below). The `rfc9309` backend
 #' reads the complete lines of the same 512,000 bytes but looks no further,
 #' so a line whose line break is byte 512,001 is not read
-#' (`design/rfc9309-matcher.md` section 4.3). [allowed_by_robots_text()]
+#' (`design/rfc9309-matcher.md` section 4.3). The `bing` backend reads the
+#' same lines as the Google one. Bing documents no limit: on one host, in
+#' December 2026, Bingbot applied a rule that starts at byte 500,100 and none
+#' that starts at byte 512,000 or later, so the exact byte is not known. That a
+#' line cut there is not read is this package's choice.
+#' [allowed_by_robots_text()]
 #' has no window and reads the whole body; [allowed_by_robots_url()] reads
 #' the complete lines of its `max_bytes` cut, 512,000 bytes by default
 #' (`design/engine-profiles.md` section 7).
@@ -4886,14 +4917,17 @@ NULL
 #' What a robots.txt over the limit does, per reader, with its evidence
 #' (`design/engine-profiles.md` section 7): Google ignores content after
 #' 500 KiB and parses the first part (documented); robotstxtr matches the
-#' complete lines of the first 512,000 bytes. Bing: no size limit or
-#' behavior is recorded (documentation gap); a `bing` ruleset row of a cut
-#' body within the ten redirects Bingbot follows stays
-#' `incomplete_evidence`, and the `bing` matcher has limits of
-#' its own, the package's and not Bing's (see "Limits of the Bing matcher"
-#' in [robots_evaluate_text_v1()]). Yandex documents a 500 KB limit with no
-#' unit, over which the
-#' site is open (documented); a Yandex tester run of 2026-07-17
+#' complete lines of the first 512,000 bytes. Bing documents no limit, and
+#' robotstxtr reads the same lines for it: Bingbot was observed to stop
+#' somewhere from 500,100 to 512,000 bytes and to ignore the rules after that
+#' (one host, December 2026). The `bing` ruleset gives no answer for a fetched
+#' file of any length behind ten redirects or fewer: a cut that stored at least
+#' 512,000 bytes is the documentation gap its uncut form is, with the `bing`
+#' matcher, and any other cut `incomplete_evidence`. The `bing` matcher also has
+#' limits of its own, the package's and not Bing's (see "Limits of the Bing
+#' matcher" in [robots_evaluate_text_v1()]). Yandex documents a 500 KB limit
+#' with no unit, over which the site is open (documented); a Yandex tester run
+#' of 2026-07-17
 #' (`YDX-zhkgttrw`) showed no size message up to 512,000 bytes, its first
 #' at 512,001, and every rule still evaluated (tester). robotstxtr takes
 #' the line from the tester and the outcome from the documentation:
@@ -5083,12 +5117,13 @@ NULL
 #' @section Limits of the Bing matcher:
 #' The `bing` backend gives no answer over the limits below, where the other
 #' three backends read the file. They are this package's, set to bound the
-#' work of a call, and say nothing about Bing. Over one of the first five, a
+#' work of a call, and say nothing about Bing. They count what is read, the
+#' lines inside a file's first 512,000 bytes ("How much of a file is read" in
+#' [robots_evaluation_details]). Over one of the first four, a
 #' row has `matcher_status = "matcher_input_limit_exceeded"`,
 #' `error_class = "robots_matcher_input_limit_exceeded"`, `url_decision = NA`
 #' and one of these as its `reason`:
 #'
-#' * `body_limit_exceeded`: the file has more than 2,097,152 bytes;
 #' * `line_length_limit_exceeded`: a line, comments included, has more than
 #'   65,536 bytes;
 #' * `record_limit_exceeded`: the file has more than 65,536 lines that Bing's
@@ -5096,7 +5131,7 @@ NULL
 #' * `rule_limit_exceeded`: the file has more than 16,384 `Allow` and
 #'   `Disallow` lines;
 #' * `request_target_limit_exceeded`: the URL's path and query have more than
-#'   65,536 bytes. Only that URL's row is affected; the other four take every
+#'   65,536 bytes. Only that URL's row is affected; the other three take every
 #'   URL of the file.
 #'
 #' A URL that takes too much work to match, as a long one can with many
@@ -5368,7 +5403,8 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' `policy_reason = "policy_documentation_gap"` and `url_decision = NA`. To
 #' match a fetched file with the Bing matcher, name the pair that takes the
 #' statuses as RFC 9309 does: `robots_policy_ruleset = "assumed_rfc9309"` with
-#' `matcher_backend = "bing"`.
+#' `matcher_backend = "bing"`. That pair gives no answer for a file cut at
+#' `max_bytes`, so raise it for a longer file.
 #'
 #' `reader` reads the fetched file as in [robots_evaluate_text_v1()], and
 #' fetches with `fetch_user_agent`, never as the agent. The `"claude"`

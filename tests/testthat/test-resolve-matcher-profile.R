@@ -30,7 +30,7 @@ test_that("an accepted selector resolves to its published profile row", {
   expect_identical(res$profile_id, "yandex")
   expect_identical(res$accepted_token, "Yandex")
   expect_identical(res$group_selection, "prefix_else_wildcard")
-  expect_identical(res$profile_revision, "yandex-0.3.0")
+  expect_identical(res$profile_revision, "yandex-0.4.0")
   expect_identical(res$group_selection_provenance, "tester_observed")
   expect_true(is.na(res$note))
 })

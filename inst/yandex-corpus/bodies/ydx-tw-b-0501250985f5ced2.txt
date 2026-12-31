@@ -1,0 +1,4 @@
+User-agent: *
+Foobar
+User-agent: examplebot
+Disallow: /sn-bare-unknown-probe

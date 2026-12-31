@@ -501,6 +501,19 @@ complete_lines_prefix <- function(body) {
   body[seq_len(max(breaks))]
 }
 
+# The bytes of `body` that a reader takes which stops after `limit` bytes: the
+# complete lines inside them. A line that the limit cuts is not the site's
+# rule, so it is dropped, as one cut at `max_bytes` is. A body over the limit
+# always gives fewer bytes than it holds.
+complete_lines_window <- function(body, limit) {
+  if (length(body) <= limit) {
+    return(body)
+  }
+  # One byte past the window says whether the line at its edge is complete.
+  lines <- complete_lines_prefix(body[seq_len(limit + 1L)])
+  lines[seq_len(min(length(lines), limit))]
+}
+
 # The bytes of a stored body that matching and validation read: the whole
 # body, or a cut body's complete lines.
 readable_body <- function(body, body_truncated) {

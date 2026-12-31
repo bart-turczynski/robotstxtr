@@ -107,8 +107,8 @@ parse_inventory_waiting_v1 <- function() {
 # replacement decoding (reader_body_v1(), ROBO-gjhhpmaf: each invalid
 # sequence as U+FFFD), with each line's byte range the served body's and
 # `input_bytes` the decoded bytes read. The refusal counts the served bytes.
-# bing's view is `bing`, the whole body, which its core has no window over, in
-# Bingbot's reading, the crawler the `bing` reader stands for (the lines it
+# bing's view is `bing`, the lines inside bing_body_window(), in Bingbot's
+# reading, the crawler the `bing` reader stands for (the lines it
 # obeys include AdIdxBot's).
 parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
   table <- engine_reader_table_v1()
@@ -133,7 +133,7 @@ parse_inventory_v1 <- function(body, readers = engine_readers_ids_v1()) {
       v,
       google = parse_inventory_google_state_v1(views$google, length(body)),
       claude = parse_inventory_claude_state_v1(views$claude, length(decoded)),
-      bing = parse_inventory_bing_state_v1(views$bing),
+      bing = parse_inventory_bing_state_v1(views$bing, length(body)),
       yandex = parse_inventory_state_v1("complete", views$yandex$input_bytes),
       parse_inventory_waiting_state_v1(waiting[[v]])
     )
@@ -220,12 +220,18 @@ parse_inventory_state_v1 <- function(view_status, input_bytes,
 }
 
 parse_inventory_google_state_v1 <- function(google, size) {
-  if (size <= google_body_limit()) {
-    return(parse_inventory_state_v1("complete", google$input_bytes))
+  parse_inventory_window_state_v1(google, size, google_body_limit(),
+                                  "Google's window")
+}
+
+# The state of `view`, the parse of the lines inside a window of `limit` bytes,
+# of a body of `size` bytes. `whose`: the window, for the note.
+parse_inventory_window_state_v1 <- function(view, size, limit, whose) {
+  if (size <= limit) {
+    return(parse_inventory_state_v1("complete", view$input_bytes))
   }
-  parse_inventory_state_v1("window_cut", google$input_bytes, note = paste0(
-    "The body is over Google's window of ",
-    format(google_body_limit(), big.mark = ","),
+  parse_inventory_state_v1("window_cut", view$input_bytes, note = paste0(
+    "The body is over ", whose, " of ", format(limit, big.mark = ","),
     " bytes: lines past the window are not read."
   ))
 }
@@ -256,9 +262,11 @@ parse_inventory_claude_state_v1 <- function(claude, decoded_size) {
   )
 }
 
-parse_inventory_bing_state_v1 <- function(bing) {
+parse_inventory_bing_state_v1 <- function(bing, size) {
   if (bing$parsed) {
-    return(parse_inventory_state_v1("complete", bing$input_bytes))
+    return(parse_inventory_window_state_v1(
+      bing, size, bing_body_limit_v1(), "the package's window for Bing"
+    ))
   }
   parse_inventory_state_v1("not_parsed", 0L, "not_parsed", paste0(
     "Bing's parser refuses the body (", bing$parse_status,
@@ -299,7 +307,7 @@ parse_inventory_bing_v1 <- function(body, tokens = character()) {
   list(
     parsed = TRUE,
     parse_status = native$parse_status,
-    input_bytes = length(body),
+    input_bytes = length(bing_body_window(body)),
     groups = list(
       group_id = g$group_id,
       group_agents = g$group_agents,
@@ -340,7 +348,7 @@ parse_inventory_bing_v1 <- function(body, tokens = character()) {
 # (Policy::parsed(), robotstxtyandex 0.4.0, ROBO-yvcpayax), parsed once by
 # yandex_parse_inventory(), with the shared line convention's byte ranges
 # beside each row. With `tokens`, `selected` holds per token the start lines
-# of the groups Policy::EvaluateToken selects (the comparator's
+# of the groups Policy::MatcherFor selects (the comparator's
 # `selected_group_lines`).
 parse_inventory_yandex_v1 <- function(body, tokens = character()) {
   native <- yandex_parse_inventory(list(body), tokens)[[1L]]

@@ -900,7 +900,7 @@ reader_star_blocks <- function(doc, reader, read, path, star, most) {
       own <- rule[at[some]]
       used <- unique(own)
       bodies <- lapply(read$value[used], function(value) {
-        c(read$text, charToRaw("Disallow: "), value, as.raw(0x0a))
+        c(read$text, charToRaw("Disallow:"), value, as.raw(0x0a))
       })
       ask(bodies[match(own, used)],
           paste0("https://example.com", path[at[some]]),
@@ -913,8 +913,9 @@ reader_star_blocks <- function(doc, reader, read, path, star, most) {
 # The rules `reader` reads in the `*` groups: the `line` and `value` (raw) of
 # each Disallow, how many `allows` there are, an empty Disallow among them, as
 # Yandex's matcher reads it as one, and `text`, a file of one `*` group with
-# just those. NULL for a file it refuses, and for an AI fetcher's reader, where
-# `*` is Google's reading.
+# just those, each written without a blank, so that it fits the matcher's window
+# as the file does. NULL for a file it refuses, and for an AI fetcher's reader,
+# where `*` is Google's reading.
 reader_star_rules <- function(doc, reader) {
   parse <- list(bing = bing_parse_inventory,
                 yandex = yandex_parse_inventory)[[reader]]
@@ -932,9 +933,9 @@ reader_star_rules <- function(doc, reader) {
   list(
     line = read$rules$line[block], value = read$rules$value_raw[block],
     allows = sum(allow),
-    text = c(charToRaw("User-agent: *\n"),
+    text = c(charToRaw("User-agent:*\n"),
              unlist(Map(function(type, value) {
-               c(charToRaw(if (type == "allow") "Allow: " else "Disallow: "),
+               c(charToRaw(if (type == "allow") "Allow:" else "Disallow:"),
                  value, as.raw(0x0a))
              }, read$rules$type[allow], read$rules$value_raw[allow]),
              use.names = FALSE))

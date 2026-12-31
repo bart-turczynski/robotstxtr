@@ -1117,7 +1117,7 @@ What else moves:
   with the reader table instead of staying `NA` while the reader publishes a limit. The
   `assumed_rfc9309` and `bing` rulesets keep `NA`: a ruleset paired with the rfc9309 backend
   without its reader states no limit of its own, and `matcher_input_bytes` shows what the matcher
-  read.
+  read. (Since 2026-12-31, #238, `bing` states 512,000.)
 - `ceiling_cut_readable_v1()` gains a branch, as Google's: ruleset `rfc9309` with
   `matcher_backend` `rfc9309` reads a 2xx cut that stored at least 512,000 bytes, since the cut
   holds `p`'s whole window. Such a row goes on to the policy table and the matcher instead of
@@ -1125,7 +1125,9 @@ What else moves:
   gets `policy_reason = "incomplete_evidence"`, and its basis is `choice`, forced from `body_cut`
   (`parse_limit`, 4.3). The comment that
   says "rfc9309, assumed_rfc9309 and bing keep a cut incomplete" is amended; `assumed_rfc9309`
-  and `bing` still do.
+  and `bing` still do. (Since 2026-12-31, #238, a cut that stored at least 512,000 bytes goes on
+  to the `bing` ruleset's table with the `bing` backend, where a fetched 2xx is a documentation
+  gap.)
 - Both schema revisions (`engine_schema_revision_v1()`, `engine_schema_revision_v2()`) move, with
   a history comment, since both facades share the results schema. The rfc9309 policy revision does
   not move: its cells are unchanged.
@@ -1324,13 +1326,14 @@ but one, and the manifest has two rows the table does not list:
 The totals over the manifest's 109 rows are 77 `required`, 6 `recommended`, 25 `choice` and 1
 refused as input. No old `allow` or `disallow` changed its decision under `p`.
 
-**Pending ROBO-yzkpvkfg (2026-12-04).** Figure 6 (3.2: a raw `*` or `$` in the target compares
-as `%2A` or `%24`) is built as this spec states, in one helper of `R/match-rfc9309-v1.R`
-(`rfc9309_figure6_form_v1()`), and its pins carry "pending ROBO-yzkpvkfg". No backend reads it
-that way ([reserved-escapes.md](reserved-escapes.md)); if that issue changes the reading, the
-change is that helper and its pins. `esc-dollar-then-star`'s `choice` basis is pinned as
-predicted, with the same cross-reference. The lone `%`, pending with it at first, is settled as
-`lone_percent` (4.5, #126).
+**Figure 6 stands (ROBO-yzkpvkfg, #69; read on 2026-12-31).** Figure 6 (3.2: a raw `*` or `$` in
+the target compares as `%2A` or `%24`) is built as this spec states, in one helper of
+`R/match-rfc9309-v1.R` (`rfc9309_figure6_form_v1()`). No other backend reads it that way
+([reserved-escapes.md](reserved-escapes.md)), and the live probes agree with them: Bingbot does not
+follow it for `%2A` or `%24`, and Googlebot not for `%24`
+([crawler-fetch-probes.md](crawler-fetch-probes.md)). The reading stays, because this matcher answers
+for what the RFC says. `esc-dollar-then-star`'s `choice` basis is as predicted. The lone `%` is
+settled as `lone_percent` (4.5, #126).
 
 ## 9. Units and the order of work
 
@@ -1485,7 +1488,8 @@ added or changed say "Revised".
 - **D30 Cut bodies.** Added. `ceiling_cut_readable_v1()` reads a cut of at least 512,000 bytes for
   ruleset `rfc9309` with backend `rfc9309`, decided under `p` with basis `choice`, which the
   evaluator forces from its `body_cut` flag, since the adapter never sees the cut (4.3); the
-  `assumed_rfc9309` and `bing` rulesets keep a cut incomplete. Recommended: yes.
+  `assumed_rfc9309` and `bing` rulesets keep a cut incomplete (`bing` only below 512,000 stored
+  bytes since 2026-12-31, #238). Recommended: yes.
 - **D31 Group selection provenance.** Revised. `application_choice`, not `documented`, since the
   published `documented` means a vendor's documentation. Recommended: `application_choice`.
 - **D32 Selection source.** Revised. `design/rfc9309-matcher.md#group-selection`, an explicit

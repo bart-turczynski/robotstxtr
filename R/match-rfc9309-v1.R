@@ -21,9 +21,11 @@
 # splits a group when its rows fire different points. So a row's readings, their
 # order and its work are what they are when it is evaluated alone.
 #
-# One point is pending live probes (ROBO-yzkpvkfg) and lives in one helper, so
-# that an amendment is a one-function change: rfc9309_figure6_form_v1() (a raw
-# `*` or `$` in the target compares as `%2A` or `%24`, Figure 6).
+# rfc9309_figure6_form_v1() holds one point where the engines part from the RFC:
+# a raw `*` or `$` in the target compares as `%2A` or `%24` (Figure 6). Live
+# probes showed that Bingbot reads neither so and Googlebot not `%24`
+# (ROBO-yzkpvkfg, #69; design/crawler-fetch-probes.md). This matcher answers
+# for the RFC, so its reading stays.
 
 # --- The register (section 4) -----------------------------------------------
 
@@ -206,7 +208,7 @@ rfc9309_octet_class_v1 <- function(v) {
   rfc9309_cache_v1$classes[v + 1L]
 }
 
-# Pending ROBO-yzkpvkfg (Figure 6, 3.2): a raw `*` or `$` in the target,
+# Figure 6 (3.2): a raw `*` or `$` in the target,
 # and a `$` a rule holds as data (`inner_dollar = literal`), compare as
 # `%2A` or `%24` under every reading in C. Returns NULL for any other octet.
 rfc9309_figure6_form_v1 <- function(v) {

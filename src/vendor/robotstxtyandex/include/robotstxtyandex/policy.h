@@ -2,6 +2,7 @@
 #define ROBOTSTXTYANDEX_POLICY_H_
 
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -13,6 +14,7 @@
 namespace robotstxtyandex {
 
 struct ParseResult;
+class TokenMatcher;
 
 class Policy {
  public:
@@ -60,9 +62,14 @@ class Policy {
   TokenEvaluationResult EvaluateToken(std::string_view product_token,
                                       std::string_view request_target) const;
 
+  // For many targets of one crawler: selects the groups for `product_token`
+  // once, as `EvaluateToken` does, and returns a matcher for any number of
+  // request targets. See TokenMatcher below.
+  TokenMatcher MatcherFor(std::string_view product_token) const;
+
   // Immutable owning parse inventory; see parsed_policy.h for byte and line
-  // semantics. The reference stays valid until this policy is assigned or
-  // destroyed. Copies may share it; concurrent reads are safe.
+  // semantics. The reference stays valid until this policy is assigned,
+  // moved from or destroyed. Copies may share it; concurrent reads are safe.
   const ParsedPolicy& parsed() const noexcept;
 
   const std::vector<SitemapEntry>& sitemaps() const noexcept;
@@ -71,6 +78,41 @@ class Policy {
  private:
   struct Impl;
   explicit Policy(std::shared_ptr<const Impl> impl) noexcept;
+
+  std::shared_ptr<const Impl> impl_;
+};
+
+// One product token's rules in one policy, selected once by
+// `Policy::MatcherFor`. It owns what it needs: it may outlive the policy and
+// the token's bytes. Copies share immutable storage, concurrent reads are
+// safe, and a moved-from value may only be destroyed or assigned.
+//
+// See docs/API.md, "Many targets for one token".
+class TokenMatcher {
+ public:
+  TokenMatcher(const TokenMatcher&) noexcept;
+  TokenMatcher(TokenMatcher&&) noexcept;
+  TokenMatcher& operator=(const TokenMatcher&) noexcept;
+  TokenMatcher& operator=(TokenMatcher&&) noexcept;
+  ~TokenMatcher();
+
+  // Exactly the status and match of `EvaluateToken` for the same token and
+  // target. The cost depends on the target and the selected rules only, not
+  // on the rest of the body. One call handles one target, so a caller can
+  // stop between two of them.
+  CheckedEvaluationResult Evaluate(std::string_view request_target) const;
+
+  // The selection `EvaluateToken` reports for the token, or nothing when the
+  // token is outside the grammar (`unsupported_crawler`). It doesn't depend on
+  // a target, so it is also present when a target turns out to be invalid. The
+  // reference stays valid until this matcher is assigned, moved from or
+  // destroyed.
+  const std::optional<TokenSelection>& selection() const noexcept;
+
+ private:
+  friend class Policy;
+  struct Impl;
+  explicit TokenMatcher(std::shared_ptr<const Impl> impl) noexcept;
 
   std::shared_ptr<const Impl> impl_;
 };

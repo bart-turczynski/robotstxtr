@@ -1,0 +1,4 @@
+User-agent: *
+Foobar baz
+User-agent: examplebot
+Disallow: /c3a-page

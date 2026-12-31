@@ -782,18 +782,19 @@ test_that("a long page names only the readers that still read its end", {
   expect_identical(bs_named(x, last(x)), bs_star)
   x <- robots_validate_text(long(500001L))
   expect_identical(bs_named(x, last(x)), setdiff(bs_star, "claude"))
-  # Google and RFC 9309 section 2.5 stop at 512,000 bytes. A fetched file over
-  # that size is ignored by Yandex; supplied text is read whole.
+  # Google and RFC 9309 section 2.5 stop at 512,000 bytes, and so does the
+  # package's Bing matcher (#238). A fetched file over that size is ignored by
+  # Yandex; supplied text is read whole.
   over <- long(513000L)
   x <- robots_validate_text(over)
-  expect_identical(bs_named(x, last(x)), c("bing", "yandex"))
+  expect_identical(bs_named(x, last(x)), "yandex")
   x <- robots_validate_text(paste0(over, "Sitemap: https://example.com/s\n"))
-  expect_identical(bs_named(x, last(x)), c("bing", "yandex"))
+  expect_identical(bs_named(x, last(x)), "yandex")
   local_fake_ssrfr(function(req) {
     fake_response(200L, url = req$url, body = over)
   })
   x <- robots_validate_url("https://example.com/x")
-  expect_identical(bs_named(x, last(x)), "bing")
+  expect_identical(bs_named(x, last(x)), character())
 
   # A line over 65,536 bytes is past a parse limit of the Bing matcher, which
   # then reads no line of the file.

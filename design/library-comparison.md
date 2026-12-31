@@ -517,7 +517,7 @@ up to and including that `/`, plus `$`, on the same line. So:
 - robotstxtr reports the original Allow, its line and its pattern as written
   (`matched_rule_value` `/d/index.htmXYZ`, never `/d/$`), on every Google
   entry point; so does the reference's `matching_line()`.
-- The local Bing (robotstxtbing 0.4.0) and Yandex (robotstxtyandex 0.5.0)
+- The local Bing (robotstxtbing 0.4.0) and Yandex (robotstxtyandex 0.6.0)
   backends have no such rule: they disallow every fallback case on the
   `Disallow` line. These are local-backend predictions, not vendor
   observations. The testers were asked one case, `/` under `Disallow: /` and

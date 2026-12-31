@@ -162,7 +162,7 @@ the same client made both. Googlebot desktop fetched robots.txt and Googlebot sm
   fetched none of the six pages under `/s1/`, `/s2/` and `/s3/`. So it does not ignore the file. It read the `/s3/`
   rule, which starts at byte 500,100, and did not apply the `/s4/` rule, which starts at byte 512,000. A window of
   500 KiB (512,000 bytes) fits; the exact byte is not measured. The upper bound rests on fetches, the lower one on
-  their absence.
+  their absence. Since 2026-12-31 the package reads the first 512,000 bytes as Bing (#238).
 - **Yandex.** YandexBot requested `/robots.txt` and `/hop-1.txt` to `/hop-4.txt` on `rl297` (`09:52:17Z`) and on `rl295`
   (`09:52:33Z` and `09:52:34Z`, more than one chain), and never `/hop-5.txt`. So it did not reach the `200` behind five
   redirects, the number RFC 9309 asks crawlers to follow at least. It fetched `/` on both hosts within a second, and the

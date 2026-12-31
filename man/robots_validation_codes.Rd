@@ -86,8 +86,8 @@ not verified crawler behavior. Only for a rule in a group Bingbot or
 AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
 a group neither selects, or before any User-agent line, gets no
 row, and neither does any rule of a body the package's Bing parser
-refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
-field names (a
+refuses, such as one with more than 16,384 access rules. Nor does a
+rule past the first 512,000 bytes. Reads Bing's field names (a
 misspelled one such as \code{Disalow}, or a line with no colon, only
 where Bingbot or AdIdxBot
 obeys it, in a group that crawler follows; the message names it),
@@ -1081,8 +1081,12 @@ the NUL only shortens is not. Reported even for a body cut at
 The file is longer than a crawler takes. Google reads its first 512,000
 bytes, and the message names the last line in them: the group and rule
 codes above read the lines up to there and no later one, also where they
-speak of another crawler, such as Bing's, whose matcher in this package
-reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
+speak of another crawler. The package's Bing matcher stops there too:
+Bing documents no limit, but Bingbot was observed to stop somewhere from
+500,100 to 512,000 bytes (one host, December 2026). A row on a later
+line says how that line is written, or what a matcher that reads it
+does. Yandex documents a
+limit of 500 KB. Claude-User was
 observed to fetch no page of a site whose file is over 500,000 bytes, so
 above that size no row says what it may fetch. No
 \code{wildcard_disallows_not_inherited},
@@ -1382,13 +1386,15 @@ group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line (a Google
 \code{User-agent} typo among them, but for those that Bingbot and AdIdxBot
 obey, below), and the Yandex parser joins only
 consecutive User-agent lines, ending the group at a blank or comment line
-or one with a colon that is not \code{User-agent} to it, such as a typo
-(\code{design/engine-disagreements.md} classes 1 and 1b). So a training
+or one with a colon that is not \code{User-agent} to it, such as a typo, and
+skipping a line with no colon (\code{design/engine-disagreements.md} classes 1
+and 1b). So a training
 opt-out after a \code{*} group that holds no rule can become a Disallow for
 every crawler, and \code{ai_training_token_stacked} says so, naming which
 parsers join the lines and the line where Yandex ends the group. A line
-of a kind the Yandex tester was not seen on, such as one with no colon,
-is named as untested on Yandex instead, and one the package's Bing
+of a kind the Yandex tester was not seen on, one that starts with a colon
+or whose only colon is in a comment, is named as untested on Yandex
+instead, and one the package's Bing
 matcher reads as malformed (an empty name, a name outside ASCII, or no
 colon after a recognized field name; a byte-order mark leading line 1
 among them; \code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on
@@ -1450,9 +1456,10 @@ directive, where Bing ends the group if it reads the line, and whose
 warning names the agents before it. Both name
 the line where Yandex ends the group: the first blank, comment or
 directive line between, as its tester shows for blank, comment,
-\code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A
-line of another kind, such as a directive with no colon, is named as
-untested on Yandex instead. A
+\code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A line
+with no colon is skipped, as the tester does (2026-12-27 and 2026-12-30),
+and one that starts with a colon, or whose only colon is in a comment, is
+named as untested on Yandex instead. A
 policy-token line is
 left to \code{ai_training_token_stacked} and is never named as an earlier agent;
 a line naming no crawler, a line whose only earlier agents share its name

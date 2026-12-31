@@ -320,7 +320,7 @@ under the google ruleset cites this section.
   2026-12-04; robotstxtyandex 0.3.0, YDX-uawkbqtk; yandex-corpus `ydx-crawler-yandexbot-*`;
   ROBO-hegmdbon). So `YandexB`, `YandexBot/3` and `Yandex` groups bind YandexBot, a YandexBot group
   beats a Yandex group, and `YandexBot/4.0`, `Yandex/1.0` and `YandexBot 3.0` do not bind. The v1
-  `yandex` backend, profile `yandex-0.3.0`, accepts `YandexBot` and its alias `Yandex` on that
+  `yandex` backend, profile `yandex-0.4.0`, accepts `YandexBot` and its alias `Yandex` on that
   rule, and `YandexAdditionalBot`, which never falls back to `*` (`ranked_names_only`,
   `tester_observed`, 2026-12-14 and 2026-12-17; robotstxtyandex 0.5.0, #93): the groups named
   `YandexAdditionalBot/1.0`, else those named `YandexAdditional`, `YandexAdditional/`,
@@ -642,14 +642,16 @@ strips one), is untested in that place, and the package's bing backend reads thr
 robots.txt analysis ends it at a blank, comment or `Crawl-delay` line: question Y5
 (`design/engine-disagreements.md`) allowed `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, observed
 2026-11-13 and recorded in the ROBO-bpywsjwv tester comments, and finalized on two dates since.
-The package's Yandex backend does the same since robotstxtyandex 0.3.0, which ends the run at any
-line that is not `User-agent` (ROBO-akmpmvht, ROBO-jtsmzesl). Yandex ends the run at `Sitemap`,
+The package's Yandex backend does the same (ROBO-akmpmvht, ROBO-jtsmzesl). Yandex ends the run at `Sitemap`,
 `Host`, `Clean-param` and unknown fields too (robotstxtyandex `ydx-sgb-*`, 2026-07-23), so the
-messages name Yandex there; a line with no colon is untested on Yandex, and they say so (ROBO-qezwufjc).
+messages name Yandex there (ROBO-qezwufjc). A line with no colon does not end it: the tester skipped
+`Foobar`, `Foobar baz`, `Crawl-delay 5`, `Disallow /own` and `Disalow /own` on two dates, 2026-12-27
+and 2026-12-30, and so does robotstxtyandex 0.6.0 (#203). A line that starts with a colon, or whose
+only colon is in a comment, is untested there, and the messages say so.
 
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (for Bingbot and AdIdxBot by the misspelled field names and colon-less lines each obeys, and a `*` group names Bingbot apart where its reading differs, ROBO-tteivedo; at the first directive with a colon and an ASCII name, or at a line with no colon where more words follow `Crawl-delay` or a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as a colon-less `Sitemap x` or a name outside ASCII, is named as untested on Bing. Bing's tester ended a stacked run at `Disallow /x` and at `Crawl-delay 5`, and read through `Foobar`, on two capture dates, 2026-12-12 and 2026-12-16 (robotstxt-cpp-bing `stack-names-v1`); since robotstxtbing 0.5.0 the package's Bing matcher does the same with the last two. A colon-less `Disallow` it reads through stays untested, and the message names the similar captured line. A colon-less `Disallow /x` is a rule to Google, so no such warning reaches it, ROBO-twkgigtz), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; when a line with no colon comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
+| `user_agent_joined_across_directive` | warning | A `User-agent` line of a group follows a directive (`Sitemap`, `Crawl-delay`, `Host`, `Clean-param`, `Content-Signal`, any unknown field) that sits after the group's previous `User-agent` line. The message names the line the group opened on, the directive lines (three at most), the group's rule lines (a range and count past five), the agents that gain them (five at most), a full block (`Disallow: /` with no non-empty `Allow`), where Bing ends the group (for Bingbot and AdIdxBot by the misspelled field names and colon-less lines each obeys, and a `*` group names Bingbot apart where its reading differs, ROBO-tteivedo; at the first directive with a colon and an ASCII name, or at a line with no colon where more words follow `Crawl-delay` or a word that names no field it knows, rule 2a; one it reads as malformed coming first, such as a colon-less `Sitemap x` or a name outside ASCII, is named as untested on Bing. Bing's tester ended a stacked run at `Disallow /x` and at `Crawl-delay 5`, and read through `Foobar`, on two capture dates, 2026-12-12 and 2026-12-16 (robotstxt-cpp-bing `stack-names-v1`); since robotstxtbing 0.5.0 the package's Bing matcher does the same with the last two. A colon-less `Disallow` it reads through stays untested, and the message names the similar captured line. A colon-less `Disallow /x` is a rule to Google, so no such warning reaches it, ROBO-twkgigtz), and where Yandex does: at the first blank or comment line, or line with a colon that is not `User-agent` to it, between; it skips a line with no colon, and when a line that starts with a colon, or whose only colon is in a comment, comes first, by the next such line if there is one, naming that line's reading on Yandex as untested. For agents not meant to get the rules, the fix ends their group with an empty `Disallow:` (or deletes a lone earlier `User-agent` line that only holds a file-level line); for agents meant to share them, it moves a file-level line (`Sitemap`, `Host`, `Clean-param`) out of the run, so Bing joins too. Moving a line out never helps the first case: it makes the `User-agent` lines adjacent, and every engine then joins them. |
 | `user_agent_joined_across_blank` | info | Only blank or comment lines sit between the two `User-agent` lines. Google and Bing read one group; Yandex ends it at the first such line. The message names only the agents since the group's last directive break, whose warning names the agents before it and says where Bing ends the group, or that its reading there is untested. Not reported when a directive follows later in the run, before the group's first rule: that line's warning names these agents. |
 
 Each code is anchored on the later `User-agent` line, one report per break. Consecutive
@@ -931,7 +933,7 @@ never guessed, as in §5i.
 |---|---|---|
 | `google` | **available** — vendored `robotstxt-cpp` (Google's production parser; intentionally non-strict-RFC, `src/robots.h:23-25`; PRD forbids RFC-correcting it, `design/PRD.md:75-76,202`). | `arbitrary_valid` — accepts any valid Google robots product token for group selection; the result is Google parsing/matching semantics for that token. Under the `google` ruleset, the tokens in `crawler_tokens` also select their group as Google documents for those crawlers (§5a Decision; a crawler-aware layer, read from Google's documentation); for any other token or ruleset the result is not a prediction of the named crawler. |
 | `rfc9309` | **available** — since schema revision `2026-12-04.1` (ROBO-tcgppljp): robotstxtr's own R matcher, specified in `design/rfc9309-matcher.md`; `google/robotstxt` is NOT an RFC reference impl and does not back it. It decides every row that reaches matching under one reading `p` of RFC 9309 and reports `rfc9309_basis` (`required`, `recommended`, `choice`), with the register of variant points published as `matcher_capability$rfc9309$variant_points`. | `rfc9309` — RFC 9309 behavior only, and only under this backend. |
-| `yandex` | **available** — as of schema revision `2026-07-18.2`; vendored, SHA-pinned `robotstxtyandex` payload, profile `yandex-0.3.0` (`YandexBot` with its alias `Yandex`, and `YandexAdditionalBot`). Independent, unofficial compatibility profile; no production-crawler parity claim. Yandex Allow/Disallow **precedence is equivalent to longest-match**, so the distinct matcher is justified by group-selection/parsing/Clean-param, not precedence. | `recorded_profiles` — the recorded Yandex profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
+| `yandex` | **available** — as of schema revision `2026-07-18.2`; vendored, SHA-pinned `robotstxtyandex` payload, profile `yandex-0.4.0` (`YandexBot` with its alias `Yandex`, and `YandexAdditionalBot`). Independent, unofficial compatibility profile; no production-crawler parity claim. Yandex Allow/Disallow **precedence is equivalent to longest-match**, so the distinct matcher is justified by group-selection/parsing/Clean-param, not precedence. | `recorded_profiles` — the recorded Yandex profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
 | `bing` | **available** — since the atomic v2 activation (ROBO-qetsyvwv, `robots_engine_contract_v2()`); vendored, SHA-pinned `robotstxtbing` payload, profiles `bingbot-2026-12-26.1` and `adidxbot-2026-12-26.1` (product tokens `bingbot` and `adidxbot`). Independent, unofficial compatibility profile, not affiliated with Microsoft; no production-crawler parity claim. | `recorded_profiles` — the recorded Bing profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
 
 Every backend is available since schema revision `2026-12-04.1`. A backend the registry marks
@@ -991,12 +993,19 @@ These byte-level limits affect the current policy/matcher decision (not future-v
     so the second case is not reachable from a fetch). Untested: non-ASCII
     bodies (bytes against characters), content-coded bodies (robotstxtr counts the stored,
     decoded bytes) and the crawler's own fetch.
-- `bing`: no size limit found `[documentation_gap]`. Bingbot fetched a page whose rule starts at byte
-  512,000, so it stops before that or ignores such a file; the reading that tells the two apart is due on
-  2026-12-29 (`design/crawler-fetch-probes.md`, ROBO-ogwchglq). Within the ten redirects Bingbot follows, every
-  fetched `bing` status cell is `documentation_gap` (§4), and a cut stays `incomplete_evidence`. The bing matcher refuses a body over 2,097,152 bytes
-  (`matcher_input_limit_exceeded`), a project safety limit, not Bing's
-  (`robotstxtbing-integration-v2-spec.md`).
+- `bing`: Bing documents no size limit. Bingbot reads up to a point between 500,100 and 512,000 bytes and
+  ignores later rules `[observed]`, one host, December 2026 (`design/crawler-fetch-probes.md`, "Bing, size").
+  - robotstxtr reads the first 512,000 bytes (maintainer, 2026-12-31, #238). The measurement alone gives the
+    range. RFC 9309 §2.5 asks a crawler for at least 500 KiB, and Bingbot did not apply a rule that starts at
+    byte 512,000, so if Bing keeps to the RFC, 512,000 is the one limit that fits.
+  - A line that the limit cuts is dropped `[application_choice]`, as for Google: this was not measured for
+    Bing. `bing_body_window()` keeps the same lines as Google's window.
+  - The window is the bing matcher's, so it holds under every ruleset, for supplied and fetched bodies.
+  - Within the ten redirects Bingbot follows, every fetched `bing` status cell is `documentation_gap` (§4), so
+    a fetched file gets no Bing answer at any length. A cut that stored at least 512,000 bytes gets that cell,
+    as its uncut form does; a smaller cut stays `incomplete_evidence`.
+  - The vendored core refuses a body over 2,097,152 bytes (`body_limit_exceeded`), a project safety limit,
+    not Bing's (`robotstxtbing-integration-v2-spec.md`). Behind the window no body reaches it.
 - `claude` reader (§5i): whole-host refusal over 500,000 decoded bytes, including
   a ceiling cut proving at least 500,001 bytes. A smaller cut stays incomplete.
   The refusal is `disallow_all` / `claude_file_over_500000_bytes`, with a
@@ -1042,9 +1051,10 @@ counts stored decoded bytes before UTF-8 replacement decoding.
   with the `rfc9309` matcher backend and `stored_bytes ≥ 512000` reads the same way: the cut holds
   the matcher's whole 512,000-byte window, and the row's `rfc9309_basis` is `choice`, with
   `parse_limit` among its points, since the bytes past the cut are unknown (ROBO-tcgppljp,
-  `design/rfc9309-matcher.md` D30). `yandex`, `google` and `rfc9309` below that size, `google` or
-  `rfc9309` with any other matcher backend (the reading is that matcher's),
-  `assumed_rfc9309`, `bing` → `policy_status = not_evaluated`
+  `design/rfc9309-matcher.md` D30). `bing` with the `bing` matcher backend and `stored_bytes ≥ 512000` →
+  the §4 cell of its uncut form too, a `documentation_gap`, so no answer (#238). `yandex`, `google`,
+  `rfc9309` and `bing` below that size, `google`, `rfc9309` or `bing` with any other matcher backend (the
+  reading is that matcher's), and `assumed_rfc9309` → `policy_status = not_evaluated`
   (`incomplete_evidence`; a smaller `yandex` cut cannot tell a file of at most 512,000 bytes, which
   reads its rules, from a larger one), except under `reader = "claude"`, where a 2xx cut that stored more
   than 500,000 bytes, or 500,000 at the ceiling, is `disallow_all` (the `claude` reader bullet above).
@@ -1057,7 +1067,7 @@ What an oversized robots.txt does, per reader:
 | Reader | What robotstxtr does with a file over the limit | Tier and source |
 |---|---|---|
 | Google | ignores content after 500 KiB and parses the first part; matches the complete lines of the first 512,000 bytes (the cut line dropped) | `[documented]` (G1, `engine-fetch-rules-sources.md`); the dropped line `[application_choice]` |
-| Bing | no Bing limit recorded; within the ten redirects Bingbot follows, fetched cells `documentation_gap`, a cut `incomplete_evidence`; matcher safety limit 2,097,152 bytes (robotstxtr's, not Bing's) | `[documentation_gap]`; Bingbot did not apply a rule at byte 512,000, lower bound due 2026-12-29 (ROBO-ogwchglq) |
+| Bing | matches the complete lines of the first 512,000 bytes (the cut line dropped); within the ten redirects Bingbot follows, fetched cells `documentation_gap`, a cut that stored at least 512,000 bytes too, a smaller cut `incomplete_evidence` | Bingbot reads up to a point between 500,100 and 512,000 bytes and ignores later rules `[observed]`, one host, December 2026; Bing documents no limit; the dropped line `[application_choice]` (#238) |
 | Yandex | over 512,000 bytes a fetched file is `allow_all` (`yandex_file_over_512000_bytes`), and so is a ceiling cut that stored at least 512,000 bytes (a fetch makes only ceiling cuts; another cut needs more than 512,000); a fetched 200 of 512,000 bytes or fewer reads its rules; any cut that stored fewer than 512,000 bytes (a custom `max_bytes`) stays `incomplete_evidence`, as the file may or may not be over the line, and a supplied file keeps its rules; the tester's rules still evaluated past 512,000 bytes are not modeled | documented: "500 KB", no unit, an oversized file leaves the site open, `allow_all` `[documented]` (Y1); tester: no message to 512,000 bytes, the first at 512,001 with every rule evaluated (run 2026-07-17, YDX-zhkgttrw, robotstxtyandex docs); the 512,000-byte line `[application_choice]` (ROBO-wjgpdpcv) |
 | ChatGPT-User (`OAI-SearchBot` binding) | Google's 512,000-byte window, labeled as Google's | unmeasured, no record; probe AGEN-rwvxvydy |
 | Claude-User | the whole host refused over 500,000 bytes, a cut included (over 500,000 bytes stored, or 500,000 at the ceiling): `disallow_all`, `policy_note`, a warning | observed for 500,001 to 600,051 bytes of plain text, inferred beyond, untested through a cross-host redirect (2026-11-12, AGEN-yrhoneml, `claude-blocklist.md`); modeled as `[application_choice]` |

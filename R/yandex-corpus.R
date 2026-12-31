@@ -1,7 +1,7 @@
 # Offline projection of the accepted Yandex conformance corpus.
 #
 # Introduced by ROBO-novczgii (YI6a). This unit ships a compact, byte-pinned,
-# provenance-recorded copy of the 564 accepted Yandex conformance cases (and
+# provenance-recorded copy of the 571 accepted Yandex conformance cases (and
 # the 108 body files they reference) under inst/yandex-corpus/, plus a
 # fail-closed offline validator. It adds test data and a validator only, and
 # changes neither the Yandex matcher backend nor the public engine schema
@@ -35,7 +35,7 @@ yandex_corpus_decisions <- function() {
 # robotstxtyandex corpus at the pinned revision (contract v2 §1), and the
 # distinct bodies they reference. The validator is fail-closed against them.
 yandex_corpus_expected_counts <- function() {
-  list(cases = 564L, bodies = 108L)
+  list(cases = 571L, bodies = 113L)
 }
 
 # Directory that holds the installed corpus. Prefers the installed package
@@ -145,7 +145,7 @@ yandex_corpus_serialize <- function(records) {
 #'
 #' Verifies the installed corpus without any sibling checkout or network
 #' access. Returns `ok = FALSE` (never errors) on any violation, except when
-#' jsonlite is genuinely unavailable. Checks: exactly 564 records; unique
+#' jsonlite is genuinely unavailable. Checks: exactly 571 records; unique
 #' case_ids; every crawler in the allowed set; every expected.source in the
 #' allowed set; every decision in the allowed set; `matched_rule` is null if
 #' and only if source == "default_allow"; every referenced body file is present

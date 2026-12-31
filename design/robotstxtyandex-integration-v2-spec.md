@@ -86,7 +86,7 @@ the standalone corpus at `c6c942c`.
    escape can no longer match.
 5. **Unmatchable rules.** The parser reports a new `unmatchable_rule`
    diagnostic for the rules Y4 and Y7 make unmatchable.
-6. **Y5.** Any line other than `User-agent` ends a stack of `User-agent`
+6. **Y5** (amended by v4 §4: a line without a colon does not). Any line other than `User-agent` ends a stack of `User-agent`
    lines.
 7. **Y6.** A bare CR ends a line.
 8. **Y8.** An empty `User-agent` inside a stack keeps the group.

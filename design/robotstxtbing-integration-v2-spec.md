@@ -454,6 +454,8 @@ prefix truncation or fail-open. The Bing fetch/status policy remains
 524,288-byte retained-prefix behavior and the Yandex 500,000-byte policy bypass
 remain confined to their own paths.
 Amended 2026-11-28 (ROBO-wjgpdpcv): the uncut Yandex line is 512,000 bytes; see design/engine-profiles.md §7.
+Amended 2026-12-31 (#238): the host passes the core the complete lines of a body's first 512,000 bytes, Bing's
+observed limit, so no body reaches the core's limit; see design/engine-profiles.md §7.
 
 ## 13. Vendored source and build contract (BUILD)
 

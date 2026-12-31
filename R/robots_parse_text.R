@@ -61,9 +61,11 @@
 #'   * `readers`: how the file was read: `reader`; `view_status`;
 #'     `input_bytes`, the bytes read; and `note`, which explains a
 #'     `view_status` other than `"complete"`. With `"window_cut"` the file is
-#'     over the 512,000 bytes Google reads, and only the complete lines inside
-#'     them are listed. With `"not_parsed"` Bing's parser refused the file, as
-#'     it does with a very long line, and all other tables are empty.
+#'     over the 512,000 bytes read as Google or as Bing, and only the complete
+#'     lines inside them are listed. (Bing documents no limit; Bingbot was
+#'     observed to stop somewhere from 500,100 to 512,000 bytes.) With
+#'     `"not_parsed"` Bing's parser refused the file, as it does with a very
+#'     long line, and all other tables are empty.
 #'     Yandex ignores a fetched file over 512,000 bytes. Text you hold is
 #'     listed in full.
 #'

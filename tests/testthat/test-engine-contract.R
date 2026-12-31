@@ -41,7 +41,7 @@ test_that("the selection axes are the published closed sets", {
   expect_named(ec_v1$policy_revisions, ec_v1$robots_policy_rulesets)
   # A changed cell of the Bing rows needs a new revision here.
   expect_identical(
-    ec_v1$policy_revisions[["bing"]], "bing-robots-policy-2026-12-26"
+    ec_v1$policy_revisions[["bing"]], "bing-robots-policy-2026-12-31"
   )
   expect_named(ec_v1$matcher_revisions, ec_v1$matcher_backends)
   expect_identical(

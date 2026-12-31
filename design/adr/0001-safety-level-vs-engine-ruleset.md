@@ -263,6 +263,7 @@ The cut 2xx stays an L0 fact. The ruleset decides what it means:
 - **`rfc9309`, `assumed_rfc9309`, `bing`:** RFC 9309 §2.5 sets a parse floor of 500 KiB, not a
   maximum, and no source says what happens beyond a limit. A verdict from the prefix would be
   one compliant crawler's reading, not the protocol's. The result stays `incomplete`.
+  Amended 2026-12-31 (#238): `bing` has an observed limit, read as 512,000 bytes, so a cut that holds that much has the ruleset's `documentation_gap`, as the uncut file has; see design/engine-profiles.md §7.
 
   **Both readings conflict with sitemapr ADR-009 §3 as written.** That section, as amended by
   ADR-010 §2, maps a reached body ceiling to `incomplete`, or to `partial` for an intentional

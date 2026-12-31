@@ -113,8 +113,9 @@ a rule in a `*` group when the file also has a `bingbot` group (with or
 without an `adidxbot` one): neither recorded crawler reads the `*` rule,
 and the Bing tokens that might (msnbot, BingPreview) are not recorded, so
 the row does not guess at them. A body the package's Bing parser refuses
-(over its limits of 2 MiB or 16,384 access rules, among others) has no
-crawler selection, so none of its rules gets a row.
+(over its limit of 16,384 access rules, among others) has no crawler
+selection, so none of its rules gets a row. Nor does a rule past the first
+512,000 bytes, all that the matcher reads as Bing (#238).
 `bing_rule_inert_unicode` has the same scope. It keeps the Yandex check's
 value scope: a well-formed UTF-8 value led by `/` or `*`, without a NUL.
 A rule that matches nothing for another reason (`Disallow: ж`, a NUL)

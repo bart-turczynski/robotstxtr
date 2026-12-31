@@ -22,6 +22,8 @@
 
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; a smaller one is read.
 
+* The v1 `bing` matcher reads a file's first 512,000 bytes, up to the last complete line. Bing documents no limit; Bingbot was seen to stop between 500,100 and 512,000 (#238).
+
 * The v1 `google` ruleset reads a 429 like a 5xx: `context_required` (#139).
 
 * `allowed_by_robots_url()` and the v1 `google` matcher read a file's first 512,000 bytes, not 524,288, up to the last complete line.
@@ -94,7 +96,9 @@
 
 * The `chatgpt` and `claude` readers read `%24` and `%2A` as Google does. In a first live test both fetchers turned them into `$` and `*`, so they can decide otherwise (#246).
 
-* The `yandex` and `bing` matchers are robotstxtyandex 0.5.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
+* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
+
+* The `yandex` matcher skips a line without a colon between two `User-agent` lines, so the lists before and after it are one group (#203).
 
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 

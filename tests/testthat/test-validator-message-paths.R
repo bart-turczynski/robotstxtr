@@ -98,7 +98,7 @@ branch_cases <- list(
     ),
     5L, "user_agent_joined_across_directive",
     "So the rules on line 6 apply to A, Z and B as well as to C.",
-    "Bing's and Yandex's readings of line 4 are untested"
+    "Bing's reading of line 4 is untested, so it may give, and Yandex gives"
   ),
   branch_case(
     paste0(
@@ -106,7 +106,8 @@ branch_cases <- list(
       "User-agent: C\nDisallow: /x\n"
     ),
     5L, "user_agent_joined_across_directive",
-    "Yandex's reading of line 3 is untested; Bing ends the group by line 4"
+    "Bing ends the group by line 4 (its reading of line 3 is untested)",
+    "so only Yandex gives these rules to A and B"
   ),
   branch_case(
     "User-agent: a\nUser-agnet: b\nUser-agent: c\nDisallow: /\n", 2L,
