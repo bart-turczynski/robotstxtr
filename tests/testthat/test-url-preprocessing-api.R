@@ -403,8 +403,9 @@ test_that("repeated URLs in a batch match single-row evaluation across modes", {
 })
 
 test_that("repeated URLs preprocess once per distinct URL in a batch", {
+  # None of them has the shortcut of url_readings_v1().
   urls <- rep(c(
-    "https://example.com/a/./b",
+    "https://example.com/a/./b%2e",
     "https://example.com/d/%2e%2e/no",
     "https://example.com/r/caf\u00e9"
   ), 20L)
