@@ -314,10 +314,10 @@ bytes, and a derived probe from it has \code{source_reader_view}
 view of a document only where its cells are evaluated: where they read
 \code{"not_evaluated"} (a cut short of the window, a stored 206) the
 document is declined, with no row and no rules comparison. The \code{bing}
-reader reads its core's own parse inventory, over the whole body and
-grouped by Bing's rules, not Google's: a rule before the first group is
-listed with
-\code{group_id} and \code{group_key} \code{NA}, and \code{value_matched} is the value with
+reader reads its core's own parse inventory, over the complete lines of
+the first 512,000 bytes and grouped by Bing's rules, not Google's: a rule
+before the first group is listed with \code{group_id} and \code{group_key} \code{NA},
+and \code{value_matched} is the value with
 each \verb{\%HH}'s hex digits upper-cased (\code{NA} on a rule the matcher never
 tries). Bing's readings differ by crawler: Bingbot and AdIdxBot obey
 some misspelled field names, such as \code{Disalow}, and some lines with no

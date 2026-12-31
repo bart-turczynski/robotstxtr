@@ -106,6 +106,10 @@ dropped first.
 reads; a longer body is matched on its complete lines inside the window and
 flagged `matcher_body_truncated`.
 
+**Bing window.** The first 512,000 bytes of a body, which the package's Bing
+matcher reads, on the same complete lines as the Google window. Bing documents
+no limit: Bingbot was observed to stop between 500,100 and 512,000 bytes.
+
 **Google body reading.** What Google's parser and matcher take from a
 robots.txt body: its lines, their field names and values, the agent tokens and
 the groups. It covers the whole body and marks which lines lie inside the

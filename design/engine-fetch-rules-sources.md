@@ -230,14 +230,14 @@ Findings:
     (engine-profiles.md §1), except the observed one for a chain past ten redirects (below). A caller
     who wants an RFC-shaped answer selects `assumed_rfc9309`, which is never reported as Bing.
 - **Size and over-limit.** `[documentation_gap]`, unchanged. The fetch stops at the caller's
-  `max_bytes` (default 524,288). A body over it is `incomplete`, never a Bing verdict.
+  `max_bytes` (default 524,288). A body over it is never a Bing verdict.
 - **Next step (maintainer, 2026-11-05; ADR 0001).** No documentation search at each release.
   Bing's redirect and size rules are measured with served test files since 2026-12-13
   (ROBO-ogwchglq, [crawler-fetch-probes.md](crawler-fetch-probes.md)); the owner dropped the downgrade probe on
   2026-12-02. **Result for redirects, 2026-12-25:** Bingbot follows ten on five dates and crawls the host as open
   past them on four `[observed]`. Since 2026-12-26 the `bing` ruleset answers `allow_all` for such a chain (#125).
   **Result for the size, 2026-12-31:** Bingbot applies a rule at byte 500,100 and not one at byte 512,000
-  `[observed]`. The `documentation_gap` labels above are about Bing's documentation and stand.
+  `[observed]`, so the package reads the first 512,000 bytes as Bing (#238). The `documentation_gap` labels above are about Bing's documentation and stand.
 
 ## What this changes
 

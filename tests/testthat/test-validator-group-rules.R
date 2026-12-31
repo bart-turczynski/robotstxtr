@@ -490,18 +490,23 @@ test_that("a reader that drops the rule for another reason is named so", {
     )))
     vg_expect_reads(body, "/b", c("bing", "bingbot"))
   }
-  # Google reads no line past its 512,000 bytes, nor does the package's
-  # RFC 9309 matcher.
+  # Google reads no line past its 512,000 bytes, nor do the package's Bing
+  # (#238) and RFC 9309 matchers.
   filler <- rep(paste0("#", strrep("x", 998L)), 520L)
   body <- vg_lines(c(vg_after_rule[1:2], filler, vg_after_rule[3:4]))
+  expect_identical(vg_orphan(body), c(
+    "524" = "Allow or Disallow appears before a non-empty User-agent group."
+  ))
+  vg_expect_reads(body, "/b")
+  # Yandex's does, and takes a value that starts with a NUL.
+  body <- vg_lines(c(vg_after_rule[1:2], filler, "User-agent: \001x",
+                     vg_after_rule[[4L]]))
   expect_identical(vg_orphan(body), c("524" = paste(
-    vg_drop("the package's Yandex matcher", 523L),
     "Google does not read this rule: its line ends past the first 512,000",
-    "bytes.", vg_skip("The package's RFC 9309 matcher", one = TRUE),
-    vg_add("The package's Bing matcher", 1L, one = TRUE),
-    vg_advice(523L, "line 523")
+    "bytes.", vg_skip("The package's Bing and RFC 9309 matchers"),
+    vg_own("The package's Yandex matcher", 523L, one = TRUE),
+    vg_advice(523L)
   )))
-  vg_expect_reads(body, "/b", c("bing", "bingbot"))
 })
 
 test_that("duplicate, repeated and same-rules group diagnostics fire", {
@@ -1515,7 +1520,7 @@ test_that("the byte-order mark row reads line 1 as the crawler it names", {
     expect_no_match(text(line, "Disallow: /x"), lost, fixed = TRUE)
     expect_match(text(line, "Disallow: /x"), paste(
       "only Bingbot and AdIdxBot read it as `User-agent`, and it names",
-      "neither, so nothing is lost now"
+      "neither, but a User-agent or Sitemap line put there would be lost."
     ), fixed = TRUE, info = line)
   }
   # Bingbot reads line 2 as a User-agent line.

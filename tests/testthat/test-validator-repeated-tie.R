@@ -174,13 +174,14 @@ test_that("a pattern that no URL matches is not said to block", {
 })
 
 test_that("a file longer than Google reads is not said to block the others", {
-  # Bing and Yandex read the Allow at the end, Google does not.
+  # Yandex's matcher reads the Allow at the end, Google's and Bing's do not.
   lines <- c(rt_split, rep(strrep("#", 1000L), 512L), "User-agent: CCBot",
              "Allow: /")
   text <- rt_rows(lines)$message
   expect_match(text, "does not block GPTBot. These", fixed = TRUE)
   expect_match(rt_ask(lines, "CCBot", "google"), "^disallow")
-  expect_match(rt_ask(lines, "CCBot", "bing"), "^allow")
+  expect_match(rt_ask(lines, "CCBot", "bing"), "^disallow")
+  expect_match(rt_ask(lines, "CCBot", "yandex"), "^allow")
 })
 
 test_that("a cut file is not said to block the others", {

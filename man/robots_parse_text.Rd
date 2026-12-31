@@ -55,9 +55,11 @@ word, and \code{"bing"} includes a \code{User-agent} line without a value.
 \item \code{readers}: how the file was read: \code{reader}; \code{view_status};
 \code{input_bytes}, the bytes read; and \code{note}, which explains a
 \code{view_status} other than \code{"complete"}. With \code{"window_cut"} the file is
-over the 512,000 bytes Google reads, and only the complete lines inside
-them are listed. With \code{"not_parsed"} Bing's parser refused the file, as
-it does with a very long line, and all other tables are empty.
+over the 512,000 bytes read as Google or as Bing, and only the complete
+lines inside them are listed. (Bing documents no limit; Bingbot was
+observed to stop somewhere from 500,100 to 512,000 bytes.) With
+\code{"not_parsed"} Bing's parser refused the file, as it does with a very
+long line, and all other tables are empty.
 Yandex ignores a fetched file over 512,000 bytes. Text you hold is
 listed in full.
 }

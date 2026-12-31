@@ -1154,9 +1154,9 @@ file_over_size <- function(stored, cut, limit) {
   stored > limit || (cut && stored >= limit)
 }
 
-# The file_over_size_limit row (#134): what Google, Yandex and Claude's fetcher
-# make of a file longer than they take, and what the other rows then speak of.
-# A crawler that refuses the file is in none of them.
+# The file_over_size_limit row (#134): what Google, Bing, Yandex and Claude's
+# fetcher make of a file longer than they take, and what the other rows then
+# speak of. A crawler that refuses the file is in none of them.
 report_size_limits <- function(doc, log) {
   if (!doc$claude_refuses) {
     return(invisible())
@@ -1168,10 +1168,12 @@ report_size_limits <- function(doc, log) {
     size(length(doc$stored_bytes)), " bytes long.",
     if (length(unread) > 0L) {
       sprintf(paste(
-        " Google reads the first %s bytes only, up to line %d; the package's",
-        "Bing matcher reads the whole file. The rows about groups and rules",
-        "speak of the lines up to there, for every crawler; a row on a later",
-        "line says how that line is written, not what Google does with it."
+        " Google reads the first %s bytes only, up to line %d. The package's",
+        "Bing matcher stops there too: Bing documents no limit, but Bingbot",
+        "was observed to stop somewhere from 500,100 to 512,000 bytes. The",
+        "rows about groups and rules speak of the lines up to there, for every",
+        "crawler; a row on a later line says how that line is written, or what",
+        "a matcher that reads it does, not what Google or Bing does with it."
       ), size(google_body_limit()), unread[[1L]] - 1L)
     },
     if (doc$over_window) {

@@ -46,7 +46,7 @@ publishes the values those facades accept for \code{reader}
 \url{https://gitlab.com/bart-turczynski/robotstxtr}):
 \code{readers}, one row per reader with its ruleset, backend, default and
 measured token, whether it takes \code{catch_all = TRUE}, URL steps, body
-limit and its source (\code{"google"},
+limit and its source (\code{"google"}, \code{"bing"},
 \code{"yandex"}, \code{"rfc9309"} or \code{"claude"}; the \code{"claude"} row's 500,000 bytes
 is a refusal limit over which the whole host is disallowed, and the
 \code{"chatgpt"} and \code{"gemini"} rows

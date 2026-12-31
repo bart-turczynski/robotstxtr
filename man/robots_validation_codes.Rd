@@ -88,8 +88,8 @@ not verified crawler behavior. Only for a rule in a group Bingbot or
 AdIdxBot selects, as for \code{bing_rule_raw_non_ascii}: a rule in
 a group neither selects, or before any User-agent line, gets no
 row, and neither does any rule of a body the package's Bing parser
-refuses, such as one over 2 MiB or 16,384 access rules. Reads Bing's
-field names (a
+refuses, such as one with more than 16,384 access rules. Nor does a
+rule past the first 512,000 bytes. Reads Bing's field names (a
 misspelled one such as \code{Disalow}, or a line with no colon, only
 where Bingbot or AdIdxBot
 obeys it, in a group that crawler follows; the message names it),
@@ -1085,8 +1085,12 @@ the NUL only shortens is not. Reported even for a body cut at
 The file is longer than a crawler takes. Google reads its first 512,000
 bytes, and the message names the last line in them: the group and rule
 codes above read the lines up to there and no later one, also where they
-speak of another crawler, such as Bing's, whose matcher in this package
-reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
+speak of another crawler. The package's Bing matcher stops there too:
+Bing documents no limit, but Bingbot was observed to stop somewhere from
+500,100 to 512,000 bytes (one host, December 2026). A row on a later
+line says how that line is written, or what a matcher that reads it
+does. Yandex documents a
+limit of 500 KB. Claude-User was
 observed to fetch no page of a site whose file is over 500,000 bytes, so
 above that size no row says what it may fetch. No
 \code{wildcard_disallows_not_inherited},

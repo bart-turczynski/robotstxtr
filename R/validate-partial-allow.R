@@ -392,7 +392,9 @@ partial_opens_message <- function(asks, found, fix, value) {
 # How to make the readers of each row of `hits` (partial_allow_best(), `of`
 # their candidates) agree, "" where no edit is known to. The Allow as every
 # reader reads one is offered only where:
-# - `advise`: the file fits Google's window, so no edit moves what it reads;
+# - `advise`: the file fits the window of 512,000 bytes read as Google and
+#   Bing, and still does with the line rewritten, so no edit moves what they
+#   read;
 # - the Allow and the Disallow are in one group, and every reader puts the
 #   User-agent lines in Google's groups, so the edit moves no line to another
 #   group;
@@ -416,7 +418,10 @@ partial_allow_fixes <- function(doc, at, asks, of, hits, advise,
     length(bytes) < google_body_line_bytes && !any(bytes == as.raw(0L)) &&
       validation_utf8_line(bytes)
   }, NA)
-  fits <- advise & whole & nchar(value, "bytes") <= 60L &
+  grows <- nchar("Allow: ") + nchar(value, "bytes") -
+    lengths(doc$raw_lines[line])
+  fits <- advise & length(doc$bytes) + grows <= google_body_limit() &
+    whole & nchar(value, "bytes") <= 60L &
     rules$group[at[of]] == rules$group[match(blocked, rules$line)] &
     partial_allow_standard(doc$raw_lines[blocked], "disallow")
   if (!any(fits) ||
