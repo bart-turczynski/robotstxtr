@@ -369,7 +369,8 @@ now covers it.
    NUL, as upstream does, so it no longer enforces them, and the warning asks for a UTF-8 file.
 3. ROBO-sniltuap — `enc-latin1-comment`: `invalid_utf8` had no line and was an error even when
    only a comment held the byte. Fixed: each line is reported, and bytes only after the first
-   `#` give the `invalid_utf8_comment` warning.
+   `#` give the `invalid_utf8_comment` warning. It says that the `rfc9309` matcher skips the
+   line where the line holds a rule or a name (#241).
 4. ROBO-gaczsrgj — `esc-pct7e-rule-tilde-url`: no diagnostic for an escaped unreserved
    character, which Google never matches against the raw form. Fixed:
    `rule_escaped_unreserved`.

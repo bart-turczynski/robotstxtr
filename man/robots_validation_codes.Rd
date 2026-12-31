@@ -69,7 +69,9 @@ the package's Bing, Yandex and RFC 9309 matchers do not match URLs
 written that way. \cr
 \code{invalid_utf8_comment} \tab warning \tab
 A line's bytes that are not well-formed UTF-8 all sit in its comment,
-after the first \code{#}; no rule changes. A \code{#} after a NUL
+after the first \code{#}; no rule changes for Google, Bing or Yandex.
+The package's RFC 9309 matcher skips the line, which the message says
+where the line holds a rule or a name. A \code{#} after a NUL
 counts: the package's Bing and Yandex matchers read past the NUL, and
 Google's matcher reads nothing after it, which the message then
 says. \cr
