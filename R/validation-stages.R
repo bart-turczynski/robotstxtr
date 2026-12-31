@@ -563,6 +563,7 @@ validation_loop <- function(doc, known, log, robots_url) {
   later("own_notes", own_group_notes(doc))
   later("yandex_empty", yandex_empty_wins_note(groups$rules))
   later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
+  later("spelling", spelling_readings(doc))
   later("rsl", validation_rsl_rows(doc))
   later("rsl_row", {
     out <- integer(max(c(0L, parsed$line)))
@@ -640,16 +641,33 @@ validation_sitemap_rows <- function(parsed) {
 
 report_accepted_spelling <- function(loop, at) {
   parsed <- loop$doc$parsed
-  if (parsed$missing_colon[[at$i]]) {
+  missing <- parsed$missing_colon[[at$i]]
+  typo <- parsed$is_typo[[at$i]]
+  if (!missing && !typo) {
+    return(invisible())
+  }
+  # The validator also reports lines beyond the readers' size limits.
+  compare <- !loop$doc$over_window && at$type %in% names(spelling_kinds)
+  if (compare) {
+    message <- spelling_message(loop$spelling, at$line, at$type)
+  }
+  if (missing) {
     loop$log$add(
       at$line, "warning", "accepted_missing_colon", at$action,
-      "Missing colon was accepted by the Google-compatible parser."
+      if (compare) message else
+        "Missing colon was accepted by the Google-compatible parser."
     )
   }
-  if (parsed$is_typo[[at$i]]) {
+  if (typo) {
     loop$log$add(
       at$line, "warning", "accepted_directive_typo", at$action,
-      "Directive spelling is an accepted Google-parser typo variant."
+      if (!compare) {
+        "Directive spelling is an accepted Google-parser typo variant."
+      } else if (missing) {
+        "Google's parser also accepts this spelling."
+      } else {
+        message
+      }
     )
   }
 }

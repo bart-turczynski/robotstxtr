@@ -137,10 +137,14 @@ An active line is not a key-value directive. \cr
 \code{line_too_long} \tab error \tab
 A line exceeds the parser's 16,663-byte buffer and is truncated. \cr
 \code{accepted_missing_colon} \tab warning \tab
-A directive without a colon, which the parser accepts. The package's
-Bing matcher reads some such lines too, for Bing's own crawlers. \cr
+A directive without a colon that Google's parser accepts. For a rule
+or User-agent line in a file of at most 512,000 bytes, the warning
+says which readers recognize it as such and which do not. A reader
+that refuses the file is left out. \cr
 \code{accepted_directive_typo} \tab warning \tab
-A directive name in an accepted typo spelling. \cr
+A spelling that Google's parser accepts. For rules and User-agent
+lines, the same check applies as for a missing colon. When both
+warnings apply, only the first reports the comparison. \cr
 \code{accepted_directive_prefix} \tab warning \tab
 A key such as \code{DisallowAITraining} or \code{User-agents} that
 only starts with \code{allow}, \code{disallow} or \code{user-agent},

@@ -68,7 +68,7 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       accepted_missing_colon (warning, line 2)
-      Missing colon was accepted by the Google-compatible parser.
+      Google, Bingbot and AdIdxBot read line 2 as a Disallow rule. Yandex and the package's RFC 9309 matcher do not.
 
 # canonical message: accepted_directive_typo
 
@@ -76,7 +76,7 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       accepted_directive_typo (warning, line 2)
-      Directive spelling is an accepted Google-parser typo variant.
+      Google, Bingbot and AdIdxBot read line 2 as a Disallow rule. Yandex and the package's RFC 9309 matcher do not.
 
 # canonical message: accepted_directive_prefix
 

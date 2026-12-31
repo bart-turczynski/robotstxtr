@@ -158,6 +158,8 @@
 
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
 
+* The validator says which readers recognize a rule or `User-agent` line with a misspelled name or a missing colon (#259).
+
 * `accepted_directive_prefix` and its variants report a key such as `DisallowAITraining`, which Google reads as `Disallow`.
 
 * Body checks report HTML, XML, JSON, compressed and UTF-16 files, and one longer than Google or Claude's fetcher reads (`file_over_size_limit`).
