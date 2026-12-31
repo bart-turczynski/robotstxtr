@@ -46,16 +46,12 @@ test_that("the home page is open to some readers and closed to others", {
     "For Google's matcher and Claude-User, this Allow also opens its folder",
     "'/'. The package's Yandex and RFC 9309 matchers keep it blocked by the",
     "Disallow on line 2. To open it for all of them, add `Allow: /$` to this",
-    "group; to keep it closed, add `Disallow: /*$` to this group."
+    "group."
   ))
-  for (rule in c("Allow: /$", "Disallow: /*$")) {
-    fixed <- paste0(txt, rule, "\n")
-    want <- if (startsWith(rule, "Allow")) "allow" else "disallow"
-    expect_setequal(ix_answers(fixed, "/", readers = ix_every), want)
-    expect_setequal(ix_answers(fixed, "/index.html", readers = ix_every),
-                    "allow")
-    expect_identical(nrow(ix_rows(fixed)), 0L, label = rule)
-  }
+  fixed <- paste0(txt, "Allow: /$\n")
+  expect_setequal(ix_answers(fixed, "/", readers = ix_every), "allow")
+  expect_setequal(ix_answers(fixed, "/x", readers = ix_every), "disallow")
+  expect_identical(nrow(ix_rows(fixed)), 0L)
   adv_none(strsplit(txt, "\n", fixed = TRUE)[[1L]], ix_code)
 })
 
@@ -75,15 +71,13 @@ test_that("Claude-User, which asks for /d/ as /d, gets a rule of its own", {
   two <- ix_body(opens, "Allow: /d/$", "Allow: /d$")
   expect_setequal(ix_answers(two, "/d/", readers = ix_every), "allow")
   adv_none(opens, ix_code)
-  # Here Claude-User is let in anyway, for `/d` is open: no word of it, but the
-  # rule to close the folder is no use to it alone.
-  closes <- c("User-agent: *", "Disallow: /d/", "Allow: /d/index.html")
-  row <- ix_rows(ix_body(closes))
-  expect_match(row$message, paste(
-    "add `Allow: /d/$` to this group; to keep it closed, add",
-    "`Disallow: /d/*$` and `Disallow: /d$` to this group"
-  ), fixed = TRUE)
-  adv_none(closes, ix_code)
+  # Here Claude-User is let in anyway, for `/d` is open: no word of it.
+  bare <- c("User-agent: *", "Disallow: /d/", "Allow: /d/index.html")
+  row <- ix_rows(ix_body(bare))
+  expect_match(row$message, "all of them, add `Allow: /d/$` to this group.",
+               fixed = TRUE)
+  expect_no_match(row$message, "Claude-User")
+  adv_none(bare, ix_code)
 })
 
 test_that("an Allow of another page than the index page is a warning", {
@@ -201,53 +195,75 @@ test_that("folders with the same readers share a row", {
   expect_identical(ix_rows(txt)$line, 3L)
 })
 
-test_that("a folder with a `*` is shown by an example", {
-  lines <- c("User-agent: *", "Disallow: /", "Allow: */index.htm")
-  row <- ix_rows(ix_body(lines))
-  expect_match(row$message, "also opens folders such as '/x/'", fixed = TRUE)
-  # No rule opens them for Claude-User, which sends no `/` at the end.
-  expect_match(row$message, paste(
-    "To open such folders for all of them but Claude-User, add `Allow: */$`",
-    "to this group."
-  ), fixed = TRUE)
-  adv_none(lines, ix_code)
-  # The rule fits a query too, which Google's matcher lets in already.
-  expect_match(row$message, "also opens a URL whose query ends in '/', as this",
-               fixed = TRUE)
-  page <- "/a/b?next=/"
-  expect_identical(ix_answers(ix_body(lines), page)[["google"]], "allow")
-  expect_identical(ix_answers(ix_body(lines), page)[["yandex"]], "disallow")
-  fixed <- ix_answers(ix_body(lines, "Allow: */$"), page)
-  expect_setequal(fixed[names(fixed) != "claude"], "allow")
+test_that("a folder with a `*` is shown by an example, with no advice", {
+  row <- ix_rows(ix_body("User-agent: *", "Disallow: /", "Allow: */index.htm"))
+  expect_identical(row$message, paste(
+    "For Google's matcher, this Allow also opens folders such as '/x/'.",
+    "Claude-User and the package's Yandex and RFC 9309 matchers keep such a",
+    "folder blocked by the Disallow on line 2."
+  ))
 })
 
-test_that("the rule that closes a folder closes nothing else", {
-  close <- "to keep it closed"
-  no <- list(
-    # A shorter Allow opens some of the folder.
-    c("Disallow: /", "Allow: /assets/index.html", "Allow: /*.css$"),
-    c("Disallow: /", "Allow: /index.html", "Allow: /a"),
-    # Google's matcher tries it as `/*/$`, which is shorter than `/long/*$`.
-    c("Disallow: /", "Allow: /long/index.html", "Allow: /*/index.html"),
-    # The folder is blocked, and what is in it is not.
-    c("Disallow: /d/$", "Allow: /d/index.html"),
-    # Not every reader takes these for a Disallow.
-    c("Disalow: /", "Allow: /d/index.html"),
-    c("Disallow /", "Allow: /d/index.html"),
-    # An empty one opens the site to Yandex's matcher.
-    c("Disallow: /", "Allow: /d/index.html", "Disallow:")
-  )
-  for (own in no) {
-    lines <- c("User-agent: *", own)
-    messages <- ix_rows(ix_body(lines))$message
-    expect_gt(length(messages), 0L)
-    expect_no_match(messages, close, label = own[[2L]])
-    adv_none(lines, ix_code)
+test_that("only a folder with a plain path gets advice", {
+  row_for <- function(folder) {
+    ix_rows(ix_body("User-agent: *", "Disallow: /",
+                    sprintf("Allow: %sindex.html", folder)))
   }
-  lines <- c("User-agent: *", "Disallow: /", "Allow: /d/index.html",
-             "Allow: /a", "Allow: /d/more")
-  expect_match(ix_rows(ix_body(lines))$message, close)
-  adv_none(lines, ix_code)
+  plain <- c("/", "/d/", "/a-b_c.d/E9/", "/myindex.html/", "/index.ht/",
+             sprintf("/%s/", strrep("a", 58L)))
+  for (folder in plain) {
+    expect_match(row_for(folder)$message, "To open it for all of them",
+                 label = folder)
+  }
+  other <- c("/*/", "/d*/", "/a%2Fb/", "/a~b/", "/a+b/", "/index.html/",
+             "/d/index.htm/", "/index.htmx/e/",
+             sprintf("/%s/", strrep("a", 59L)))
+  for (folder in other) {
+    row <- row_for(folder)
+    expect_identical(nrow(row), 1L, label = folder)
+    expect_match(row$message, "blocked by the Disallow on line 2[.]$",
+                 label = folder)
+  }
+  # They get a row of their own beside folders with advice.
+  rows <- ix_rows(ix_body("User-agent: *", "Disallow: /",
+                          "Allow: /d/index.html", "Allow: /a%2Fb/index.html"))
+  expect_identical(grepl("To open", rows$message), c(TRUE, FALSE))
+})
+
+test_that("no advice opens or closes more than the folder", {
+  # What `adv_none()` cannot see: each file has a path whose answer a rule for
+  # the folder once changed.
+  files <- list(
+    # Google's matcher takes `Allow: /index.html/$` for an Allow of `/` too.
+    list(c("Disallow: /", "Allow: /index.html/index.html"), "/", FALSE),
+    # `/%64` is `/d`, so it opens all that starts with it.
+    list(c("Disallow: /", "Allow: /directory/index.html", "Allow: /%64"),
+         "/directory/x", TRUE),
+    # Not every reader takes line 2 for a rule.
+    list(c("Disallow:\v/", "Allow: /d/index.html"), "/d/z", TRUE),
+    # A longer Disallow keeps `/ab/` closed for some of them only.
+    list(c("Disallow: /", "Allow: /*/index.html", "Disallow: /ab"), "/ab/",
+         FALSE)
+  )
+  for (file in files) {
+    lines <- c("User-agent: *", file[[1L]])
+    message <- ix_rows(ix_body(lines))$message
+    label <- file[[1L]][[2L]]
+    expect_length(message, 1L)
+    expect_no_match(message, "Disallow: ", fixed = TRUE, label = label)
+    expect_identical(grepl("To open", message), file[[3L]], label = label)
+    if (file[[3L]]) {
+      said <- regmatches(message, gregexpr("(?<=`)Allow: [^`]*(?=`)", message,
+                                           perl = TRUE))[[1L]]
+      fixed <- ix_body(lines, said)
+      folder <- sub("[$]$", "", sub("^Allow: ", "", said[[1L]]))
+      expect_setequal(ix_answers(fixed, folder, readers = ix_every), "allow")
+      expect_identical(ix_answers(fixed, file[[2L]], readers = ix_every),
+                       ix_answers(ix_body(lines), file[[2L]],
+                                  readers = ix_every), label = label)
+      adv_none(lines, ix_code)
+    }
+  }
 })
 
 test_that("a file the readers read apart gets no row", {
@@ -277,7 +293,7 @@ test_that("past its work limit the check says how far it got", {
 
 test_that("robots_validate_full() reads every folder", {
   # More than the limit takes, and one crawler of the group has another group.
-  n <- 90L
+  n <- 200L
   txt <- ix_body("User-agent: foo", "User-agent: bar", "Disallow: /",
                  sprintf("Allow: /d%d/index.html", seq_len(n)), "",
                  "User-agent: bar", "Disallow: /own")

@@ -696,10 +696,10 @@ adv_cases <- list(
   allow_opens_for_some = adv_open_for_all,
   disallow_tied_for_some = adv_open_for_all,
   # "To open it for all of them, add `Allow: /d/$` and `Allow: /d$` to this
-  # group; to keep it closed, add `Disallow: /d/*$` to this group."
+  # group."
   allow_index_opens_folder = function(message, line, file) {
     said <- regmatches(message, gregexpr(
-      "(?<=add |such as )`(Allow|Disallow): [^`]*`( and `[^`]*`)?", message,
+      "(?<=add |such as )`Allow: [^`]*`( and `[^`]*`)?", message,
       perl = TRUE
     ))[[1L]]
     lapply(said, function(text) {

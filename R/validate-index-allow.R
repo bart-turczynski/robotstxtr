@@ -7,8 +7,10 @@
 #
 # The text of a rule only picks the folders to ask about. What the row says of a
 # reader is what that reader answered (index_allow_ask()), for the crawlers of
-# the Allow's group, and so is its advice: each rule it says to add was added,
-# and every reader asked again, Bing's too. The row itself does not name Bing.
+# the Allow's group, and so is its advice, the Allow that opens the folder for
+# every reader: it was added, and every reader asked again, Bing's too. The row
+# itself does not name Bing. For a folder that is not plain it gives the facts
+# alone (index_allow_plain).
 
 # --- Which Allows ------------------------------------------------------------
 
@@ -391,106 +393,45 @@ index_allow_line <- function(asked, blocks, n) {
 
 # --- What to write -----------------------------------------------------------
 
-# The rules that make every reader agree on each folder of `found`: `open` and
-# `close`, how many of index_allow_fix() to add, 0 where none is known to do so,
-# and -1 where the first one opens the folder for all but Claude-User. Two are
-# needed where Claude-User asks for `/d/` as `/d`. Each is tried on the file
-# (index_allow_ask()), first one rule, then two. Without the folders from the
-# first `row` on whose rules did not fit `left`, `past`. `closable`:
-# index_allow_closable().
+# The folders the row gives advice for: `Allow: /d/$` matches the folder alone,
+# for every reader. One with a `*` or a `%` can match more, or less, and
+# Google's matcher takes `Allow: /index.html/$` for an Allow of `/` too.
+index_allow_plain <- "^/(?!(.*/)?index[.]htm)[A-Za-z0-9_./-]*$"
+
+# `open` for each folder of `found`: how many rules of index_allow_fix() open it
+# for every reader, 0 where none is known to. Each is tried on the file
+# (index_allow_ask()), first one rule, then two, which Claude-User can need. A
+# folder over 60 bytes gets none, as the message would cut its rule. Without
+# the folders from the first `row` on whose rules did not fit `left`, `past`.
 index_allow_fixes <- function(table, groups, found, left) {
-  star <- grepl("*", found$folder, fixed = TRUE)
-  short <- nchar(found$folder, "bytes") <= 60L
-  two <- !star & found$folder != "/"
-  ask <- function(type, count, at) {
-    out <- integer(nrow(found))
+  open <- integer(nrow(found))
+  past <- Inf
+  plain <- grepl(index_allow_plain, found$folder, perl = TRUE) &
+    nchar(found$folder, "bytes") <= 60L
+  for (count in 1:2) {
+    at <- which(plain & open == 0L & (count == 1L | found$folder != "/"))
     asked <- lapply(list(
       c("google", "bing", "yandex", "claude", "chatgpt"), "rfc9309"
     ), function(readers) {
       index_allow_ask(table, groups, found[at, , drop = FALSE], readers, left,
-                      added = index_allow_fix(type, found$folder[at], count))
+                      added = index_allow_fix(found$folder[at], count))
     })
-    past <- index_allow_past(asked, found$row[at])
+    past <- min(past, index_allow_past(asked, found$row[at]))
     asked <- do.call(rbind, asked)
-    good <- asked$allowed == (type == "Allow")
-    if (type == "Allow" && count == 1L) {
-      out[at[index_allow_all(asked, asked$reader != "claude", good,
-                             length(at))]] <- -1L
-    }
-    out[at[index_allow_all(asked, TRUE, good, length(at))]] <- count
-    list(count = out, past = past)
+    open[at[index_allow_all(asked, TRUE, asked$allowed, length(at))]] <- count
   }
-  both <- function(type, at) {
-    one <- ask(type, 1L, at)
-    more <- ask(type, 2L, at[one$count[at] < 1L & two[at]])
-    list(count = ifelse(more$count > 0L, more$count, one$count),
-         past = min(one$past, more$past))
-  }
-  open <- both("Allow", which(short))
-  close <- both("Disallow", which(short & !star & found$closable))
-  found$open <- open$count
-  found$close <- close$count
-  past <- min(open$past, close$past)
+  found$open <- open
   structure(found[found$row < past, , drop = FALSE], past = past)
 }
 
-# The first `count` rules of `type` that open or close each `folder`: `/d/$` or
-# `/d/*$`, and `/d$`. A Disallow of `/d/$` would lose a tie with the Allow.
-index_allow_fix <- function(type, folder, count, sep = "\n") {
-  first <- paste0(type, ": ", folder, if (type == "Allow") "$" else "*$")
+# The first `count` rules that open each `folder`: `Allow: /d/$`, and, as
+# Claude-User asks for `/d/` as `/d`, `Allow: /d$`.
+index_allow_fix <- function(folder, count, sep = "\n") {
+  first <- paste0("Allow: ", folder, "$")
   if (count == 1L) {
     return(first)
   }
-  paste0(first, sep, type, ": ", sub("/$", "", folder), "$")
-}
-
-# Whether `Disallow: /d/*$` closes nothing but the folder of each of `found`,
-# for any reader of its group: a Disallow already blocks all that is under it,
-# and no Allow opens some of that and is short enough to lose to the new rule,
-# as Google counts a rule's length or as Yandex does, without `*` and a final
-# `$`.
-# That Disallow is a line of `sure`, those that no reader takes for another
-# (index_allow_sure()): one written `Disalow` is no rule to Yandex. Google's
-# matcher also tries an Allow of `/*/index.html` as `/*/$`, which is shorter.
-# An empty Disallow opens the whole site to Yandex's.
-index_allow_closable <- function(table, groups, found, sure) {
-  rules <- groups$rules
-  allow <- rules$type == "allow" & grepl("^[/*]", rules$value) | rules$empty
-  head <- partial_allow_head(rules$value)
-  full <- nchar(rules$value, "bytes")
-  index <- index_allow_folders(rules)
-  star <- grepl("*", index, fixed = TRUE)
-  full[star] <- nchar(index[star], "bytes") + 1L
-  bare <- nchar(gsub("[*]|[$]$", "", rules$value, useBytes = TRUE), "bytes")
-  exact <- grepl("^[^*]*[$]$", rules$value, useBytes = TRUE)
-  whole <- rules$line %in% sure &
-    grepl("^/[^*$]*[*]*$|^[*]+$", rules$value)
-  prefix <- sub("[*]+$", "", rules$value)
-  of <- rules$group[found$at]
-  near <- lapply(split(table$sets$reads, table$sets$group)[
-    as.character(unique(of))
-  ], function(reads) {
-    lines <- table$rules$line[unique(unlist(table$given[unique(reads)]))]
-    which(allow & rules$line %in% lines)
-  })
-  vapply(seq_len(nrow(found)), function(k) {
-    folder <- found$folder[[k]]
-    size <- nchar(folder, "bytes")
-    if (!any(startsWith(folder, prefix[whole & rules$group == of[[k]]]))) {
-      return(FALSE)
-    }
-    a <- near[[as.character(of[[k]])]]
-    a <- a[full[a] < size + 2L | bare[a] < size]
-    under <- partial_allow_meets(folder, head[a]) &
-      !(exact[a] & !startsWith(head[a], folder))
-    !any(under)
-  }, NA)
-}
-
-# The lines of a file's Disallow rules that are spelled out, with their colon.
-index_allow_sure <- function(parsed) {
-  parsed$line[parsed$type == "disallow" & !parsed$is_typo &
-                !parsed$missing_colon]
+  paste0(first, sep, "Allow: ", sub("/$", "", folder), "$")
 }
 
 # --- The row -----------------------------------------------------------------
@@ -501,9 +442,9 @@ index_allow_sure <- function(parsed) {
 # names another page than the index page, as its author may not know that it
 # opens the folder. `claude`: Claude-User reads the file. `budget` bounds the
 # work (index_allow_limits()). The folders are read in line order, some at a
-# time: twice as many each time, but no more that Google's matcher opens than
-# the RFC 9309 matcher can still be asked about, eight questions for each. Past
-# the limit the "stopped" attribute holds slash_stop()'s counts.
+# time: twice as many each time, but no more that Google's matcher opens than an
+# eighth of the questions the RFC 9309 matcher can still be asked. Past the
+# limit the "stopped" attribute holds slash_stop()'s counts.
 index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
   groups <- slash_groups(doc$groups)
   rules <- groups$rules
@@ -514,7 +455,6 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
   }
   found$row <- seq_len(n)
   left <- index_allow_limits(budget)
-  sure <- index_allow_sure(doc$parsed)
   table <- index_allow_readers(doc, groups, unique(rules$group[found$at]),
                                claude, left$rows)
   kept <- list()
@@ -522,7 +462,7 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
   size <- 50
   past <- Inf
   while (from <= n && is.infinite(past)) {
-    some <- index_allow_batch(table, groups, found, from, size, left, sure)
+    some <- index_allow_batch(table, groups, found, from, size, left)
     kept <- c(kept, list(some$found))
     from <- some$from
     past <- some$past
@@ -538,7 +478,7 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
 # The folders of `found` that get a row, of at most `size` from the one `from`
 # on, as list(found, from, past): where the next batch starts, and the first
 # folder that did not fit `left`, or Inf.
-index_allow_batch <- function(table, groups, found, from, size, left, sure) {
+index_allow_batch <- function(table, groups, found, from, size, left) {
   until <- min(nrow(found), from + size - 1)
   some <- found[seq(from, until), , drop = FALSE]
   near <- index_allow_near(table, some$path)
@@ -553,7 +493,6 @@ index_allow_batch <- function(table, groups, found, from, size, left, sure) {
   some <- index_allow_split(near, groups, some, left)
   past <- min(past, attr(some, "past"))
   some <- index_allow_once(table, groups, some, left$told)
-  some$closable <- index_allow_closable(table, groups, some, sure)
   some <- index_allow_fixes(near, groups, some, left)
   past <- min(past, attr(some, "past"))
   list(found = some[some$row < past, , drop = FALSE], from = until + 1L,
@@ -581,7 +520,7 @@ index_allow_rows <- function(rules, found) {
   found$line <- rules$line[found$at]
   found$star <- grepl("*", found$folder, fixed = TRUE)
   id <- paste(rules$group[found$at], found$odd, found$opens, found$blocks,
-              found$by, found$star, found$open, found$close, sep = "\n")
+              found$by, found$star, found$open, sep = "\n")
   by <- split(seq_len(nrow(found)), factor(id, unique(id)))
   data.frame(
     line = found$line[vapply(by, `[[`, 0L, 1L)],
@@ -650,36 +589,19 @@ index_allow_message <- function(found, value, cap = 5L) {
 }
 
 # The sentence on what to write for the folder of `first`, the first of a row's,
-# or of `one`; "" where nothing is known to make the readers agree.
+# or of `one`; "" where nothing is known to open it for every reader.
 index_allow_advice <- function(first, one) {
-  if (first$open == 0L && first$close == 0L) {
+  if (first$open == 0L) {
     return("")
   }
-  shown <- partial_allow_shown(first$path)
-  rule <- function(type, count) {
-    text <- index_allow_fix(type, first$folder, abs(count), "` and `")
-    sprintf("add %s to this group%s", sprintf(
-      if (one) "`%s`" else "rules such as `%s`", text
-    ), if (count == 2L) {
-      sprintf(" (Claude-User asks for %s without its last '/')", shown)
-    } else "")
-  }
-  it <- if (!one) "the folders" else if (first$star) "such folders" else "it"
-  open <- if (first$open != 0L) {
-    sprintf("To open %s for all of them%s, %s", it,
-            if (first$open < 0L) " but Claude-User" else "",
-            rule("Allow", first$open))
-  }
-  close <- if (first$close != 0L) {
-    sprintf("%s keep %s closed, %s", if (is.null(open)) "To" else "to",
-            it, rule("Disallow", first$close))
-  }
-  paste0(
-    " ", paste(c(open, close), collapse = "; "), ".",
-    if (first$star && !is.null(open)) {
-      paste(" That rule also opens a URL whose query ends in '/', as this",
-            "Allow does for Google's matcher now.")
-    }
+  sprintf(
+    " To open %s for all of them, add %s`%s` to this group%s.",
+    if (one) "it" else "the folders", if (one) "" else "rules such as ",
+    index_allow_fix(first$folder, first$open, "` and `"),
+    if (first$open == 2L) {
+      sprintf(" (Claude-User asks for %s without its last '/')",
+              partial_allow_shown(first$path))
+    } else ""
   )
 }
 

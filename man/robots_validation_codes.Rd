@@ -843,11 +843,12 @@ cut at \code{max_bytes}. \cr
 \code{allow_index_opens_folder} \tab warning or info \tab
 An \code{Allow} of an index page (\code{Allow: /d/index.html}) also opens
 its folder \code{/d/} for Google's matcher, and the package's Yandex or
-RFC 9309 matcher or Claude-User blocks that folder. A warning where the pattern is not the index page
-alone (\code{/d/index.html.bak}, \code{/d/index.html?x=1}), as Google's
-matcher does this whatever follows \code{index.htm}; else info. The
-message names the readers on each side, and the rules that make them
-agree, open or closed, where some do. Not reported where the group has an
+RFC 9309 matcher or Claude-User blocks that folder. A warning where the
+pattern is not the index page alone (\code{/d/index.html.bak},
+\code{/d/index.html?x=1}), as Google's matcher does this whatever
+follows \code{index.htm}; else info. The message names the readers on
+each side and, for a folder with a plain path, the Allow that opens it
+for all of them. Not reported where the group has an
 Allow of the folder itself (\code{/d/}, \code{/d/$}). One row per group
 for the folders that the same readers open and block, on the first such
 Allow, listing five at most, then a count. Past a fixed amount of work, as
@@ -1933,13 +1934,13 @@ folder by this Allow for every name of the group it is asked for, and the
 RFC 9309 matcher, asked for the same names but Google's own crawlers, and
 Yandex's where they block it for all of theirs. Claude-User is named where it
 follows the group, and ChatGPT-User only where the group names
-\code{OAI-SearchBot}. The row does not speak of Bing. Each rule the row says to add
-was tried first: with it, every reader of the group's crawlers gives the
-folder the same answer, Bing's included, unless the row says that Claude-User
-does not. Claude-User asks for \verb{/d/} as \verb{/d}, so it can need a second rule. A
-Disallow is offered only where it closes nothing else that was open, except
-the folder's URL without its last \code{/}. An Allow for folders written with a
-\code{*} also opens a URL whose query ends in \code{/}, and the row says so.
+\code{OAI-SearchBot}. The row does not speak of Bing. It says what to add to open
+the folder for every reader, \verb{Allow: /d/$}, only where the folder has at most
+60 characters, each a letter, a digit, \code{-}, \verb{_}, \code{.} or \code{/}, and no part that
+starts with \code{index.htm}. The rule was tried first: with it, every reader of
+the group's crawlers opens the folder, Bing's included. Claude-User asks for
+\verb{/d/} as \verb{/d}, so it can need a second rule, \verb{Allow: /d$}, which opens \verb{/d}
+for the others too. For any other folder the row gives no advice.
 
 \code{rule_query_parameter_valueless} reads a non-empty Disallow whose
 canonical value is led by \code{/} or \code{*} and ends in a parameter name
