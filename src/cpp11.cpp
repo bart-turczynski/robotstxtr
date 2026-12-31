@@ -89,6 +89,13 @@ extern "C" SEXP _robotstxtr_robotstxtr_batch_body_groups_(SEXP bodies) {
     return cpp11::as_sexp(robotstxtr_batch_body_groups_(cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(bodies)));
   END_CPP11
 }
+// rfc9309_binding.cpp
+cpp11::writable::list robotstxtr_rfc9309_match_(cpp11::list tokens, cpp11::list rules, cpp11::strings texts, cpp11::list targets, cpp11::integers rows, cpp11::doubles work);
+extern "C" SEXP _robotstxtr_robotstxtr_rfc9309_match_(SEXP tokens, SEXP rules, SEXP texts, SEXP targets, SEXP rows, SEXP work) {
+  BEGIN_CPP11
+    return cpp11::as_sexp(robotstxtr_rfc9309_match_(cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(tokens), cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(rules), cpp11::as_cpp<cpp11::decay_t<cpp11::strings>>(texts), cpp11::as_cpp<cpp11::decay_t<cpp11::list>>(targets), cpp11::as_cpp<cpp11::decay_t<cpp11::integers>>(rows), cpp11::as_cpp<cpp11::decay_t<cpp11::doubles>>(work)));
+  END_CPP11
+}
 // yandex_matcher_binding.cpp
 cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids, cpp11::strings agents, cpp11::list targets);
 extern "C" SEXP _robotstxtr_robotstxtr_checked_batch_(SEXP bodies, SEXP ids, SEXP agents, SEXP targets) {
@@ -127,6 +134,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_robotstxtr_robotstxtr_google_eval_batch_",           (DL_FUNC) &_robotstxtr_robotstxtr_google_eval_batch_,           2},
     {"_robotstxtr_robotstxtr_google_request_target_",       (DL_FUNC) &_robotstxtr_robotstxtr_google_request_target_,       1},
     {"_robotstxtr_robotstxtr_matching_line_text_",          (DL_FUNC) &_robotstxtr_robotstxtr_matching_line_text_,          3},
+    {"_robotstxtr_robotstxtr_rfc9309_match_",               (DL_FUNC) &_robotstxtr_robotstxtr_rfc9309_match_,               6},
     {"_robotstxtr_robotstxtr_validation_parse_",            (DL_FUNC) &_robotstxtr_robotstxtr_validation_parse_,            1},
     {NULL, NULL, 0}
 };

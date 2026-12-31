@@ -56,9 +56,10 @@ rfc_reading <- function(point, reading, ...) {
 }
 rfc_trigger <- function(point, ...) {
   fault(paste0("rfc-t-", point), paste0("4: the trigger of `", point, "`"),
-        c("    triggers = triggers[points]\n",
-          paste0("    triggers = replace(triggers[points], \"", point,
-                 "\", FALSE)\n")), ...)
+        c("    group$evaluations[[full]] <- done\n",
+          paste0("    done$fired <- bitwAnd(done$fired, bitwNot(",
+                 "rfc9309_point_set_v1(\"", point, "\")))\n",
+                 "    group$evaluations[[full]] <- done\n")), ...)
 }
 
 rfc_probes <- list(
@@ -213,28 +214,11 @@ rfc_faults <- do.call(in_file, c(list("rfc9309", rfc_file), rfc_points, list(
           "  if (any(stage$rule_group %in% own)) {\n"),
         probe(star("Disallow: /a", "User-agent: FooBot"), "/a")),
   fault("rfc-no-match", "4.7: a URL that no rule matches is allowed",
-        c("answer(\"allow\", \"default_allow\")",
-          "answer(\"disallow\", \"default_allow\")"),
+        c("  allow <- allows >= disallows\n",
+          "  allow <- allows >= disallows & allows > -Inf\n"),
         probe(star("Disallow: /a"), "/b")),
-  fault("rfc-star-empty", "4.7: `*` matches an empty run",
-        c("      count <- cummax(reached)\n",
-          paste0("      count <- cummax(reached)\n      if (length(at) > 1L) {",
-                 "\n        at <- at[-1L]\n        count <- count[-1L]\n",
-                 "      }\n")),
-        probe(star("Disallow: /a*b"), "/ab")),
-  fault("rfc-star-slash", "4.7: `*` matches any run, a `/` included",
-        c("      count <- cummax(reached)\n",
-          paste0("      count <- cummax(reached)\n      wall <- which(",
-                 "octets[at[at < end]] == as.raw(0x2F))\n      ",
-                 "if (length(wall) > 0L) {\n        at <- ",
-                 "at[seq_len(wall[[1L]])]\n        count <- ",
-                 "count[seq_len(wall[[1L]])]\n      }\n")),
-        probe(star("Disallow: /a*b"), "/a/b")),
-  fault("rfc-final-dollar", "4.7: a final `$` ends the match",
-        c("      count <- count[at == end]\n      at <- at[at == end]\n", ""),
-        probe(star("Disallow: /a$"), "/ab")),
   fault("rfc-query", "4.7: the query takes part",
-        c("  c(path, parts$query)", "  path"),
+        c("cut(\"(?s)#.*+\"", "cut(\"(?s)[?#].*+\""),
         probe(star("Disallow: /a?x"), "/a?x")),
   fault("rfc-non-ascii", "4.7: a raw non-ASCII octet equals its escape",
         c("    nonascii = rfc9309_pct_v1(v),",
@@ -260,16 +244,33 @@ rfc_faults <- do.call(in_file, c(list("rfc9309", rfc_file), rfc_points, list(
           "      rawToChar(key_bytes)"),
         probe("user-agent: *\nDISALLOW: /a\n", "/a")),
   fault("rfc-robots-txt", "4.6: `/robots.txt` is always allowed",
-        c("  if (identical(stage$target, \"/robots.txt\") ||", "  if (FALSE ||"),
+        c("  stage$robots_txt |\n", "  FALSE |\n"),
         probe(star("Disallow: /"), "/robots.txt")),
   fault("rfc-longest", "4.6: the most octets win",
-        c("    return(top_a$score > top_d$score)",
-          "    return(top_a$score < top_d$score)"),
+        c("  allow <- allows >= disallows\n",
+          "  allow <- allows <= disallows\n"),
         probe(star("Disallow: /a", "Allow: /ab"), "/ab")),
   fault("rfc-first-line", "4.6: of equal rules, the first is reported",
-        c("stage$rules[[row[[1L]]]]", "stage$rules[[row[[length(row)]]]]"),
+        c("         match(seq_len(stage$n), row[top])\n",
+          paste0("         length(top) + 1L - ",
+                 "match(seq_len(stage$n), rev(row[top]))\n")),
         probe(star("Disallow: /a*", "Disallow: /a"), "/a"))
 )))
+rfc_match_faults <- in_file("rfc9309", "src/rfc9309_binding.cpp",
+  fault("rfc-star-empty", "4.7: `*` matches an empty run",
+        c("      if (star_by_unit_ && !target_.unit_start[at]) continue;\n",
+          paste0("      if (star_by_unit_ && !target_.unit_start[at]) continue;",
+                 "\n      if (at == first && first < end_) continue;\n")),
+        probe(star("Disallow: /a*b"), "/ab")),
+  fault("rfc-star-slash", "4.7: `*` matches any run, a `/` included",
+        c("      next_count_.push_back(most);\n",
+          paste0("      next_count_.push_back(most);\n",
+                 "      if (at < end_ && octets_[at] == '/') break;\n")),
+        probe(star("Disallow: /a*b"), "/a/b")),
+  fault("rfc-final-dollar", "4.7: a final `$` ends the match",
+        c("    if (at_.back() != end_) {\n", "    return;\n    if (true) {\n"),
+        probe(star("Disallow: /a$"), "/ab"))
+)
 # --- google ------------------------------------------------------------------
 
 typo <- function(spelling, key) {
@@ -1137,7 +1138,7 @@ google_body_faults <- in_file("google", "R/body-decode.R",
         probe(bytes("User-agent: *\nDisallow: /a", hex("00"), "b\n"), "/a"))
 )
 
-matcher_faults <- c(rfc_faults, google_faults,
+matcher_faults <- c(rfc_faults, rfc_match_faults, google_faults,
                     google_body_faults, bing_faults, yandex_faults)
 names(matcher_faults) <- vapply(matcher_faults, `[[`, "", "id")
 stopifnot(!anyDuplicated(names(matcher_faults)))

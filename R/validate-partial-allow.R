@@ -185,20 +185,19 @@ partial_allow_read <- function(reader, bodies, k, path, token) {
   if (reader == "rfc9309") {
     # Its adapter also weighs every other reading of RFC 9309 for each row,
     # which these answers do not need.
-    p <- rfc9309_reading_p_v1()
     shared <- lapply(bodies, rfc9309_body_context_v1)
-    found <- lapply(seq_along(url), function(i) {
-      own <- shared[[k[[i]]]]
-      rfc9309_evaluate_v1(
-        rfc9309_context_v1(own$body, url[[i]], token[[i]], own), p
-      )
-    })
-    return(list(
-      allowed = vapply(found, function(x) x$decision == "allow", NA),
-      line = vapply(found, function(x) {
-        if (is.null(x$match)) NA_integer_ else as.integer(x$match$line)
+    target <- rfc9309_request_targets_v1(url)
+    allowed <- logical(length(url))
+    line <- integer(length(url))
+    for (at in split(seq_along(url), paste(k, token))) {
+      found <- rfc9309_answers_at_p_v1(shared[[k[[at[[1L]]]]]], target[at],
+                                       token[[at[[1L]]]])
+      allowed[at] <- found$allow
+      line[at] <- vapply(found$rule, function(rule) {
+        if (is.null(rule)) NA_integer_ else rule$line
       }, 0L)
-    ))
+    }
+    return(list(allowed = allowed, line = line))
   }
   read <- switch(reader, google = match_google_batch_v1,
                  bing = match_bing_v1, yandex = match_yandex_v1)
