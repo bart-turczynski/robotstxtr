@@ -365,8 +365,8 @@ test_that("Yandex: which names are a crawler's own, and which name wins", {
            "YandexAdditionalBot/1", "YandexAdditionalBot/1.0")
   expect_identical(mr_each(body, c(own, "*"), "/a", "yandex", extra),
                    list(D = own, A = "*"))
-  expect_identical(mr_letter(mr_rows(sub("<line>", "*", body), "/a", "yandex",
-                                     "FooBot")), "D")
+  expect_identical(mr_each(body, "*", "/a", "yandex", "FooBot"),
+                   list(D = "*", A = character()))
   # The longest name wins alone.
   for (pair in list(c("YandexBot", "Yandex", "YandexBot"),
                     c("YandexAdditionalBot/1.0", extra, extra))) {
