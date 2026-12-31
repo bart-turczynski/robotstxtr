@@ -1199,7 +1199,12 @@ NULL
 #'     speak of another crawler, such as Bing's, whose matcher in this package
 #'     reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
 #'     observed to fetch no page of a site whose file is over 500,000 bytes, so
-#'     above that size no row says what it may fetch. One per file. Not
+#'     above that size no row says what it may fetch. No
+#'     \code{wildcard_disallows_not_inherited},
+#'     \code{allow_reopens_wildcard_disallow},
+#'     \code{named_group_not_obeyed}, \code{user_agent_product_name},
+#'     \code{bing_rule_raw_non_ascii} or \code{rule_end_anchor_query} row says
+#'     to add lines that could take the file past that size. One per file. Not
 #'     reported for an HTML body in the default view, whose rows name the
 #'     readers of each line. \cr
 #'   \code{body_truncated} \tab warning \tab
@@ -1431,8 +1436,10 @@ NULL
 #' no `*` Disallow outranks has to be removed (the longest rule wins, and an
 #' Allow wins a tie; RFC 9309 section 2.2.2). There is no such advice where the
 #' group names another crawler too, where a parser groups its User-agent lines
-#' another way, where more than ten paths or Allows would have to be named, or
-#' past a fixed amount of work in a very large file.
+#' another way, where the repeated lines could take the file past the smallest
+#' size limit of a reader (`file_over_size_limit`), where more than ten paths
+#' or Allows would have to be named, or past a fixed amount of work in a very
+#' large file.
 #'
 #' The three wildcard codes name each crawler by its value as written. When
 #' Google's matcher cuts that value (`Peer39_Crawler`, read as `Peer`), the
@@ -4863,10 +4870,12 @@ user_agent_near_miss_rows <- function(groups, raw_lines, bytes, read,
 # left out: Google's value ends there, and it is not all that was written.
 # One row per group, on its first such line: user_agent_duplicate_in_group
 # says of a repeat that it can be deleted. On a body cut at max_bytes
-# (`truncated`) the rest may name ClaudeBot, which the advice says.
+# (`truncated`) the rest may name ClaudeBot, which the advice says. No row
+# says to add a line where the file, of `size` bytes, could pass a reader's size
+# limit with those of all rows added (lines_fit_size_limits(), #229).
 user_agent_product_name_rows <- function(agents, raw_lines,
                                          near_miss = integer(),
-                                         truncated = FALSE) {
+                                         truncated = FALSE, size = 0L) {
   # Matched as bytes: a value need not be valid text.
   letters_only <- !agents$hidden &
     grepl("^[A-Za-z]+$", agents$value, perl = TRUE, useBytes = TRUE)
@@ -4887,14 +4896,17 @@ user_agent_product_name_rows <- function(agents, raw_lines,
     return(ai_training_rows())
   }
   crawler <- agents$line[names_it("claudebot")]
+  fits <- lines_fit_size_limits(size, rep("User-agent: ClaudeBot",
+                                          length(line)))
   check_rows(
     "user_agent_product_name", line,
     paste0(
-      "`Claude` is a product name; the crawler is called `ClaudeBot`. ",
+      "`Claude` is a product name; the crawler is called `ClaudeBot`.",
       if (length(crawler) > 0L) {
-        sprintf("The file also names `ClaudeBot`, at line %d.", crawler[[1L]])
-      } else {
+        sprintf(" The file also names `ClaudeBot`, at line %d.", crawler[[1L]])
+      } else if (fits) {
         paste0(
+          " ",
           if (truncated) {
             paste0("The body was cut at max_bytes, so check first that the ",
                    "rest does not name it. ")
@@ -5702,14 +5714,23 @@ ai_reader_tokens <- function() {
 #   google_agent_literal() of the User-agent lines.
 # Each is a pass over the lines and rules, so linear in both. A cut body is
 # skipped by the caller: a line past the cut could name the missing token.
-ai_reader_group_diagnostics <- function(groups, literal) {
+# named_group_not_obeyed says to add no line where the file, of `size` bytes and
+# lines of `line_bytes`, could pass a reader's size limit with them
+# (chatgpt_advice_fits(), #229).
+ai_reader_group_diagnostics <- function(groups, literal, size = 0L,
+                                        line_bytes = integer()) {
   all_agents <- groups$agents
   agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
                        drop = FALSE]
   search_groups <- unique(agents$group[agents$key == "oai-searchbot"])
   found <- c(
     list(ai_training_rows(),
-         chatgpt_user_group_row(agents, search_groups, any(all_agents$global))),
+         chatgpt_user_group_row(
+           agents, search_groups, any(all_agents$global), function(n) {
+             chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
+                                 line_bytes)
+           }
+         )),
     if (length(search_groups) == 0L) {
       list(chatgpt_wildcard_group_row(groups, agents))
     },
@@ -5728,7 +5749,8 @@ ai_reader_group_row <- function(line, severity, code, message) {
 
 # named_group_not_obeyed: the ChatGPT-User groups, by the first line of each,
 # beside no OAI-SearchBot line (`search_groups` names one). NULL for none.
-chatgpt_user_group_row <- function(agents, search_groups, has_star) {
+# `fits`, given the number of these groups: may the row say to add lines?
+chatgpt_user_group_row <- function(agents, search_groups, has_star, fits) {
   chatgpt <- which(agents$key == "chatgpt-user")
   chatgpt <- chatgpt[!duplicated(agents$group[chatgpt]) &
                        !agents$group[chatgpt] %in% search_groups]
@@ -5780,15 +5802,29 @@ chatgpt_user_group_row <- function(agents, search_groups, has_star) {
       paste(
         paste0(
           "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its ",
-          "page fetches follow only a group naming `OAI-SearchBot`. To ",
-          "restrict them, name `OAI-SearchBot` in this group; its rules ",
-          "then also apply ", effect
+          "page fetches follow only a group naming `OAI-SearchBot`.",
+          if (fits(length(chatgpt))) {
+            paste0(" To restrict them, name `OAI-SearchBot` in this group; ",
+                   "its rules then also apply ", effect)
+          }
         ),
         other_way
       ),
       count
     )
   )
+}
+
+# Whether each of `n` ChatGPT-User groups can take a line that names
+# OAI-SearchBot and, where no group names it yet (`leaves_star`), every
+# `User-agent: *` rule (lines_fit_size_limits()).
+chatgpt_advice_fits <- function(n, groups, leaves_star, size, line_bytes) {
+  star <- groups$groups$group[groups$groups$global]
+  rules <- groups$rules[leaves_star & groups$rules$group %in% star, ]
+  each <- c(nchar("User-agent: OAI-SearchBot"),
+            repeated_rule_bytes(rules, line_bytes))
+  # The groups' lines counted as one, with the line ends between them.
+  lines_fit_size_limits(size, bytes = n * sum(each + 2) - 2)
 }
 
 # wildcard_group_not_obeyed, for a file where no group names OAI-SearchBot:
@@ -8517,11 +8553,14 @@ joined_no_end_sentence <- function(bing_unread, unread, bing_tested) {
 # `as_google` as in wildcard_reopened_read(). Where asking them would take too
 # much work, or one of the comparisons with Google's matcher more than `most`
 # (wildcard_read_cost()), the "stopped" attribute holds slash_stop()'s counts.
+# `size` and `line_bytes` as in wildcard_advice_known().
 wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                                              obeyed = NULL,
                                              who = NULL, reopens = NULL,
                                              as_google = FALSE,
-                                             most = 6e7, views = NULL) {
+                                             most = 6e7, views = NULL,
+                                             size = 0L,
+                                             line_bytes = integer()) {
   rules <- groups$rules
   # An empty key (a global line, or one led by a byte outside [A-Za-z_-])
   # names no crawler. The AI-training policy token is no crawler either, and
@@ -8635,7 +8674,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   remaining <- wildcard_remaining(losers, lost, reopened, global)
   # Advice is an extra on a row: it gets a small share of the work (#152).
   known <- wildcard_advice_known(rules, groups, global, star_rules, views,
-                                 !as_google, most / 120)
+                                 !as_google, most / 120, size, line_bytes)
   build <- function(losers) {
     rows <- c(
       wildcard_disallow_rows(losers, lost$sets, known),
@@ -13104,9 +13143,13 @@ end_anchor_message <- function(value, line, cap, pair = 1L, fix = NULL) {
     return(paste0(text, end_anchor_fix_sentence(value, line, fix, cap)))
   }
   k <- utils::head(seq_along(value), cap)
-  empty <- all(endsWith(value, "?$"))
+  ends_empty <- endsWith(value, "?$")
+  empty <- all(ends_empty)
   lead <- if (empty) {
     "These Disallows block only the URL with an empty query: "
+  } else if (any(ends_empty)) {
+    paste0("Each of these Disallows blocks a URL but not the same path with ",
+           "a query that has a value: ")
   } else {
     "These Disallows block a path but not the same path with a query added: "
   }

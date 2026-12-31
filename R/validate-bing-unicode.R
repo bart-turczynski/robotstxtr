@@ -124,12 +124,16 @@ bing_crawlers_prefix <- function(key, crawlers, separator = as.raw(0x3a)) {
 # `crawlers` as in bing_unicode_rule_diagnostic(). `readers` names the recorded
 # Bing crawlers that apply the rule (bing_rule_readers()). `twin`: its group
 # also holds the rule's escaped form (bing_escaped_twins()), which changes the
-# advice from adding it to keeping both.
+# advice from adding it to keeping both. The row's text is `message`, then
+# `advice`; `added` is the length of the line the advice adds, 0 for none
+# (report_bing_unicode()).
 bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin) {
   chars <- raw_character_listing(raw$value, raw$offset)
   key <- bing_rule_key(raw$bytes, raw$colon)
+  directive <- bing_rule_directive(key, crawlers)
+  advice <- bing_raw_rule_advice(raw$value, twin, chars$escape)
   list(
-    directive = bing_rule_directive(key, crawlers),
+    directive = directive,
     message = paste0(
       bing_crawlers_prefix(key, crawlers, raw$bytes[[raw$colon]]),
       "For ", paste(readers, collapse = " and "), ", the package's Bing ",
@@ -137,17 +141,26 @@ bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin) {
       "carry its non-ASCII characters raw, not percent-encoded: raw ",
       chars$listed, ". Bing's tester did the same for a raw Cyrillic ",
       "rule, and matched an escaped rule only to the identically escaped ",
-      "URL. ", bing_raw_rule_advice(raw$value, twin, chars$escape)
-    )
+      "URL."
+    ),
+    advice = advice$text,
+    added = if (advice$adds) {
+      # Each octet outside ASCII takes three as an escape.
+      max(raw$size, nchar(directive) + 2 + length(raw$value)) +
+        2 * sum(raw$value >= as.raw(0x80))
+    } else {
+      0
+    }
   )
 }
 
 # The rule on a line, for bing_raw_rule_diagnostic(): its `bytes` up to a `#`,
 # where its key ends (`colon`), its `value`, trimmed, and the bytes before that
-# (`offset`). NULL for one that gets no row: only a well-formed UTF-8 value led
-# by `/` or `*`, without a NUL, as yandex_unicode_rule_diagnostic() reads it,
-# does, since a rule that matches no URL for another reason gets none. Same
-# line grammar as bing_unicode_rule_diagnostic().
+# (`offset`), and the `size` of the whole line. NULL for one that gets no row:
+# only a well-formed UTF-8 value led by `/` or `*`, without a NUL, as
+# yandex_unicode_rule_diagnostic() reads it, does, since a rule that matches no
+# URL for another reason gets none. Same line grammar as
+# bing_unicode_rule_diagnostic().
 bing_raw_rule <- function(line_bytes) {
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
@@ -165,14 +178,16 @@ bing_raw_rule <- function(line_bytes) {
         !validation_utf8_line(value)) {
     return(NULL)
   }
-  list(bytes = bytes, colon = colon, value = value, offset = kept[[1L]] - 1L)
+  list(bytes = bytes, colon = colon, value = value, offset = kept[[1L]] - 1L,
+       size = length(line_bytes))
 }
 
 # The advice for a raw rule: `escape` spells its escaped form, and `twin`
-# says the group holds that form already.
+# says the group holds that form already. As `text`, and `adds`, whether it says
+# to add a line.
 bing_raw_rule_advice <- function(value, twin, escape) {
   caution <- rule_unicode_caution(value)
-  if (!is.null(caution)) {
+  text <- if (!is.null(caution)) {
     paste0(if (twin) "The group also holds the escaped form. ", caution)
   } else if (twin) {
     sprintf(paste0("The group also holds the escaped form (%s): keep ",
@@ -183,6 +198,7 @@ bing_raw_rule_advice <- function(value, twin, escape) {
                    "the raw one: each form matches only its own ",
                    "spelling."), escape)
   }
+  list(text = text, adds = is.null(caution) && !twin)
 }
 
 # The lines only Bing's own crawlers apply as rules, for a misspelled field

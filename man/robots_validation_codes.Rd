@@ -1084,7 +1084,12 @@ codes above read the lines up to there and no later one, also where they
 speak of another crawler, such as Bing's, whose matcher in this package
 reads the whole file. Yandex documents a limit of 500 KB. Claude-User was
 observed to fetch no page of a site whose file is over 500,000 bytes, so
-above that size no row says what it may fetch. One per file. Not
+above that size no row says what it may fetch. No
+\code{wildcard_disallows_not_inherited},
+\code{allow_reopens_wildcard_disallow},
+\code{named_group_not_obeyed}, \code{user_agent_product_name},
+\code{bing_rule_raw_non_ascii} or \code{rule_end_anchor_query} row says
+to add lines that could take the file past that size. One per file. Not
 reported for an HTML body in the default view, whose rows name the
 readers of each line. \cr
 \code{body_truncated} \tab warning \tab
@@ -1318,8 +1323,10 @@ Disallow can take a \code{*} Allow with it: with \verb{Disallow: /wp-admin/} alo
 no \code{*} Disallow outranks has to be removed (the longest rule wins, and an
 Allow wins a tie; RFC 9309 section 2.2.2). There is no such advice where the
 group names another crawler too, where a parser groups its User-agent lines
-another way, where more than ten paths or Allows would have to be named, or
-past a fixed amount of work in a very large file.
+another way, where the repeated lines could take the file past the smallest
+size limit of a reader (\code{file_over_size_limit}), where more than ten paths
+or Allows would have to be named, or past a fixed amount of work in a very
+large file.
 
 The three wildcard codes name each crawler by its value as written. When
 Google's matcher cuts that value (\code{Peer39_Crawler}, read as \code{Peer}), the

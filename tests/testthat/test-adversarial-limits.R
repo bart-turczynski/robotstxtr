@@ -621,3 +621,21 @@ test_that("validator handles many distinct crawlers and sitemaps in bound", {
     expect_identical(v$documents$sitemap_directives, 400L)
   })
 })
+
+test_that("the rfc9309 matcher refuses a target too long to count (#232)", {
+  match_sized <- function(size) {
+    robotstxtr_rfc9309_match_(
+      tokens = list(op = 0L, text = 1L, path = "/a", separator = "/a",
+                    query = "/a", texts = "/a"),
+      rules = list(first = 1L, size = 1L, folds = FALSE),
+      targets = list(octets = charToRaw("/ab"), first = 1L, size = size,
+                     path = 3L, unit_start = logical()),
+      rows = list(target = 1L, work = 0, enough = Inf)
+    )
+  }
+  expect_identical(match_sized(3L)$consumed, 2L)
+  # A longer one has no integer size, so it comes as NA.
+  for (size in c(.Machine$integer.max, NA_integer_)) {
+    expect_error(match_sized(size), "2^31 - 1 octets or more", fixed = TRUE)
+  }
+})

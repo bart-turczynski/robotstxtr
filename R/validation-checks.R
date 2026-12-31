@@ -379,6 +379,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   }
   bytes <- doc$bytes
   raw_lines <- doc$raw_lines
+  # The size of the file, for the rows that say to add lines to it.
+  size <- length(doc$stored_bytes)
   groups <- doc$groups
   views <- doc$views
   has_bom <- doc$has_bom
@@ -436,7 +438,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # `Claude`, a product name and not a crawler's (#55).
   run_check("user_agent_product_name", check_frame(
     user_agent_product_name_rows(agents, raw_lines, near_miss$line,
-                                 truncated = body_truncated)
+                                 truncated = body_truncated, size = size)
   ))
   # The AI-training policy token (ROBO-kzyfejcv).
   run_check("ai_training", check_frame(ai_training_diagnostics(
@@ -461,7 +463,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       obeyed = own_bing_lines(doc, own), who = own$named$who,
       reopens = function(...) reader_reopens(doc, own, ...),
       as_google = length(nul_lines) > 0L, most = max(budget, 6e7),
-      views = views
+      views = views, size = size, line_bytes = lengths(raw_lines)
     )
   }
   # A line a join, cut, hidden-directive or inheritance report owns is
@@ -531,7 +533,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   run_check("ai_reader_groups", check_frame(
     ai_reader_group_diagnostics(groups, literal = function(tokens) {
       google_agent_literal(raw_lines[agents$line], agents, doc$parsed, tokens)
-    })
+    }, size = size, line_bytes = lengths(raw_lines))
   ))
   # A Disallow query holding `/`, which Claude-User reads as `%2F`
   # (ROBO-zhoqyxnx). A Disallow an identical Allow ties does not count. The
@@ -612,7 +614,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # row names no line to add (ROBO-yhkaugan).
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
     groups, written = written, budget = budget, nul_cut = nul_cut,
-    own = own, size = length(doc$stored_bytes)
+    own = own, size = size
   )))
   # An Allow that ends in `$` under a full block, which opens its path without a
   # query only (#41).
