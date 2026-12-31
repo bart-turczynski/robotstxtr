@@ -344,7 +344,8 @@ whatever its measured frequency.
   evidence adds rows to the evidence, not codes.
   - R1, `named_group_not_obeyed`: warning.
   - R2, `wildcard_group_not_obeyed`: warning when the `*` group has
-    `Disallow: /`; info when `*` restricts only some paths.
+    `Disallow: /`; info when `*` restricts only some paths. Since #235 it
+    also names the other crawlers that never follow `*`, for `Disallow: /`.
   - R6, widened to `agent_family_partial`: info. A file names some of a
     vendor's tokens (training, search, user-triggered, or a control token
     such as `Google-Extended`) and not the others; the row lists each sibling

@@ -684,7 +684,12 @@ warning when a \code{*} group has \code{Disallow: /}, info when it
 restricts only some paths. Labeled inferred when the file names a
 crawler other than \code{ChatGPT-User}, \code{GPTBot},
 \code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no probe
-covered. A User-agent line that ends past Google's 512,000
+covered. With \code{Disallow: /}, the row also names which of
+\code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
+\code{Mediapartners-Google}, \code{AdIdxBot} and
+\code{YandexAdditionalBot} the file does not name, as each obeys only a
+group that names it; in a file that names \code{OAI-SearchBot} it says
+only that, as info. A User-agent line that ends past Google's 512,000
 bytes is not counted. One per file, on the \code{User-agent: *} line
 of the group holding the first such Disallow. Not reported for a body
 cut at \code{max_bytes}. \cr
@@ -697,10 +702,11 @@ name left out, its role (training, search, user-triggered or control),
 and what the evidence records it doing with groups, or "untested".
 Names the vendor has retired or does not confirm are not listed as left
 out, nor is \code{GoogleAgent-URLContext}, which obeys no group of its
-own name. It is no advice to add a name. A User-agent
-line that ends past Google's 512,000 bytes is not counted. One per
-vendor, on the first line naming one of its crawlers. Not reported for
-a body cut at \code{max_bytes}. \cr
+own name; where a group names \code{Google-Extended}, the row on
+Google's names says that this group also binds it. It is no advice to
+add a name. A User-agent line that ends past Google's 512,000 bytes is
+not counted. One per vendor, on the first line naming one of its
+crawlers. Not reported for a body cut at \code{max_bytes}. \cr
 \code{query_slash_encoded} \tab warning \tab
 A Disallow whose query, the pattern text after its first written
 \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
@@ -941,9 +947,12 @@ group naming Claude-User says the Allow does not open \code{P/} for it. A
 body that is not valid UTF-8, which Claude-User reads with each invalid
 sequence as U+FFFD, gets neither sentence. Where a row of a group
 naming Claude-User lists the crawlers it holds for, it excepts
-Claude-User. On a file whose rules and crawlers
-would make the check costly, candidates past a fixed amount of work,
-linear in the file's rules, get no row, and
+Claude-User. Where no such row says so, the first Disallow that
+Claude-User does not obey for that reason, \code{/a/*} or
+\code{/*/a/} for instance, gets a row on its own line, and so does the
+first Allow, or its row gets the sentence. On a file whose rules and
+crawlers would make the check costly, candidates past a fixed amount of
+work, linear in the file's rules, get no row, and
 \code{rule_check_stopped} says so. Not reported for a body cut at
 \code{max_bytes}. \cr
 \code{rule_end_anchor_query} \tab info \tab

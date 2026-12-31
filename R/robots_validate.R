@@ -803,7 +803,12 @@ NULL
 #'     restricts only some paths. Labeled inferred when the file names a
 #'     crawler other than \code{ChatGPT-User}, \code{GPTBot},
 #'     \code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no probe
-#'     covered. A User-agent line that ends past Google's 512,000
+#'     covered. With \code{Disallow: /}, the row also names which of
+#'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
+#'     \code{Mediapartners-Google}, \code{AdIdxBot} and
+#'     \code{YandexAdditionalBot} the file does not name, as each obeys only a
+#'     group that names it; in a file that names \code{OAI-SearchBot} it says
+#'     only that, as info. A User-agent line that ends past Google's 512,000
 #'     bytes is not counted. One per file, on the \code{User-agent: *} line
 #'     of the group holding the first such Disallow. Not reported for a body
 #'     cut at \code{max_bytes}. \cr
@@ -816,10 +821,11 @@ NULL
 #'     and what the evidence records it doing with groups, or "untested".
 #'     Names the vendor has retired or does not confirm are not listed as left
 #'     out, nor is \code{GoogleAgent-URLContext}, which obeys no group of its
-#'     own name. It is no advice to add a name. A User-agent
-#'     line that ends past Google's 512,000 bytes is not counted. One per
-#'     vendor, on the first line naming one of its crawlers. Not reported for
-#'     a body cut at \code{max_bytes}. \cr
+#'     own name; where a group names \code{Google-Extended}, the row on
+#'     Google's names says that this group also binds it. It is no advice to
+#'     add a name. A User-agent line that ends past Google's 512,000 bytes is
+#'     not counted. One per vendor, on the first line naming one of its
+#'     crawlers. Not reported for a body cut at \code{max_bytes}. \cr
 #'   \code{query_slash_encoded} \tab warning \tab
 #'     A Disallow whose query, the pattern text after its first written
 #'     \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
@@ -1060,9 +1066,12 @@ NULL
 #'     body that is not valid UTF-8, which Claude-User reads with each invalid
 #'     sequence as U+FFFD, gets neither sentence. Where a row of a group
 #'     naming Claude-User lists the crawlers it holds for, it excepts
-#'     Claude-User. On a file whose rules and crawlers
-#'     would make the check costly, candidates past a fixed amount of work,
-#'     linear in the file's rules, get no row, and
+#'     Claude-User. Where no such row says so, the first Disallow that
+#'     Claude-User does not obey for that reason, \code{/a/*} or
+#'     \code{/*/a/} for instance, gets a row on its own line, and so does the
+#'     first Allow, or its row gets the sentence. On a file whose rules and
+#'     crawlers would make the check costly, candidates past a fixed amount of
+#'     work, linear in the file's rules, get no row, and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
 #'     \code{max_bytes}. \cr
 #'   \code{rule_end_anchor_query} \tab info \tab
@@ -5760,7 +5769,10 @@ ai_reader_tokens <- function() {
 #   non-empty Disallow no `*` Allow ties while no group names
 #   OAI-SearchBot, on the first
 #   `User-agent: *` line of the group holding the first such Disallow; a
-#   warning when a `*` group has `Disallow: /`, else info. Labeled inferred
+#   warning when a `*` group has `Disallow: /`, else info. With that Disallow
+#   it also names the other crawlers that never follow `*` and have no group
+#   (wildcard_ignorers_named()); where OAI-SearchBot has one, those alone, as
+#   info. Labeled inferred
 #   where the file names a crawler outside chatgpt_unbinding_tokens_v1()
 #   (design/reader-token-model.md section 10).
 # - agent_family_partial (info): one per vendor of ai_vendor_tokens() whose
@@ -5775,7 +5787,7 @@ ai_reader_tokens <- function() {
 # named_group_not_obeyed says to add no line where the file, of `size` bytes and
 # lines of `line_bytes`, could pass a reader's size limit with them
 # (chatgpt_advice_fits(), #229).
-ai_reader_group_diagnostics <- function(groups, literal, size = 0L,
+ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
                                         line_bytes = integer()) {
   all_agents <- groups$agents
   agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
@@ -5789,9 +5801,8 @@ ai_reader_group_diagnostics <- function(groups, literal, size = 0L,
                                  line_bytes)
            }
          )),
-    if (length(search_groups) == 0L) {
-      list(chatgpt_wildcard_group_row(groups, agents))
-    },
+    list(wildcard_group_row(groups, agents, views,
+                            length(search_groups) > 0L)),
     agent_family_partial_rows(agents, function(tokens) {
       literal(tokens)[match(agents$line, all_agents$line)]
     })
@@ -5885,9 +5896,32 @@ chatgpt_advice_fits <- function(n, groups, leaves_star, size, line_bytes) {
   lines_fit_size_limits(size, bytes = n * sum(each + 2) - 2)
 }
 
-# wildcard_group_not_obeyed, for a file where no group names OAI-SearchBot:
-# NULL when its `*` groups restrict nothing.
-chatgpt_wildcard_group_row <- function(groups, agents) {
+# The crawlers besides ChatGPT-User that never follow `User-agent: *`:
+# `ignore_global` of google_crawler_profiles_v1(), and the crawler of Bing and
+# of Yandex whose matcher gives it named groups only. For each, whether a group
+# names it, as its own matcher finds: on Google's reading from the User-agent
+# lines `agents`, for the others from their parse (`views`, engine_views()),
+# which can hold lines that Google does not read. TRUE for a parser that refuses
+# the file, as it answers nothing.
+wildcard_ignorers_named <- function(agents, views) {
+  google <- c("AdsBot-Google", "AdsBot-Google-Mobile", "Mediapartners-Google")
+  selects <- function(reader, token) {
+    native <- views(reader)$native
+    is.null(native$groups) ||
+      length(native$selected[[match(token, native_tokens(reader))]]) > 0L
+  }
+  c(stats::setNames(ascii_lower(google) %in% agents$key, google),
+    AdIdxBot = selects("adidxbot", "adidxbot"),
+    YandexAdditionalBot = selects("yandex", "YandexAdditionalBot"))
+}
+
+# wildcard_group_not_obeyed: whom the `*` groups do not stop. ChatGPT-User,
+# where no group names OAI-SearchBot (`search`), and, where they block the whole
+# site, each crawler of
+# wildcard_ignorers_named() that no group names: a rule for some paths is
+# seldom written with those in mind (#235). NULL when the `*` groups restrict
+# nothing, or for nobody else.
+wildcard_group_row <- function(groups, agents, views, search) {
   all_agents <- groups$agents
   rules <- groups$rules
   global <- groups$groups$group[groups$groups$global]
@@ -5897,32 +5931,58 @@ chatgpt_wildcard_group_row <- function(groups, agents) {
                            rules$group %in% global]
   restrict <- which(rules$type == "disallow" & !rules$empty &
                       rules$group %in% global & !rules$value %in% allowed)
-  if (length(restrict) == 0L) {
+  full <- restrict[rules$key[restrict] == "disallow /"]
+  message <- c(
+    if (length(restrict) > 0L && !search) chatgpt_wildcard_sentences(agents),
+    if (length(full) > 0L) {
+      wildcard_ignorers_sentence(wildcard_ignorers_named(agents, views),
+                                 rules$line[[full[[1L]]]])
+    }
+  )
+  if (length(message) == 0L) {
     return(NULL)
   }
   first_group <- rules$group[restrict[[1L]]]
   anchor <- all_agents$line[all_agents$group == first_group &
                               all_agents$global][[1L]]
-  full <- any(rules$key[restrict] == "disallow /")
+  ai_reader_group_row(
+    anchor, if (length(full) > 0L && !search) "warning" else "info",
+    "wildcard_group_not_obeyed", paste(message, collapse = " ")
+  )
+}
+
+chatgpt_wildcard_sentences <- function(agents) {
   # The tokens the chatgpt reader reads as measured (ROBO-ljqhrlgx).
   others <- setdiff(agents$key, c(chatgpt_unbinding_tokens_v1(),
                                   ai_training_token))
-  message <- paste0(
-    "`User-agent: *` does not stop ChatGPT's page fetches ",
-    "(ChatGPT-User): they follow only a group naming `OAI-SearchBot`, ",
-    "and this file has none."
+  c(
+    paste0(
+      "`User-agent: *` does not stop ChatGPT's page fetches ",
+      "(ChatGPT-User): they follow only a group naming `OAI-SearchBot`, ",
+      "and this file has none."
+    ),
+    if (length(others) > 0L) {
+      paste0(
+        "This is inferred for this file: ChatGPT-User was ",
+        "probed beside groups naming `ChatGPT-User`, `GPTBot`, `ChatGPT`, ",
+        "`OpenAI`, `OAI` and `*`, not beside a group naming another crawler."
+      )
+    }
   )
-  if (length(others) > 0L) {
-    message <- paste0(
-      message, " This is inferred for this file: ChatGPT-User was ",
-      "probed beside groups naming `ChatGPT-User`, `GPTBot`, `ChatGPT`, ",
-      "`OpenAI`, `OAI` and `*`, not beside a group naming another crawler."
-    )
+}
+
+# On the block of the whole site on `line`, from wildcard_ignorers_named();
+# NULL where the file names them all.
+wildcard_ignorers_sentence <- function(named, line) {
+  who <- names(named)[!named]
+  if (length(who) == 0L) {
+    return(NULL)
   }
-  ai_reader_group_row(
-    anchor, if (full) "warning" else "info", "wildcard_group_not_obeyed",
-    message
-  )
+  sprintf(paste(
+    "The block of the whole site on line %d does not hold for %s: %s only a",
+    "group that names it, and this file has none."
+  ), line, joined_and(who, 0L),
+  if (length(who) == 1L) "that crawler obeys" else "each of them obeys")
 }
 
 # agent_family_partial: a list of one row per vendor of the registry that the
@@ -5960,7 +6020,7 @@ agent_family_partial_rows <- function(agents, literal) {
     }
     ai_reader_group_row(
       min(first[family & named]), "info", "agent_family_partial",
-      sprintf(paste(
+      paste0(sprintf(paste(
         "This file names %s and not %s, %s of %s on this package's list of",
         "AI crawler names. What the evidence records for each one left out:",
         "%s. This is what the file covers, not advice to add a name;",
@@ -5968,9 +6028,26 @@ agent_family_partial_rows <- function(agents, literal) {
       ), joined_and(sprintf("`%s`", names$token[family & named]), 0L),
       joined_or(sprintf("`%s`", names$token[left])),
       if (length(left) == 1L) "a current name" else "current names", vendor,
-      paste(listed[left], collapse = "; "), vendor)
+      paste(listed[left], collapse = "; "), vendor),
+      if (vendor == "Google") gemini_fetcher_note(agents))
     )
   })
+}
+
+# That a group naming Google-Extended also binds the crawler that fetches pages
+# for Gemini's users (`gemini / group_selection`), which its name does not tell
+# (#235); NULL without one.
+gemini_fetcher_note <- function(agents) {
+  line <- agents$line[agents$key == "google-extended"]
+  if (length(line) == 0L) {
+    return(NULL)
+  }
+  sprintf(paste(
+    " The group that names `Google-Extended` on line %d also applies to",
+    "GoogleAgent-URLContext, which fetches pages for Gemini's users (inferred",
+    "from cases observed 2026-11-20, 2026-12-08 and 2026-12-09): what is",
+    "closed to `Google-Extended` is closed to those fetches too."
+  ), line[[1L]])
 }
 
 # The query_slash_encoded row (ROBO-zhoqyxnx; R8 and O3 of
@@ -11831,11 +11908,25 @@ slash_crawler_note <- function(agents, group,
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
                                     claude_user = TRUE, own = NULL) {
   groups <- slash_groups(groups)
+  found <- slash_split_literal(groups, written, budget, claude_user, own)
+  if (!claude_user) {
+    return(found)
+  }
+  slash_claude_more(groups, found, attr(found, "said"), written, budget)
+}
+
+# The rows on literal rules. Its "said" attribute: whether one of them says how
+# Claude-User reads such a rule, by the rule's type.
+slash_split_literal <- function(groups, written, budget, claude_user, own) {
   rules <- groups$rules
   at <- slash_candidates(rules)
   at <- at[endsWith(rules$value[at], "/")]
+  said <- c(disallow = FALSE, allow = FALSE)
   if (length(at) == 0L) {
-    return(slash_rows(character()))
+    none <- slash_rows(character())
+    none$severity <- character()
+    attr(none, "said") <- said
+    return(none)
   }
   if (is.null(budget)) {
     budget <- slash_budget(rules, at)
@@ -11855,13 +11946,15 @@ slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
   some <- !sole | rules$type[at[held$hit]] != "allow"
   held$out <- held$out[some]
   found <- held$hit[some]
-  out <- slash_claude_user(groups,
-                           slash_split_rows(groups, at[found],
-                                            read$line[found],
-                                            claude_user = claude_user,
-                                            own = own, out = held$out),
-                           claude_user = claude_user,
+  rows <- slash_split_rows(groups, at[found], read$line[found],
+                           claude_user = claude_user, own = own,
+                           out = held$out)
+  out <- slash_claude_user(groups, rows, claude_user = claude_user,
                            sole = rules$line[at[held$hit[sole]]])
+  allow <- found[rules$type[at[found]] == "allow"]
+  said[["disallow"]] <- !all(is.na(rows$mark_line))
+  said[["allow"]] <- any(slash_claude_named(groups, rules$group[at[allow]]))
+  attr(out, "said") <- said
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }

@@ -1547,14 +1547,16 @@ test_that("an Allow that opens a URL for nobody gets no row", {
   expect_identical(yandex_names_answer(txt, "/x/", "YandexBot"), "allow NA")
   expect_identical(own_answer(txt, "/x/", reader = "claude"),
                    "disallow 4")
-  expect_identical(nrow(yandex_names_rows(txt, code)), 0L)
+  # Only what Claude-User makes of it is said.
+  only <- "^Claude-User, .* so this Allow does not open '/x/' for it[.]$"
+  expect_match(yandex_names_rows(txt, code)$message, only)
   expect_match(yandex_names_rows(body("User-agent: a", "User-agent: YandexBot",
                                       ""), code)$message,
                "This holds for 'a', but not for", fixed = TRUE)
   # A group that names Claude-User alone.
   txt <- body()
   expect_identical(own_answer(txt, "/x/", reader = "claude"), "disallow 2")
-  expect_identical(nrow(yandex_names_rows(txt, code)), 0L)
+  expect_match(yandex_names_rows(txt, code)$message, only)
   # After a byte that is no UTF-8 no row speaks of Claude-User, so one about its
   # Disallow would say that it blocks `/x/` for it.
   odd <- function(name) {
