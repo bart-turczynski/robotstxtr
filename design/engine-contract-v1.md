@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-31.2`
+- Schema revision: `2026-12-31.3`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -154,6 +154,12 @@ at least 512,000 bytes has the ruleset's `documentation_gap`, as its uncut form 
 where it was `incomplete_evidence`. The bing policy revision moves to
 `bing-robots-policy-2026-12-31`; the matcher revision, that of the vendored core, does
 not. No column, type or order changed.
+
+Schema revision `2026-12-31.3` (#245) adds two readings to `variant_points`,
+`ends_pattern` of `inner_dollar` and `control_c1` of `del_octet`, and narrows two
+readings of `tie` where three rules or more tie (`rfc9309-matcher.md` sections
+4.2, 4.4 and 4.6). `rfc9309_basis` is weaker on some rows. No decision, column,
+type or order changed.
 
 ## Redirect limit and connect timeout
 

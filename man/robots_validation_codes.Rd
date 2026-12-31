@@ -69,7 +69,9 @@ the package's Bing, Yandex and RFC 9309 matchers do not match URLs
 written that way. \cr
 \code{invalid_utf8_comment} \tab warning \tab
 A line's bytes that are not well-formed UTF-8 all sit in its comment,
-after the first \code{#}; no rule changes. A \code{#} after a NUL
+after the first \code{#}; no rule changes for Google, Bing or Yandex.
+The package's RFC 9309 matcher skips the line, which the message says
+where the line holds a rule or a name. A \code{#} after a NUL
 counts: the package's Bing and Yandex matchers read past the NUL, and
 Google's matcher reads nothing after it, which the message then
 says. \cr
@@ -744,7 +746,8 @@ Anchored on the joined line. \cr
 \code{user_agent_joined_across_blank} \tab info \tab
 A User-agent line shares a group with the agents before it across
 blank or comment lines only: Google and Bing join them, Yandex ends
-the group at the first such line. Anchored on the joined line. \cr
+the group at the first such line, but skips one with only a form feed
+or vertical tab. Anchored on the joined line. \cr
 \code{user_agent_repeated_group} \tab info or warning \tab
 A crawler (or \code{*}) is named in a later group as well as an
 earlier one, so Google, Bing and Yandex merge the groups. Anchored on
@@ -776,9 +779,10 @@ Optional cleanup. Anchored on the first group's first line; the
 message names the other groups and the stacked group. Not reported
 for a body cut at \code{max_bytes}. \cr
 \code{empty_disallow_with_full_block} \tab warning \tab
-The rules one crawler follows hold an empty \code{Disallow:} and a
-full block (\code{Disallow: /}, no non-empty Allow): Google and Bing
-block every path, Yandex allows the paths no longer Disallow matches.
+The rules one crawler follows hold an empty \code{Disallow:} and
+\code{Disallow: /}: Google and Bing block every path that no Allow
+opens, Yandex allows the paths no longer Disallow matches. Not
+reported beside an Allow of every path, such as \code{Allow: /}.
 Anchored on the full-block line. Not reported for a body cut at
 \code{max_bytes}. \cr
 \code{disallow_tied_by_allow} \tab warning \tab
@@ -1449,7 +1453,8 @@ stands alone, rule 2a), and a crawler on a line Bing
 or Yandex does not read as User-agent gets nothing there, while one
 whose break is followed by no line it reads as User-agent before the
 rules still gets them); an info when only blank or comment lines do,
-which Google and Bing join and Yandex's tester splits, counted from the
+which Google and Bing join and Yandex's tester splits (not at a line with
+only a form feed or vertical tab, which has no colon), counted from the
 last line the package's Bing matcher reads as anything but User-agent,
 blank or comment; it names only the agents since the last
 directive, where Bing ends the group if it reads the line, and whose
@@ -1483,7 +1488,12 @@ What Bing and Yandex give is read from the last line naming each earlier
 agent, so an agent an earlier break cuts off is said to get nothing from
 that engine, and agents counted but not named get no engine claim unless
 all of them read alike. Where the engine's own parse of the file shows
-otherwise, the message makes no such claim and gives no advice. Each message
+otherwise, the message makes no such claim and gives no advice. Nor does a
+\code{user_agent_joined_across_directive} message where Bing or Yandex would
+give an agent the rules but does not read each of those lines as a rule,
+such as a misspelled \code{Disalow}, or a \code{user_agent_joined_across_blank} one
+where Bing or Yandex does not; it then says that not every crawler reads
+them all. Each message
 names at most five earlier agents and three directive lines, and counts
 the rest. An agent whose value Google's matcher cuts (\verb{Foo Bar}, read as
 \code{Foo}) is named as written, and the message adds a sentence pointing to
@@ -1499,7 +1509,9 @@ Bing's own crawlers obey, the message says where Bingbot or AdIdxBot
 does not follow every one of the groups, or is not blocked. Where Bing or
 Yandex, as it parses the file, does not give the crawler the rules of those
 groups, or the full block and the empty \verb{Disallow:}, the message leaves that
-engine out and gives no advice. The advice on a full block and an empty
+engine out and gives no advice. An \code{empty_disallow_with_full_block} message
+gives none either where a matcher groups the file's User-agent lines
+otherwise than Google's. The advice on a full block and an empty
 \verb{Disallow:} says what to write in place of a line and never to delete it, as
 the User-agent lines of a group left without a rule join the next group (RFC
 9309 section 2.2.1). A repeat is
@@ -1515,7 +1527,8 @@ and read both lines as one rule, and also on a line that a
 \code{wildcard_rules_not_inherited} report owns; where the \code{Allow} wins for
 every crawler of the \code{Disallow}'s group, \code{disallow_tied_by_allow} says it
 instead. The \code{empty_disallow_with_full_block} warning fires
-within one group too, where the engines split the same way. An every-path
+within one group too, where the engines split the same way, and beside an
+Allow of some paths, which Google and Bing then leave open. An every-path
 Allow beside \verb{Disallow: /} is no split (every engine allows) and draws
 neither. A \code{user_agent_repeated_group} row never counts a User-agent on
 line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read

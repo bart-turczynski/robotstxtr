@@ -138,6 +138,7 @@ gate_locale_tests:
   - tests/testthat/test-odd-url-vectors.R
   - tests/testthat/test-product-token-grammar.R
   - tests/testthat/test-r-encoding-locale.R
+  - tests/testthat/test-rfc9309-labels.R
   - tests/testthat/test-rfc9309-refused-rule.R
   - tests/testthat/test-robots-capture.R
   - tests/testthat/test-robots-origin-vector.R

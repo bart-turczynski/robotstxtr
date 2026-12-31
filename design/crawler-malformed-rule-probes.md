@@ -1,6 +1,8 @@
 # Crawler probes: malformed rules and unusual rule order (ROBO-wzackqlq)
 
-- Status: **read and closed, 2026-12-25** ([Results](#results)). Live since 2026-12-15, when the maintainer approved serving. The hosts are `rl301` to `rl310`
+- Status: **reading again since 2026-12-29** ([Results](#results)). Closed on 2026-12-25, reopened when Bingbot and
+  Googlebot came back. On 2026-12-31 Bingbot skipped three test pages, on one date; the second date is due on
+  2027-01-07. Live since 2026-12-15, when the maintainer approved serving. The hosts are `rl301` to `rl310`
   (cloudflare-edge !158). Their DNS records were created at about 13:12Z, and the hosts announced from 13:12:50Z to 13:13:27Z. The 14-day readings
   start from each crawler's first fetch of a host's open page.
 - The steps taken are under "Serving".
@@ -170,56 +172,73 @@ What a reading cannot tell apart:
 
 ## Results
 
-**Final, read on 2026-12-25** from verified rows through the end of 2026-12-24 UTC. The first reading, of 2026-12-19,
-had cutoffs from December 17 to 19. Dates in the table are December 2026 UTC. An automatic crawler's result covers the
-one date shown, so by rule 6 none of them is final on its own.
+**Read on 2026-12-31** from verified rows through 2026-12-31 14:58Z: Bingbot and Googlebot from 2026-12-13, YandexBot,
+Anthropic and OpenAI from 2026-12-23. The earlier readings were of 2026-12-19, 2026-12-25 (rows through 2026-12-24) and
+2026-12-29. Dates in the table are December 2026 UTC. A result with one date is not final (rule 6).
 
 | Cell | Googlebot | Bingbot | YandexBot | Claude-User | OAI-SearchBot | GPTBot | ClaudeBot |
 |---|---|---|---|---|---|---|---|
 | c1 | no evidence | fetched 17 | no evidence | fetched | no evidence | fetched 17 | no evidence |
 | c2a | no evidence | fetched 17 (/t2/ only, /t1/ no evidence) | no evidence | fetched | no evidence | fetched 17 (both) | no evidence |
-| c2b | no evidence | fetched 17 (/t/ only, /u/ no evidence) | no evidence | fetched /t/, skipped /u/ | no evidence | fetched 17 (/t/ only, /u/ no evidence) | no evidence |
+| c2b | no evidence | fetched 17, 27 (/t/); **skipped 31 (/u/)** | no evidence | fetched /t/, skipped /u/ | no evidence | fetched 17 (/t/ only, /u/ no evidence) | no evidence |
 | c3 | no evidence | no evidence | no evidence | skipped | no evidence | no evidence | no evidence |
 | c4 | no evidence | no evidence | no evidence | skipped | no evidence | no evidence | no evidence |
 | c5a | no evidence | fetched 16 | no evidence | fetched | no evidence | fetched 17 | no evidence |
-| c5b | fetched 18 | no evidence | no evidence | fetched | no evidence | fetched 17 | no evidence |
-| c6a | no evidence | no evidence | no evidence | fetched | no evidence | fetched 17 | no evidence |
-| c6b | no evidence | fetched 17 | no evidence | fetched | no evidence | fetched 17 | no evidence |
-| c6c | no evidence | fetched 17 | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c5b | fetched 18, 25 | **skipped 31** | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c6a | pending | **skipped 31** | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c6b | no evidence | fetched 17, 27 | no evidence | fetched | no evidence | fetched 17 | no evidence |
+| c6c | no evidence | fetched 17, 27 | no evidence | fetched | no evidence | fetched 17 | no evidence |
 
+**What changed since the reading of 2026-12-25.** Bingbot and Googlebot came back after December 24.
+
+- **Second dates.** Bingbot fetched c2b `/t/` on December 27 and 30, c6b `/t/` on December 27 and 28, and c6c `/t/` on
+  December 27 and 30. Googlebot fetched c5b `/t/` again on December 25. These four results are final.
+- **Three skips, one date each.** Bingbot fetched the open page of rl303 (c2b), rl307 (c5b) and rl308 (c6a) on December
+  17, 27 to 29 and read each robots.txt before and during those days. Fourteen days after its first open-page fetch it
+  had still not fetched c2b `/u/`, c5b `/t/` or c6a `/s/t/`. By rule 4 each is `skipped` on 2026-12-31, the first
+  date it can be. The open pages were first fetched on December 17 at 08:53Z (rl303), 14:09Z (rl307) and 10:25Z (rl308).
+- **Pending.** Googlebot fetched c6a's open page on December 26, 27 and 29, so `/s/t/` can be read after
+  2027-01-09 22:58Z. On c2b it fetched the open page twice, both on December 22: too few visits so far.
+
+Notes:
+
+- **Bingbot does not fetch every page of a host.** It never fetched the open page of rl301 or rl309, which no rule
+  covers, and fetched rl309's test page four times. So a page it has not fetched may only be one it has not chosen
+  yet. Rule 4's waiting time is meant to cover that, and the second date (rule 6) tests it.
 - **Claude-User** was asked in two rounds, on December 16 and 17, and both gave the same answers: ten open pages and
   nine test pages fetched after the robots.txt reads, and the same six requests refused with no page hit. It was not
   asked for /p/ or c6a's /s/c/, so rule 5's check is not exercised on its seven fetched-only cells.
 - **GPTBot** came once, on December 17 at 23:29Z, and fetched every host's open page and the test pages above. The
-  robots.txt reads were made by the `OAI-SearchBot/1.4; robots.txt` reader, which rule 2 counts for GPTBot.
-- **Bingbot** came on December 16 and 17 only. The Bing profile of that date predicted a block on c6b and c6c;
-  robotstxtbing 0.4.0 allows both.
-- **Googlebot** read each robots.txt five or six times, through December 23, but fetched one test page (c5b) and one
-  open page (c2b's, twice on December 22).
-- **YandexBot** read eight of the ten robots.txt files on December 15 and fetched no page under a rule. **ClaudeBot**
-  never came. **OAI-SearchBot** left only the robots.txt reads.
-- No automatic crawler fetched a blocked control, so rule 5 sets no host aside.
-- Nothing is a skip for an automatic crawler: none fetched an open page three times on two dates, as rule 4 asks. A
-  page that was not fetched therefore says `no evidence`, and no reading is due later. The log reader's
-  "matches (skipped)" lines do not apply rule 4 and are not used here.
+  robots.txt reads were made by the `OAI-SearchBot/1.4; robots.txt` reader, which rule 2 counts for GPTBot. No OpenAI
+  or Anthropic row reached these hosts from December 23 to 31.
+- **YandexBot** read eight of the ten robots.txt files on December 15, and rl305's and rl308's again on December 26 and
+  30. It fetched no page under a rule. **ClaudeBot** never came. **OAI-SearchBot** left only the robots.txt reads.
+- No automatic crawler fetched a blocked control (`/p/`, or c6a's `/s/c/`), so rule 5 sets no host aside.
+- The log reader's "matches (skipped)" lines do not apply rule 4 and are not used here.
 
 ### What the results answer
 
 | | Question | Answer |
 |---|---|---|
-| 1 | `Allow /x` in an exact tie | read, and wins: Claude-User (two dates), Bingbot and GPTBot (one) |
+| 1 | `Allow /x` in an exact tie | read, and wins: Claude-User and Bingbot (two dates), GPTBot (one) |
 | 2 | Does order matter? | no, for the same three |
-| 3 | `Allow /x/y` against a shorter `Disallow: /x` | wins: Claude-User (two dates), GPTBot (one) |
+| 3 | `Allow /x/y` against a shorter `Disallow: /x` | wins: Claude-User (two dates), GPTBot (one). **Does not win for Bingbot** (one date) |
 | 4 | `Disallow /x` with no colon | obeyed by Claude-User (two dates); no evidence for the others |
 | 5 | A rule before the first `User-agent` line | not applied: Claude-User (two dates), Bingbot and GPTBot (one) |
-| 6 | Two directives on one line | neither half of c2a applied: Claude-User (two dates), GPTBot (one); Bingbot on `/t2/` (one). The `Disallow` joined to a `User-agent` line is lost for the same three, and Claude-User still obeys the next rule |
+| 6 | Two directives on one line | neither half of c2a applied: Claude-User (two dates), GPTBot (one); Bingbot on `/t2/` (one). The `Disallow` joined to a `User-agent` line is lost for Claude-User, Bingbot (two dates each) and GPTBot (one). The next rule, `Disallow: /u/`, is obeyed by Claude-User (two dates) and **by Bingbot** (one date) |
 | 7 | Misspellings of `Disallow` | all four obeyed by Claude-User (two dates); no evidence for the others |
-| 8 | `Useragent:` and `User-agent x` | both open the page for Claude-User (two dates) and GPTBot (one); `Useragent:` for Bingbot, `User-agent x` for Googlebot (one each) |
+| 8 | `Useragent:` and `User-agent x` | both open the page for Claude-User (two dates) and GPTBot (one); `Useragent:` for Bingbot (one), `User-agent x` for Googlebot (two dates). **`User-agent x` does not open it for Bingbot** (one date) |
 
-Every result agrees with the package's present answer for that crawler: the `google` column for Googlebot, for
-Claude-User and for GPTBot, whose operators' readers here run Google's matcher, and robotstxtbing 0.4.0 for Bingbot. So
-nothing changes in the package. Bing does not belong among the readers that ignore a line with no colon, on the crawler
-(c6b, c6c) as on its tester. No warning may name YandexBot, ClaudeBot or OAI-SearchBot on the strength of this file.
+The results for Googlebot, Claude-User and GPTBot agree with the `google` column, the matcher their operators' readers
+here run. Bingbot's fetches agree with the package's `bing` matcher (robotstxtbing 0.5.0 on main, checked on
+2026-12-31 at `7b88910d`). **Bingbot's three skips do not**: that matcher allows c2b `/u/`, c5b `/t/` and c6a `/s/t/`.
+On c6a it also differs from the Bing tester (#66). On c2b and c5b Bingbot did what the Bing profile of 2026-12-15
+predicted.
+
+On 2026-12-29 the maintainer decided not to act on one date. So nothing changes in the package until the reading of
+2027-01-07 has a second UTC date with new open-page fetches. The three are recorded in #66 (c6a) and in their own
+issues (c2b, c5b). Bing still does not belong among the readers that ignore a line with no colon: Bingbot read
+`Allow /t/` in both tie orders. No warning may name YandexBot, ClaudeBot or OAI-SearchBot on the strength of this file.
 
 ## Serving
 
@@ -245,5 +264,6 @@ nothing changes in the package. Bing does not belong among the readers that igno
 
 Do not change a body after step 8. A crawler may keep an older copy.
 
-Afterwards, done on 2026-12-25: the results are in [engine-profiles.md](engine-profiles.md) as observed, and there was
-no difference from the package's matchers to file. The ten DNS records can be deleted.
+Afterwards, done on 2026-12-25: the results were put in [engine-profiles.md](engine-profiles.md) as observed, and
+there was no difference from the package's matchers to file. The reading of 2026-12-31 found three, on one date
+(see "Results"). Keep `rl301` to `rl310` and `/probe/robots-rules/` live until no reading is pending.

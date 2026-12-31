@@ -2,12 +2,12 @@
 
 Status: specification, 2026-11-29, for the maintainer's review, revised the same day after two
 reviews. Implemented 2026-12-04 by U-match (ROBO-tcgppljp, `R/match-rfc9309-v1.R`, schema
-revision `2026-12-04.1`), the code unit of section 9; its amendments are dated in 8.4. Code claims
+revision `2026-12-04.1`), the code unit of section 9; its amendments are dated in 8.4, and those of 2026-12-31 (#245) where they stand. Code claims
 were checked against origin/main 1ec2c57. RFC 9309, RFC 3986, RFC 3629 and RFC 5234 are quoted
 from the RFC Editor's plain-text copies. Each quote joins the text's wrapped lines with one space,
 and a word the text file splits at a hyphen (`user-` / `agent`) is joined back. A quote from a
 figure's table cell joins the cell's lines the same way. An ABNF production is quoted without its
-`;` comments, except in `del_octet`, where the comment is the point.
+`;` comments, except in `del_octet`, where the comments are the point, and in 4.8.
 
 MUST, MUST NOT, SHOULD and MAY in this document's own requirements carry their RFC 2119 meaning,
 as in `design/engine-contract-v1.md`. In quotes, they are the RFC's.
@@ -88,7 +88,7 @@ column MUST carry this caveat.
 
 ### 2.4 Computing it at run time
 
-The full product of section 4's readings has hundreds of millions of combinations. The matcher does
+The full product of section 4's readings has billions of combinations. The matcher does
 not enumerate it per row. Each variant point has a trigger. A trigger is a predicate on one
 combination's evaluation: the lines, groups, rules, canonical forms and matches that combination
 produces for the row's body, URL and token. It is not a predicate on `p`'s evaluation alone.
@@ -344,7 +344,7 @@ Summary, in register order:
 | `nul` | NUL octets | silent | 3 | 3 | the line is malformed |
 | `final_line` | a last line with no line end | silent | 2 | 2 | read it |
 | `pattern_ws` | a space, tab or control inside a pattern | silent | 3 | 3 | skip the line |
-| `del_octet` | DEL inside a pattern | textual conflict | 2 | 2 | a pattern octet |
+| `del_octet` | DEL, or U+0080 to U+009F, inside a pattern | textual conflict | 3 | 3 | pattern octets |
 | `misspelling` | a misspelled `allow`, `disallow` or `user-agent` | MAY | 2 | 2 | no leniency |
 | `ua_value` | a `User-agent` value outside `product-token` | silent | 3 | 3 | skip the line |
 | `refused_rule` | a rule the reader can't read, after a `User-agent` line | silent | 2 | 2 | it ends the list of agents |
@@ -353,7 +353,7 @@ Summary, in register order:
 | `parse_limit` | the size limit and a cut line | SHOULD + MUST | finite per body | all with a limit | 512,000 bytes, drop the cut line |
 | `slashless_star` | a pattern that starts with `*` | textual conflict | 2 | 2 | accept it |
 | `slashless_other` | another pattern without a leading `/` | silent | 2 | 2 | skip the rule |
-| `inner_dollar` | a `$` that is not last, or several | silent | 3 | 3 | an end assertion |
+| `inner_dollar` | a `$` that is not last, or several | silent | 4 | 4 | an end assertion |
 | `empty_pattern` | `Allow:` or `Disallow:` with no value | silent | 2 | 2 | no restriction |
 | `rule_decoding` | an escaped unreserved octet in a rule | silent | 2 | 2 | decode it |
 | `reserved_class` | reserved octets as data or as written | textual conflict | 3 | 3 | as written |
@@ -493,21 +493,27 @@ group or rule exists.
 - Trigger. A pattern holds a space, a tab or one of those control octets before its line end.
 - Isolating body. `User-agent: *` LF `Disallow: /a b` LF, URL `/a`: `cut` disallows.
 
-#### `del_octet`: DEL inside a pattern
+#### `del_octet`: DEL, or U+0080 to U+009F, inside a pattern
 
-- Clause. ABNF: `UTF8-1-noctl = %x21 / %x22 / %x24-7F ; excluding control, space, "#"`. The range
-  `%x24-7F` holds DEL (`%x7F`); the comment says the production excludes controls, and DEL is
-  one. §2.3.1.5: "Crawlers MUST use the parseable rules."
-- Keyword. Textual conflict, between the range and its own comment.
-- Readings in `C`. `octet` (p): DEL is a pattern octet, as the range says, and is compared through
-  3.2 as an other-ASCII octet (`other_ascii`). `control`: DEL is a control, as the comment says,
-  and the line goes through `pattern_ws` like a line holding a tab.
-- In `R`. Both.
-- `p`. `octet`. Reason: the range is the formal syntax and the comment explains it. Under the
-  range, a line with DEL is a parseable rule, and §2.3.1.5's MUST says to use it.
-- Trigger. A pattern holds `%x7F`.
-- Isolating body. `User-agent: *` LF `Disallow: /a` DEL `b` LF, URL `/a%7Fb`: `p` disallows;
-  `control` with `pattern_ws = skip` allows.
+- Clause. ABNF: "UTF8 derived from RFC 3629, but excluding control characters", the comment over
+  `UTF8-char-noctl = UTF8-1-noctl / UTF8-2 / UTF8-3 / UTF8-4`; `UTF8-1-noctl = %x21 / %x22 / %x24-7F
+  ; excluding control, space, "#"`; and `UTF8-2 = %xC2-DF UTF8-tail`. The range `%x24-7F` holds DEL
+  (`%x7F`), and `UTF8-2` holds U+0080 to U+009F (`%xC2 %x80-9F`). The comments say that the
+  productions exclude controls, and all of these are controls. §2.3.1.5: "Crawlers MUST use the
+  parseable rules."
+- Keyword. Textual conflict, between the ranges and their own comments.
+- Readings in `C`. `octet` (p): they are pattern octets, as the ranges say. DEL is compared through
+  3.2 as an other-ASCII octet (`other_ascii`), the others as non-ASCII octets. `control`: DEL is a
+  control, as the comment on its own range says, and the line goes through `pattern_ws` like a line
+  holding a tab. `control_c1`: so are U+0080 to U+009F, as the comment on the whole says.
+- In `R`. All three.
+- `p`. `octet`. Reason: the ranges are the formal syntax and the comments explain them. Under the
+  ranges, a line with such a character is a parseable rule, and §2.3.1.5's MUST says to use it.
+- Trigger. A pattern holds `%x7F`, or `%xC2` followed by `%x80-9F`.
+- Isolating bodies. `User-agent: *` LF `Disallow: /a` DEL `b` LF, URL `/a%7Fb`: `p` disallows;
+  `control` with `pattern_ws = skip` allows. `User-agent: *` LF `Disallow: /a` `C2 85` LF, URL
+  `/a%C2%85`: `p` disallows; `control_c1` with `pattern_ws = skip` allows.
+- Until 2026-12-31 the point had DEL only, so the second body was `required` (#245).
 
 #### `misspelling`: a misspelled `allow`, `disallow` or `user-agent`
 
@@ -700,12 +706,16 @@ exists". That is fixed.
 - Keyword. Silent on a `$` anywhere but the end.
 - Readings in `C`. `assert` (p): each raw `$` asserts the end of the target, wherever it stands, so
   `/a$b` can never match and `/a$$` is `/a$`. `literal`: a `$` that is not last is the data octet
-  `$`, compared as `%24`. `skip`: the rule is malformed and skipped.
-- In `R`. All three.
+  `$`, compared as `%24`. `skip`: the rule is malformed and skipped. `ends_pattern`: the pattern ends
+  at its first `$`, so `/a$b` is `/a$`, and its length is that of `/a$`. That is the plain sense of
+  Figure 5's sentence, which does not say what becomes of the octets after the `$` (added
+  2026-12-31, #245).
+- In `R`. All four.
 - `p`. `assert`. Reason: Figure 5 gives a raw `$` one meaning, and `assert` keeps it wherever the
   `$` stands. A literal `$` has its own spelling, `%24` (Figure 6).
 - Trigger. A pattern holds a raw `$` that is not its last octet, or more than one.
-- Isolating body. `User-agent: *` LF `Disallow: /a$b` LF, URL `/a$b`: `literal` disallows.
+- Isolating body. `User-agent: *` LF `Disallow: /a$b` LF: `p` allows both URLs `/a$b`, which
+  `literal` disallows, and `/a`, which `ends_pattern` disallows.
 
 #### `empty_pattern`: `Allow:` or `Disallow:` with no value
 
@@ -780,7 +790,10 @@ exists". That is fixed.
   - `figure4_delimiter`: as `figure4_data` for `/`, `?`, `=`, and `:` and `/` in the query, the
     octets Figure 4 shows; every other reserved octet stays raw and never equals its escape.
 - Excluded. The literal reading, which encodes `/` in the path and the first `?` too. Figure 4
-  row 1's "Encoded Path" keeps them raw, so the figure rules it out (D2). And any reading in which a
+  row 1's "Encoded Path" keeps them raw, so the figure rules it out (D2). One can object that the
+  figure only gives examples of a MUST, and that 4.1 would then keep both, which would make
+  `Disallow: /a%2Fb` with the URL `/a/b` a `choice`. The maintainer decided for the figure (D5, kept
+  under #245), so that answer is `required`. And any reading in which a
   raw `*` or `$` in the target differs from `%2A` or `%24`, which Figure 6 rules out. A reading
   that classes a rule's octets by the rule's own first `?`, rather than by where they land, is not
   modeled: it compares a rule's path form with the target's query form across a `*`.
@@ -879,7 +892,10 @@ exists". That is fixed.
   character triplet"). `as_written`: the octets of the pattern as written in the file, operators
   included. `matched`: the octets of the target the match consumed, a `*`'s run included. A
   pattern can match one target in several ways (`/a*` against `/abc`); `matched` takes the
-  largest count over them, so a final `*` consumes to the end.
+  largest count over them, so a final `*` consumes to the end. The clause is the reason: each way is
+  a match, and the most specific one "is the match that has the most octets". So a reading that
+  counts the shortest way is not in `C`: with `Allow: *b` and `Disallow: /a*`, `/aba` is
+  disallowed, `required`.
 - Where a reading makes a rule's canonical form depend on where its literals land
   (`reserved_class = figure4_*`), the count is the largest over the rule's successful matches.
 - In `R`. All five.
@@ -900,6 +916,11 @@ exists". That is fixed.
   canonical patterns are identical, else disallow. `allow_same_set`: allow when the two patterns
   match the same set of targets, else disallow. `disallow_all`: every tie goes to disallow. A tie
   broken by file order is not modeled (2.3).
+- Three rules or more. Several allow and disallow rules can tie. Under `allow_identical` and
+  `allow_same_set` the row is then allowed when each of those disallow rules is equivalent to one of
+  those allow rules. The SHOULD puts an allow before the disallow it is equivalent to, and says
+  nothing of another disallow of the same count, which still stands. Until 2026-12-31 one equivalent
+  pair was enough, so the second body below was `recommended` (#245).
 - In `R`. The first three; each follows the SHOULD under its own definition of "equivalent".
   `disallow_all` departs from it for identical rules.
 - `p`. `allow_all`. Reason: it follows the SHOULD under every definition of "equivalent", since
@@ -911,7 +932,9 @@ exists". That is fixed.
   only under `insensitive`, so `tie` joins the closed set there.
 - Isolating body. `User-agent: *` LF `Disallow: /a*` LF `Allow: /a$` LF, URL `/a`: every count
   ties; `allow_identical` disallows, so `/a` is allowed, `choice`. With `Allow: /a` and
-  `Disallow: /a`, every reading in `R` allows: `recommended`.
+  `Disallow: /a`, every reading in `R` allows: `recommended`. With `Allow: /a*`, `Disallow: /a*` and
+  `Disallow: /*a`, URL `/a`, the third rule is equivalent to no allow: `allow_identical` disallows,
+  so the row is `choice`.
 - Fixed. "Duplicate rules in a group MAY be deduplicated." changes no answer: a duplicate has the
   same type, pattern and count as the rule it duplicates. Not a variant.
 
@@ -939,7 +962,7 @@ the text.
 | --- | --- | --- |
 | Line ends | ABNF `NL = %x0D / %x0A / %x0D.0A` | CR alone, LF alone and CRLF each end a line (`blank-cr-only`, `blank-mixed-endings`) |
 | White space around the colon, at line start and before a comment | ABNF `*WS` in `startgroupline`, `rule` and `EOL` | ignored (`oth-space-before-colon`, `oth-indented-lines`, `blank-trailing-whitespace`) |
-| Comments | ABNF `comment = "#" *(UTF8-char-noctl / WS / "#")`; `UTF8-1-noctl` excludes `#` | `#` ends the pattern (`cmt-hash-in-rule`, `cmt-inline-comment`). A control octet in a comment changes nothing, though the ABNF has no place for it: the rule before the `#` is parseable, and §2.3.1.5 says to use it. NUL and invalid UTF-8 have points of their own, since they can change how the bytes become lines and text (#147) |
+| Comments | ABNF `comment = "#" *(UTF8-char-noctl / WS / "#")`; `UTF8-1-noctl` excludes `#` | `#` ends the pattern (`cmt-hash-in-rule`, `cmt-inline-comment`). A control octet in a comment changes nothing, though the ABNF has no place for it: the rule before the `#` is parseable, and §2.3.1.5 says to use it. NUL and invalid UTF-8 have points of their own, since they can change how the bytes become lines and text (#147). A control character does neither, so the reading that drops the whole line for it, as `rule` includes `EOL` and its comment, stays out, and `Disallow: / #` followed by `%x01` blocks `/`, `required` (#245) |
 | Blank and comment lines inside a group | ABNF `group = startgroupline *(startgroupline / emptyline) *(rule / emptyline)`, `emptyline = EOL` | they change no state (`grp-blank-line-in-group`, `grp-blank-line-between-agents`) |
 | `User-agent` after a rule | the same `group` production; §2.1 "The group is terminated by a user-agent line or end of file." | starts a new group (`grp-user-agent-after-rule`) |
 | Unknown records | §2.2.4 MUST NOT, quoted in 4.2 | keep the state and change no answer (`grp-sitemap-mid-group`, `grp-unknown-between-agents`) |
@@ -965,6 +988,25 @@ URI, crawlers SHOULD use "%" encoding." with Figure 6 (`/path/file-with-a-%2A.ht
 `/path/foo-%24`). It tells a file's author how to spell a literal `*` or `$`. It gives the matcher
 no choice: 3.2's step 2 already reads `%2A` and `%24` as literals and never as operators. So it
 contributes no reading to `C`.
+
+### 4.8 Readings left out for now
+
+A comparison with a model written from the RFC alone (#245) found readings that the register lacks.
+Three of them are in it since 2026-12-31: `ends_pattern`, `control_c1`, and the tie of three rules.
+The rest are left out, so an answer that only one of them would change is `required`, or as firm as
+the register makes it. Each has its reason here. The first three have the best case in the text, and
+a later version may add them, which would make some labels weaker and change no answer.
+
+| Reading | Rule and URL it would change | Why it is left out |
+| --- | --- | --- |
+| `*` takes whole characters (Figure 5: "any character"), so it can't stop inside one of several octets | `Disallow: /*%84$`, `/%E3%83%84` | Only a rule that goes on in the middle of a character after a `*` shows it, and such a rule was written in octets, which is how §2.2.2 compares ("a difference in octets"). It would be a third reading of `star_unit`, which fires on common rules such as `/*add`, so each of those rows would take half as many evaluations again |
+| A file with one octet that is not UTF-8 is read as Latin-1 as a whole, not only that octet (§2.2.2's MAY speaks of "the robots.txt file") | `#` `E9` LF `Disallow: /é`, `/é` | It shows only where the same file also holds whole UTF-8 sequences, which text in Latin-1 almost never does by chance. So the file is better read as UTF-8 with a damaged place. The MAY names no way to detect an encoding (`encoding`, #147) |
+| A lone `%` makes the rule malformed, since the ABNF's comment on `path-pattern` says "valid URI path pattern" | `Disallow: /100%`, `/100%` | Read as a condition, the comment would also refuse `Disallow: /é`, which is no valid URI path either, but §2.2.2 says how to compare "Octets in the URI and robots.txt paths outside the range of the ASCII coded character set". So it describes the production and adds no condition; the range admits `%`, and §2.3.1.5 says to use the rule |
+| `User-agent: a, b` names both | token `b` | The ABNF has one `product-token` a line, and a comma is in no token. Only a reported erratum asks for lists |
+| An escape is one unit in the comparison too, so a final `%` is not the start of `%25` | `Disallow: /a%`, `/a%25` | §2.2.2 compares octets. `star_unit` is about what a `*` takes |
+| A NUL stays in the pattern as data | `Disallow: /1%00` beside `Allow: /1` NUL, `/1%00` | A NUL in a rule is damage, such as text in UTF-16, and no production admits one. `nul` has the three recoveries for it: the line is lost, it ends there, or the NUL is not there |
+| `*` counts for the length and `$` does not | `Allow: /*a`, `Disallow: /ab$`, `/ab` | Both are operators (§2.2.3), and nothing tells them apart; `canonical_all` counts both |
+| The length as written, without `*` and `$` | `Allow: /%C3%A9`, `Disallow: /éb****`, `/%C3%A9b` | `as_written` counts the pattern as it stands in the file. To leave the operators out is to read it, and then its canonical form is what §2.2.2 compares |
 
 ## 5. Group selection for the rfc9309 reader
 
@@ -1438,7 +1480,8 @@ added or changed say "Revised".
   `policy_limit_v1()` gives the `rfc9309` ruleset 512,000 too, so `policy_body_limit_bytes`
   agrees. Recommended: yes, both.
 - **D28 DEL.** Added. The ABNF range admits DEL and its comment excludes controls. `p` reads DEL
-  as a pattern octet; the control reading stays in `C` (`del_octet`). Recommended: keep.
+  as a pattern octet; the control reading stays in `C` (`del_octet`). Recommended: keep. Since
+  2026-12-31 the point also covers U+0080 to U+009F (#245).
 - **D29 Trigger closure.** Added. Triggers are evaluated under every combination of the closed
   points, to a fixed point, with a stated contract (2.4). Recommended: keep; the cost is a few
   extra reruns on rows where readings interact.
