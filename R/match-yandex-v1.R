@@ -89,7 +89,7 @@ yandex_extract_request_target <- function(url) {
 #'   single value recycled).
 #' @param product_tokens A character vector of robots product tokens, one per
 #'   row (or a single value recycled). Passed through to the engine's
-#'   `Policy::EvaluateToken` (ROBO-bqfdoimn): the recorded profiles decide as
+#'   `Policy::MatcherFor` (ROBO-bqfdoimn): the recorded profiles decide as
 #'   EvaluateChecked does, any other token in RFC 9309's identifier grammar
 #'   gets the core's generic mode, and a token outside it is
 #'   `unsupported_crawler`. That boundary is the engine's behavior, not an

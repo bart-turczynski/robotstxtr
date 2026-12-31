@@ -1,6 +1,6 @@
 # `robotstxtyandex` backend integration contract v3
 
-- Status: **owner-approved pin of 2026-12-24 (robotstxtr#93); implementation-authorizing for the re-vendor**
+- Status: **superseded by [v4](robotstxtyandex-integration-v4-spec.md) on 2026-12-31 (#203)**; was: owner-approved pin of 2026-12-24 (robotstxtr#93); implementation-authorizing for the re-vendor
 - Contract ID: `robotstxtr.yandex-backend/v3`
 - Contract revision: `2026-12-24.1`
 - Supersedes: [`robotstxtyandex-integration-v2-spec.md`](robotstxtyandex-integration-v2-spec.md) (`robotstxtr.yandex-backend/v2`, revision `2026-12-06.1`)

@@ -94,7 +94,9 @@
 
 * The `rfc9309` matcher now answers. `rfc9309_basis` says whether RFC 9309 requires, recommends or leaves open each answer.
 
-* The `yandex` and `bing` matchers are robotstxtyandex 0.5.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
+* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
+
+* The `yandex` matcher skips a line without a colon between two `User-agent` lines, so the lists before and after it are one group (#203).
 
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 
@@ -114,7 +116,7 @@
 
 * `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
 
-* The contract's schema revision is `2026-12-31.1`; it was `2026-08-25.1`.
+* The contract's schema revision is `2026-12-31.2`; it was `2026-08-25.1`.
 
 ## Fetching
 

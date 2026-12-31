@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-31.1`
+- Schema revision: `2026-12-31.2`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -138,7 +138,11 @@ Schema revision `2026-12-29.1` adds `redirect-body` to the values of
 robotstxtr makes can get it (`engine-profiles.md` section 2). No column, type or
 order changed.
 
-Schema revision `2026-12-31.1` (#238) publishes Bing's size limit: the `bing` row of
+Schema revision `2026-12-31.1` (#203) publishes a new matcher and profile
+revision of the Yandex library, which skips a line without a colon between two
+`User-agent` lines. No column, type or order changed.
+
+Schema revision `2026-12-31.2` (#238) publishes Bing's size limit: the `bing` row of
 `readers$readers` has `body_limit_bytes` 512,000 and the new `body_limit_source`
 value `bing`, both `NA` before, and `policy_body_limit_bytes` is 512,000 on rows of
 the `bing` ruleset. The bing matcher reads the complete lines of the first 512,000
@@ -264,11 +268,11 @@ below).
 
 The Yandex matcher backend is `available` (as of schema revision
 `2026-07-18.2`). It decides its recorded Yandex vendor profiles
-(profile `yandex-0.3.0`) as recorded and, since schema revision
+(profile `yandex-0.4.0`) as recorded and, since schema revision
 `2026-12-07.1`, any other token by the core's generic mode, labeled
 `project_behavior`. It never falls back to Google. Its backend revision is
 the composed, byte-frozen
-`robotstxtyandex/0.5.0+payload.<commit>;profile=yandex-0.3.0;corpus=<rev>;evidence=<sha>;profile-source=<rev>`
+`robotstxtyandex/0.6.0+payload.<commit>;profile=yandex-0.4.0;corpus=<rev>;evidence=<sha>;profile-source=<rev>`
 string, byte-equal to `inst/vendor/robotstxtyandex/MANIFEST.dcf`'s
 `MatcherRevision`. The separately inspectable library/payload/profile/corpus/
 evidence/profile-source fields are published as
@@ -1270,7 +1274,7 @@ Decisions:
   with another matcher backend stays `incomplete_evidence` too, since the
   reading is the google matcher's; and `rfc9309`, `assumed_rfc9309` and
   `bing` keep every cut incomplete (since changed for `rfc9309`, schema revision
-  `2026-12-04.1`, and `bing`, `2026-12-31.1`). The evidence row
+  `2026-12-04.1`, and `bing`, `2026-12-31.2`). The evidence row
   and the schema revision do not move. The google policy revision
   `google-robots-policy-2026-11-12`, not yet released, covers the
   512,000-byte window (ROBO-phfbpfiy), this reading of the cut and the

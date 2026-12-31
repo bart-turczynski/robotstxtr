@@ -10,17 +10,22 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
-# 2026-12-31.1: the bing matcher reads the complete lines of a file's first
+# 2026-12-31.2: the bing matcher reads the complete lines of a file's first
 # 512,000 bytes (#238, bing_body_window()), so decisions move on a longer file,
 # and a fetched file cut after at least that many has the bing ruleset's own
 # cell, the documentation gap of its uncut form, where it was
 # `incomplete_evidence`: no answer, as before. The limit is observed on one
 # host, within a range of 500,100 to 512,000 bytes, and Bing documents none.
-# The bing row of
-# `readers$readers` publishes `body_limit_bytes` 512000 from "bing", both NA
-# before, and bing rows have it as `policy_body_limit_bytes`. The bing policy
-# revision moved; the matcher revision did not, as the vendored core is the
-# same. Both facades publish the reader table, so both moved.
+# The bing row of `readers$readers` publishes `body_limit_bytes` 512000 from
+# "bing", both NA before, and bing rows have it as `policy_body_limit_bytes`.
+# The bing policy revision moved; the matcher revision did not, as the vendored
+# core is the same. Both facades publish the reader table, so both moved.
+#
+# 2026-12-31.1: robotstxtyandex 0.6.0 (profile yandex-0.4.0, #203): between two
+# `User-agent` lines the yandex matcher skips a line without a colon, as
+# Yandex's tester does, so both lines name one group. The yandex matcher and
+# profile revisions moved, no policy revision did. Both facades publish the
+# profile revision, so both moved.
 #
 # 2026-12-29.1: the evidence `safety_block_reason` set gains "redirect-body",
 # a reason code of a coming ssrfr (design/engine-profiles.md section 2). No
@@ -303,7 +308,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-31.1"
+  "2026-12-31.2"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -318,7 +323,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-31.1"
+  "2026-12-31.2"
 }
 
 engine_rulesets_v1 <- function() {
@@ -2327,7 +2332,7 @@ engine_backend_capability_v1 <- function() {
       matcher_semantics = "yandex",
       note = paste0(
         "Yandex backend selects groups for its recorded Yandex vendor ",
-        "profiles (supported_profiles, profile yandex-0.3.0) as Yandex was ",
+        "profiles (supported_profiles, profile yandex-0.4.0) as Yandex was ",
         "observed to; any other token in RFC 9309's identifier grammar gets ",
         "the core's generic token mode (exact_else_wildcard), project ",
         "behavior rather than observed Yandex behavior. It is not backed by ",
@@ -3508,8 +3513,9 @@ google_group_token_v1 <- function(group, product_tokens, parents) {
 }
 
 # The selection tier the bing and yandex cores report from
-# `Policy::EvaluateToken` (`named`, `wildcard`, `none`; NA on a row the core
-# did not evaluate) as `group_token` (ROBO-bqfdoimn): the caller's token
+# `Policy::EvaluateToken` and `Policy::MatcherFor` (`named`, `wildcard`,
+# `none`; NA on a row the core did not evaluate) as `group_token`
+# (ROBO-bqfdoimn): the caller's token
 # where groups naming it decided, as google_group_token_v1() reads the own
 # group, `"*"` where the `*` groups decided, NA otherwise. The named tier
 # keeps the caller's spelling even where the group's value is wider: under
@@ -3628,21 +3634,21 @@ match_google_batch_v1 <- function(bodies, urls, product_tokens,
 # below byte-equals that manifest's MatcherRevision field.
 yandex_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.5.0",
-    payload_commit = "cd7d37265e362605c031ffe6d7f2b0dc4da402d7",
-    profile_id = "yandex-0.3.0",
-    accepted_corpus_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6",
+    library_version = "0.6.0",
+    payload_commit = "a3599b02aede046ccb73ab7c28dc074ccc510def",
+    profile_id = "yandex-0.4.0",
+    accepted_corpus_revision = "d2a7221856e920c2e7a5f4c8f3c351de63a01d98",
     evidence_snapshot = paste0(
-      "ef8126eee5aab9f9f74ca1a817c90a3c",
-      "07ce8c20dfacbebd976f418174c4ffc1"
+      "1273056693f01011f7d051f2101fb4e9",
+      "d63a0e406b5852ba596f246e755955e7"
     ),
-    profile_source_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6"
+    profile_source_revision = "d2a7221856e920c2e7a5f4c8f3c351de63a01d98"
   )
 }
 
 # Compose the frozen Yandex identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtyandex-integration-v1-spec.md (kept by
-# design/robotstxtyandex-integration-v3-spec.md) and MUST byte-equal
+# design/robotstxtyandex-integration-v4-spec.md) and MUST byte-equal
 # inst/vendor/robotstxtyandex/MANIFEST.dcf's MatcherRevision field.
 yandex_matcher_revision_v1 <- function() {
   id <- yandex_matcher_identity_v1()

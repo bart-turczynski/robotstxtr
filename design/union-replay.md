@@ -2,7 +2,7 @@
 
 A record of three runs. No run here covers the libraries vendored since:
 robotstxtbing 0.4.0 (2026-12-24, #86) and 0.5.0 (2026-12-26, #127), and
-robotstxtyandex 0.5.0 (2026-12-24, #93).
+robotstxtyandex 0.5.0 (2026-12-24, #93) and 0.6.0 (2026-12-31, #203).
 
 Tracking: ROBO-tnbhhzvk, ROBO-tteivedo. Commands, files and column meanings:
 [dev/union-replay/README.md](../dev/union-replay/README.md). Pins, digests and

@@ -13,7 +13,9 @@
   changes only the groups `YandexAdditionalBot` selects and so no verdict here;
   robotstxtbing 0.5.0 is vendored since 2026-12-26 (#127, #76) and changes the Bing
   side of class 3 for a dot or a digit after a name, and which lines with no
-  colon end a stacked run (class 1)
+  colon end a stacked run (class 1); robotstxtyandex 0.6.0, profile
+  `yandex-0.4.0`, is vendored since 2026-12-31 (#203) and skips a line with no
+  colon in a stacked run (class 1)
 - Pins: `tests/spec/compliance.jsonl`, and `inst/bing-corpus` and
   `inst/yandex-corpus` through `tests/testthat/test-spec-vendor-corpora.R`;
   "Method" lists the holder for each class
@@ -108,7 +110,7 @@ grade:
 
 - *finalized, two dates*: committed observations from two dates in the
   sibling repository (robotstxtyandex `corpus/observations/`, finalized under
-  YDX-vakiowhn), accepted as expectations in profile `yandex-0.3.0` and held in
+  YDX-vakiowhn), accepted as expectations in profile `yandex-0.4.0` and held in
   `inst/yandex-corpus`;
 - *finalized, one date*: a committed observation from one date, with no
   expectation promoted;
@@ -138,7 +140,7 @@ Outcomes below read `decision reason line`; `default` means
 
 | # | Class | Differs on | Verdict |
 |---|---|---|---|
-| 1 | A non-rule line ends a stacked `User-agent` run | yandex, bing | Bing EXPECTED-SOURCED; Yandex EXPECTED-SOURCED (blank, comment, `Crawl-delay`: finalized, two dates; `Sitemap`, `Host`, `Clean-param`, unknown field: finalized, one date) |
+| 1 | A non-rule line ends a stacked `User-agent` run | yandex, bing | Bing EXPECTED-SOURCED; Yandex EXPECTED-SOURCED (blank, comment, `Crawl-delay`: finalized, two dates; `Sitemap`, `Host`, `Clean-param`, unknown field: finalized, one date; a line with no colon does not end it: finalized, two dates) |
 | 1b | An unknown field (`Content-Signal:`) ends a stacked `*` run before a `__usage_ai-training` group | yandex, bing | Bing EXPECTED-SOURCED; Yandex as class 1 |
 | 2 | A leading UTF-8 BOM | bing | Yandex EXPECTED-SOURCED (served: finalized, two dates; submitted: lead); Bing EXPECTED-SOURCED (lead) |
 | 3 | A `User-agent` value with a suffix | yandex | Yandex space form EXPECTED-SOURCED; Yandex `/`, `*` and list forms EXPECTED-SOURCED (lead); Bing `/`, space and `*` forms EXPECTED-SOURCED (two-date replicated; accepted upstream), list form UNEVIDENCED |
@@ -223,10 +225,11 @@ findings).
 The Yandex form: `User-agent: Yandex` / `<line>` / `User-agent: Other` /
 `Disallow: /private`, with `<line>` each of `Crawl-delay`, `Clean-param`,
 `Host`, `Sitemap`, `Foo: bar` and a comment, is `disallow rule_disallow 4` for
-the Yandex token on `google_yandex` and default on `yandex`. Since
-robotstxtyandex 0.3.0 (Y5) our Yandex backend ends a stacked run at any line
-that is not `User-agent`, blank and comment lines included, so the Yandex group
-holds no rule. Up to robotstxtyandex 0.2.0 it kept the run across every
+the Yandex token on `google_yandex` and default on `yandex`. Our Yandex backend
+ends a stacked run at each of them (Y5), blank and comment lines included, so
+the Yandex group holds no rule. With `<line>` one without a colon, such as
+`Foobar` or `Crawl-delay 5`, it is `disallow rule_disallow 4` on both rows: the
+backend skips that line (robotstxtyandex 0.6.0, #203). Up to robotstxtyandex 0.2.0 it kept the run across every
 non-rule line, as Google does, and this form was a LOCAL-FIDELITY-GAP. Google
 knows neither `Host` nor `Clean-param`.
 
@@ -255,11 +258,19 @@ Verdict for Yandex: EXPECTED-SOURCED, closed by ROBO-akmpmvht (inventory row
   (`2026-07-23-ydx-sgb-baseline-none--yandexadditionalbot-stacked-group-boundary-v1`),
   so its
   captures cannot tell a run that ends from one that holds.
+- A line with no colon does not end the run: finalized, two dates
+  (2026-12-27 and 2026-12-30), all in `ydx-three-way-split-b-v1`. Each body is
+  `User-agent: *` / `<line>` / `User-agent: examplebot` / `Disallow: /a`, and
+  the tester disallows `/a` by line 4 for `Foobar`, `Foobar baz`,
+  `Crawl-delay 5`, `Disallow /own` and `Disalow /own`.
 
 So Yandex ends a stacked run at each of these lines: at the directives Bing
 ends it at, as `design/robotstxtbing-v2-spec.md` §9.3 says (Adjacent
-findings), and at blank and comment lines too, where Bing keeps it. No other
-line kind between two `User-agent` lines was captured.
+findings), and at blank and comment lines too, where Bing keeps it. It skips a line with no
+colon, where Bing ends the run at some (`Crawl-delay 5`, `Foobar baz`). A line
+that starts with a colon, or whose only colon is in a comment, was not captured
+between two `User-agent` lines; our Yandex backend ends the run at the first and
+skips the second.
 
 #### 1b. An unknown field seals a `*` run before a policy token (bing)
 
@@ -819,8 +830,8 @@ and Google's reading of it; the typo forms keep `accepted_directive_typo`.
 The Yandex form of the stacked shape: `User-agent: Yandex` / `<key>: x` /
 `User-agent: Other` / `Disallow: /private` is `disallow rule_disallow 4` for
 the Yandex token on `google_yandex` and default on `yandex`, since our Yandex
-backend ends a run at any line that is not `User-agent` (class 1's Yandex
-form, Y5; up to robotstxtyandex 0.2.0 it kept the run and agreed with Google).
+backend ends a run at any line with a colon that is not `User-agent` (class 1's
+Yandex form, Y5).
 
 The `sitemap` prefix is refuted; it served as a control. `KeyIsSitemap` also
 matches by prefix, and the typo `site-map` too, so `Sitemapx`, `Sitemaps` and
@@ -1049,7 +1060,7 @@ tester obeyed followed in robotstxtbing 0.3.0 and 0.4.0, and more names, lines w
 characters in 0.5.0. A later answer that contradicts
 a backend changes a frozen engine profile again: for Bing the scanner, lexer or
 selection rules of `design/robotstxtbing-v2-spec.md` §8, §9.1, §9.2 or §13; for
-Yandex the `yandex-0.3.0` profile. Each such change is the maintainer's decision
+Yandex the `yandex-0.4.0` profile. Each such change is the maintainer's decision
 (`[USER]`), followed by a normal code issue, as ROBO-bpywsjwv's scope says.
 
 ## Precedence ties (ROBO-kbrzbccu)

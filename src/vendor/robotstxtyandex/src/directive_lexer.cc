@@ -40,7 +40,8 @@ DirectiveLex::DirectiveLex(const PhysicalLineScan& scan) {
         physical.start_offset, physical.end_offset - physical.start_offset);
     const std::size_t comment_offset = payload.find('#');
     const bool has_comment = comment_offset != std::string_view::npos;
-    std::size_t content_end = has_comment ? comment_offset : payload.size();
+    const std::size_t raw_end = has_comment ? comment_offset : payload.size();
+    std::size_t content_end = raw_end;
     // Only ASCII SP and HTAB are syntax padding. Do not consult the locale or
     // reinterpret any other byte as whitespace.
     while (content_end > 0 &&
@@ -86,11 +87,12 @@ DirectiveLex::DirectiveLex(const PhysicalLineScan& scan) {
       ++value_start_in_content;
     }
     const std::size_t value_start = content_begin + value_start_in_content;
+    const std::size_t raw_start = content_begin + colon + 1;
     const std::optional<DirectiveType> directive = ClassifyField(field);
     lines_.push_back(LexedLine::Field(
-        physical.number, directive, content_begin + 1, value_start + 1,
-        comment_column, std::string(field),
-        std::string(content.substr(value_start_in_content))));
+        physical.number, directive, AsciiCaseEqual(field, "Host"),
+        content_begin + 1, value_start + 1, comment_column, std::string(field),
+        std::string(payload.substr(raw_start, raw_end - raw_start))));
   }
 }
 

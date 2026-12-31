@@ -348,7 +348,7 @@ parse_inventory_bing_v1 <- function(body, tokens = character()) {
 # (Policy::parsed(), robotstxtyandex 0.4.0, ROBO-yvcpayax), parsed once by
 # yandex_parse_inventory(), with the shared line convention's byte ranges
 # beside each row. With `tokens`, `selected` holds per token the start lines
-# of the groups Policy::EvaluateToken selects (the comparator's
+# of the groups Policy::MatcherFor selects (the comparator's
 # `selected_group_lines`).
 parse_inventory_yandex_v1 <- function(body, tokens = character()) {
   native <- yandex_parse_inventory(list(body), tokens)[[1L]]

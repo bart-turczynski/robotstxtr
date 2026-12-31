@@ -1386,13 +1386,15 @@ group at a \code{Sitemap}, \code{Crawl-delay} or unknown field line (a Google
 \code{User-agent} typo among them, but for those that Bingbot and AdIdxBot
 obey, below), and the Yandex parser joins only
 consecutive User-agent lines, ending the group at a blank or comment line
-or one with a colon that is not \code{User-agent} to it, such as a typo
-(\code{design/engine-disagreements.md} classes 1 and 1b). So a training
+or one with a colon that is not \code{User-agent} to it, such as a typo, and
+skipping a line with no colon (\code{design/engine-disagreements.md} classes 1
+and 1b). So a training
 opt-out after a \code{*} group that holds no rule can become a Disallow for
 every crawler, and \code{ai_training_token_stacked} says so, naming which
 parsers join the lines and the line where Yandex ends the group. A line
-of a kind the Yandex tester was not seen on, such as one with no colon,
-is named as untested on Yandex instead, and one the package's Bing
+of a kind the Yandex tester was not seen on, one that starts with a colon
+or whose only colon is in a comment, is named as untested on Yandex
+instead, and one the package's Bing
 matcher reads as malformed (an empty name, a name outside ASCII, or no
 colon after a recognized field name; a byte-order mark leading line 1
 among them; \code{design/robotstxtbing-v2-spec.md} section 9.2) as untested on
@@ -1454,9 +1456,10 @@ directive, where Bing ends the group if it reads the line, and whose
 warning names the agents before it. Both name
 the line where Yandex ends the group: the first blank, comment or
 directive line between, as its tester shows for blank, comment,
-\code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A
-line of another kind, such as a directive with no colon, is named as
-untested on Yandex instead. A
+\code{Crawl-delay}, \code{Sitemap}, \code{Host}, \code{Clean-param} and unknown lines. A line
+with no colon is skipped, as the tester does (2026-12-27 and 2026-12-30),
+and one that starts with a colon, or whose only colon is in a comment, is
+named as untested on Yandex instead. A
 policy-token line is
 left to \code{ai_training_token_stacked} and is never named as an earlier agent;
 a line naming no crawler, a line whose only earlier agents share its name

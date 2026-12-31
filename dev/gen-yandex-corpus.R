@@ -3,8 +3,8 @@
 #
 # Introduced by ROBO-novczgii (YI6a). Produces the three shipped artifacts from
 # a read-only, byte-pinned view of a sibling robotstxtyandex checkout:
-#   inst/yandex-corpus/bodies/<basename>.txt (108 body files, byte-for-byte)
-#   inst/yandex-corpus/cases.json              (564 records, canonical JSON)
+#   inst/yandex-corpus/bodies/<basename>.txt (113 body files, byte-for-byte)
+#   inst/yandex-corpus/cases.json              (571 records, canonical JSON)
 #   inst/yandex-corpus/PROVENANCE.dcf          (pins + counts + SHA manifest)
 #
 # This script lives under dev/ (which is .Rbuildignore'd) and never ships. It
@@ -20,25 +20,25 @@
 # ---- Pins (verbatim from inst/vendor/robotstxtyandex/MANIFEST.dcf) ----------
 YANDEX_CORPUS_PINS <- list(
   sibling_default = "/Users/bartturczynski/Projects/robotstxtyandex",
-  corpus_rev = "5bac00f0de608d06e3c1f08728036daae4698ea6",
-  payload_commit = "cd7d37265e362605c031ffe6d7f2b0dc4da402d7",
-  profile_id = "yandex-0.3.0",
-  accepted_corpus_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6",
-  profile_source_revision = "5bac00f0de608d06e3c1f08728036daae4698ea6",
+  corpus_rev = "d2a7221856e920c2e7a5f4c8f3c351de63a01d98",
+  payload_commit = "a3599b02aede046ccb73ab7c28dc074ccc510def",
+  profile_id = "yandex-0.4.0",
+  accepted_corpus_revision = "d2a7221856e920c2e7a5f4c8f3c351de63a01d98",
+  profile_source_revision = "d2a7221856e920c2e7a5f4c8f3c351de63a01d98",
   evidence_snapshot = paste0(
-    "ef8126eee5aab9f9f74ca1a817c90a3c07ce8c20d",
-    "facbebd976f418174c4ffc1"
+    "1273056693f01011f7d051f2101fb4e9d63a0e406",
+    "b5852ba596f246e755955e7"
   ),
   matcher_revision = paste0(
-    "robotstxtyandex/0.5.0",
-    "+payload.cd7d37265e362605c031ffe6d7f2b0dc4da402d7",
-    ";profile=yandex-0.3.0",
-    ";corpus=5bac00f0de608d06e3c1f08728036daae4698ea6",
-    ";evidence=ef8126eee5aab9f9f74ca1a817c90a3c07ce8c20d",
-    "facbebd976f418174c4ffc1",
-    ";profile-source=5bac00f0de608d06e3c1f08728036daae4698ea6"
+    "robotstxtyandex/0.6.0",
+    "+payload.a3599b02aede046ccb73ab7c28dc074ccc510def",
+    ";profile=yandex-0.4.0",
+    ";corpus=d2a7221856e920c2e7a5f4c8f3c351de63a01d98",
+    ";evidence=1273056693f01011f7d051f2101fb4e9d63a0e406",
+    "b5852ba596f246e755955e7",
+    ";profile-source=d2a7221856e920c2e7a5f4c8f3c351de63a01d98"
   ),
-  contract_file = "design/robotstxtyandex-integration-v3-spec.md"
+  contract_file = "design/robotstxtyandex-integration-v4-spec.md"
 )
 
 # ---- Locate the package root and load the shared serializer -----------------
