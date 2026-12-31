@@ -63,7 +63,12 @@ The work limit is for hostile files made to take long; it counts work,
 not time, so a row gives the same answer on every machine.
 \code{"required"} means invariance over that published model,
 not a proof that every conforming implementation answers the same: the
-RFC does not close the set of recoveries from malformed input. Both
+RFC does not close the set of recoveries from malformed input. It speaks of
+the readings this package knows, which
+\code{matcher_capability$rfc9309$variant_points} lists. Section 4 of
+\code{design/rfc9309-matcher.md} explains each one, and names those left out. A
+later version can know more readings, and then call the same answer
+\code{"choice"} or \code{"recommended"}. Both
 columns are \code{NA} on every row the \code{rfc9309} matcher did not decide. The
 target \verb{/robots.txt} is allowed with \code{reason = "robots_txt_implicit_allow"}
 (RFC 9309 section 2.2.2).
@@ -408,7 +413,11 @@ show, puts \verb{\%HH} hex digits in upper case, encodes each \code{/} in the qu
 URL has no query or fragment, so \verb{Allow: /dir/index.html} with
 \verb{Disallow: /} disallows \verb{/dir/} for Claude-User and allows it for
 ChatGPT-User. Nothing in the URL is decoded, and a \verb{\%} without two hex
-digits is left as it is. No other byte is changed: a raw space or byte
+digits is left as it is. So both readers read \verb{\%24} and \verb{\%2A} as Google's
+matcher does, as written. In a first live test, on one host on 31 December
+2026, both agents requested them as a plain \code{$} and \code{*}, and some pages were
+fetched or refused against these readers' answer; they don't model that
+yet. No other byte is changed: a raw space or byte
 outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 excludes (\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a
 second \verb{#}, a \verb{\%} without two hex digits, an encoded \code{/} in the path

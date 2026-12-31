@@ -94,6 +94,8 @@
 
 * The `rfc9309` matcher now answers. `rfc9309_basis` says whether RFC 9309 requires, recommends or leaves open each answer.
 
+* The `chatgpt` and `claude` readers read `%24` and `%2A` as Google does. In a first live test both fetchers turned them into `$` and `*`, so they can decide otherwise (#246).
+
 * The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
 
 * The `yandex` matcher skips a line without a colon between two `User-agent` lines, so the lists before and after it are one group (#203).
@@ -116,7 +118,7 @@
 
 * `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
 
-* The contract's schema revision is `2026-12-31.2`; it was `2026-08-25.1`.
+* The contract's schema revision is `2026-12-31.3`; it was `2026-08-25.1`.
 
 ## Fetching
 

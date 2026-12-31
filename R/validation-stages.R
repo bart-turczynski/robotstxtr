@@ -249,6 +249,16 @@ report_invalid_utf8 <- function(doc, log) {
            "them; no rule changes.")
   )
   messages <- utf8_messages[1L + in_comment + 2L * past_nul]
+  # The package's RFC 9309 reader skips a line with such a byte anywhere, so a
+  # rule or a name on it is lost there (#241).
+  held <- lines %in% doc$parsed$line[doc$parsed$type %in%
+                                       c("user-agent", "allow", "disallow")]
+  messages[in_comment & held] <- sub(
+    "no rule changes.",
+    paste("no rule changes for Google, Bing or Yandex. The package's RFC 9309",
+          "matcher skips the line."),
+    messages[in_comment & held], fixed = TRUE
+  )
   # A rule whose value holds the bad bytes says which matchers still match
   # it: only Google's, on the escaped URL.
   rule_messages <- invalid_utf8_rule_messages(lines, doc$raw_lines, doc$parsed,

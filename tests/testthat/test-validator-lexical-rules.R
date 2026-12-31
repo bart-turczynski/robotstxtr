@@ -405,6 +405,38 @@ test_that("invalid_utf8 in a rule's value names the escaped value", {
   }
 })
 
+test_that("a stray byte in a comment loses the line for RFC 9309 (#241)", {
+  skips <- paste("no rule changes for Google, Bing or Yandex. The package's",
+                 "RFC 9309 matcher skips the line.")
+  decide <- function(body) {
+    vapply(c("google", "bing", "yandex", "rfc9309"), function(reader) {
+      robots_evaluate_text_v1(body, "https://example.com/a", "Foo", reader,
+                              reader)$results$url_decision
+    }, "", USE.NAMES = FALSE)
+  }
+  closed <- c("disallow", "disallow", "disallow")
+  for (body in list(
+    lex_bytes("User-agent: * # f", as.raw(0xfc), "r\nDisallow: /a\n"),
+    lex_bytes("User-agent: *\nDisallow: /a # f", as.raw(0xfc), "r\n")
+  )) {
+    expect_identical(decide(body), c(closed, "allow"))
+    expect_match(lex_utf8_rows(body)$message, skips, fixed = TRUE)
+  }
+  # A name lost that way joins two groups.
+  joined <- lex_bytes("User-agent: *\nDisallow: /b\nUser-agent: Bad # f",
+                      as.raw(0xfc), "r\nDisallow: /\n")
+  expect_identical(decide(joined), c("allow", "allow", "allow", "disallow"))
+  expect_match(lex_utf8_rows(joined)$message, skips, fixed = TRUE)
+  # A line with nothing but a comment, or with no rule or name, loses none.
+  for (line in c("# f", "Sitemap: https://example.com/s.xml # f")) {
+    body <- lex_bytes("User-agent: *\n", line, as.raw(0xfc),
+                      "r\nDisallow: /a\n")
+    expect_identical(decide(body), c(closed, "disallow"), info = line)
+    expect_match(lex_utf8_rows(body)$message, "; no rule changes.$",
+                 info = line)
+  }
+})
+
 test_that("invalid_utf8 outside a rule's value keeps its message", {
   nul_text <- lex_utf8_rows(lex_cases$invalid_utf8$twin)$message
   comment_text <- lex_utf8_rows(lex_cases$invalid_utf8_comment$body)$message

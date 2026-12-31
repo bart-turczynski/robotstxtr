@@ -840,7 +840,8 @@ adv_empty_disallow <- function(message, line, file) {
     return(list())
   }
   said <- sub("^.* meant to be let in, ", "", message)
-  said <- strsplit(said, "; if (it is|they are) meant to be kept out, ")[[1L]]
+  said <- strsplit(said, paste0("; if (it is|they are) meant to be kept out",
+                                "( of all other paths)?, "))[[1L]]
   row <- adv_empty_disallow_names(message, file)
   Map(function(text, rule, allowed) {
     lines <- adv_numbers(adv_capture(paste0("(", adv_lines, ")"), text))
@@ -878,7 +879,9 @@ adv_empty_disallow_names <- function(message, file) {
   key <- ifelse(agents$global, "*", agents$key)
   root <- !is.na(rules$key) & rules$key == "disallow /"
   empty <- rules$type == "disallow" & rules$empty
-  allow <- rules$type == "allow" & !rules$empty
+  # An Allow of some paths leaves the row standing (#235).
+  allow <- rules$type == "allow" &
+    grepl("^(/[*]*|/?[*]+[$]?)$", rules$value)
   at <- as.integer(adv_capture("[(]line ([0-9]+)[)]", message))
   keys <- unique(key[nzchar(key)])
   hit <- vapply(keys, function(k) {
