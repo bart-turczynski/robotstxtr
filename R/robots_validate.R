@@ -14742,13 +14742,13 @@ render_resource_retry <- function(groups, at, hit, witness, written,
   # Pick a letter absent from the rules or a number they never spell.
   # End the number with a letter so adjacent stars keep it distinct.
   used <- c(rules$value, witness[again])
-  fill <- if (!any(grepl("y", used, fixed = TRUE))) {
-    "y"
-  } else if (any(grepl("z", used, fixed = TRUE))) {
+  bytes <- unlist(strsplit(used, "", fixed = TRUE, useBytes = TRUE))
+  free <- setdiff(c("y", "z", letters), bytes)
+  fill <- if (length(free) > 0L) {
+    free[[1L]]
+  } else {
     numbers <- unlist(strsplit(used, "[^0-9]+", useBytes = TRUE))
     paste0(setdiff(seq_len(length(numbers) + 1L), numbers)[[1L]], "a")
-  } else {
-    "z"
   }
   retry <- at[hit[again]]
   path <- render_resource_witness(rules$value[retry], fill)

@@ -1268,8 +1268,11 @@ test_that("a page file is blocked on the crawler's own reading (#258)", {
   txt <- body("Allow: /a/x.css", "Allow: /a/y*css", "Disallow: /a/*.css")
   expect_match(row(txt), fixed = TRUE,
                "blocks '/a/z.css'. The Disallow on line 5 does the same.")
-  txt <- body("Allow: /a/x.css", "Allow: /a/y.css", "Allow: /a/z.css")
+  txt <- body("Allow: /a/x.css", "Allow: /a/y.css", "Allow: /a/z.css",
+              "Allow: /a/*a.css")
   expect_match(row(txt), "blocks '/a/[^xyz]+[.]css'")
+  txt <- body("Allow: /a/x.css", "Allow: /abcdefghijklmnopqrstuvwxyz/1a.css")
+  expect_match(row(txt), "blocks '/a/2a.css'", fixed = TRUE)
   expect_equal(nrow(yandex_names_rows(body("Allow: /a/*.css"), code)), 0L)
 })
 
