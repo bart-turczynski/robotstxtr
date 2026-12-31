@@ -48,7 +48,10 @@ decompressed, and raw deflate and brotli bodies are not detected. \cr
 \code{byte_order_mark} \tab warning \tab
 The document starts with a UTF-8 byte-order mark. The parser skips it;
 the message says Bing Webmaster Tools' tester read it as part of line
-1, and names the directive there that the tester lost, if any. \cr
+1, and names the directive there that the tester lost, if any. Where
+the file without the mark would have more lines inside the first
+512,000 bytes, all that is read as Google and Bing, the message says so
+and leaves open what those lines change. \cr
 \code{misplaced_byte_order_mark} \tab warning \tab
 A UTF-8 byte-order mark after the start of the file begins a line, so
 the parser reads it as part of the key and ignores that line's
@@ -403,7 +406,9 @@ a crawler whose operator says it generally ignores robots.txt
 (\code{FeedFetcher-Google}), where no group is stated; and where the
 group cannot be stated, such as on a body cut at \code{max_bytes}, or
 for ClaudeBot in a file that also names it with a version
-(\code{ClaudeBot/1.0}).
+(\code{ClaudeBot/1.0}). Also info, with no word on what the correction
+changes, where the corrected name would move a line into or out of the
+first 512,000 bytes, all that is read as Google and Bing.
 A cut value Google reads keeps its \code{user_agent_cut} row, and one
 holding a second directive key draws no row of this code. \cr
 \code{user_agent_product_name} \tab info \tab

@@ -269,6 +269,12 @@ refuses, a fetched one over 512,000 bytes for Yandex, and a name with a digit
 or a dot, such as MJ12bot, which is outside RFC 9309's product token and which
 no matcher here takes.
 
+A corrected name can be longer or shorter than the value. In a file of about
+512,000 bytes or more that can move a line into or out of what is read as
+Google and Bing (`google_body_edit_moves()`). The row then stays info and says
+that what the correction changes is not stated (#244). Nothing is compared, as
+a line that comes in can also be one the parser refuses.
+
 ## Adding names
 
 The validators and inspection accept a character vector in `extra_crawlers`.

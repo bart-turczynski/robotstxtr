@@ -429,8 +429,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # (ROBO-zinrdljp), after the rows on its odd characters. The next check
   # leaves its lines out.
   near_miss <- user_agent_near_miss_rows(
-    whole$groups, whole$raw_lines, whole$bytes,
-    whole$inside[whole$groups$agents$line], extra_crawlers,
+    whole$groups, whole$raw_lines, whole$bytes, whole$lines, extra_crawlers,
     truncated = body_truncated, fetched = fetched, claude_user = claude_reads,
     nul_reading = nul_reading, budget = budget
   )

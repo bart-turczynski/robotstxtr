@@ -245,6 +245,24 @@ google_body_inside <- function(ranges) {
   ranges$first_byte <= limit & ranges$last_byte <= limit
 }
 
+# Whether an edit that makes line `line` of a file `shift` bytes longer
+# (negative: shorter) changes which lines are read as Google and as Bing, whose
+# window is the same (bing_body_window()); one answer per edit. `lines`: the
+# file's, of google_body_reading() with `all`. The lines read are the first
+# ones, up to one that does not end inside the window, so only the last of them
+# can go out and only the one after it can come in.
+google_body_edit_moves <- function(lines, line, shift) {
+  read <- sum(lines$inside)
+  inside <- function(at) {
+    google_body_inside(list(
+      first_byte = lines$first_byte[[at]] + shift * (line < at),
+      last_byte = lines$last_byte[[at]] + shift * (line <= at)
+    ))
+  }
+  out <- if (read > 0L) !inside(read) else FALSE
+  out | if (read < nrow(lines)) inside(read + 1L) else FALSE
+}
+
 # The Google body reading of `body` (raw), for a caller that needs more than
 # the window: a list of
 # - `bytes`: the bytes read;

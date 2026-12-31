@@ -328,3 +328,207 @@ test_that("canonical message: file_over_size_limit", {
   body <- sl_body(520000L, "User-agent: *\nDisallow: /b\n", "Disallow: /a\n")
   expect_snapshot(sl_limit(sl_rows(body))$message)
 })
+
+# A file of `size` bytes: `head`, complete comment lines of at most 100 bytes,
+# and `tail`, which has no line break of its own. `eol` replaces each "\n".
+sl_edge <- function(size, head, tail, eol = "\n", mark = FALSE) {
+  head <- gsub("\n", eol, head, fixed = TRUE)
+  tail <- gsub("\n", eol, tail, fixed = TRUE)
+  line <- function(n) paste0("#", strrep("x", n - 1L - nchar(eol)), eol)
+  left <- size - 3L * mark - nchar(head) - nchar(tail)
+  pad <- strrep(line(100L), left %/% 100L - 1L)
+  text <- paste0(head, pad, line(50L), line(50L + left %% 100L), tail)
+  bytes <- c(if (mark) utf8_bom, charToRaw(text))
+  stopifnot(length(bytes) == size)
+  bytes
+}
+sl_eols <- c(LF = "\n", CR = "\r", CRLF = "\r\n")
+sl_code <- function(bytes, code) {
+  rows <- validate_document_bytes(bytes, "s", "supplied")$diagnostics
+  rows[rows$code == code, ]
+}
+# How many lines of `bytes` are read as Google and as Bing.
+sl_read <- function(bytes) {
+  nrow(google_body_line_ranges(google_body_window(bytes)))
+}
+sl_fix <- function(bytes, value, name) {
+  charToRaw(sub(value, name, rawToChar(bytes), fixed = TRUE))
+}
+sl_decide <- function(bytes, path, token = "bingbot", reader = "bing") {
+  robots_evaluate_text_v1(bytes, paste0("https://example.com", path), token,
+                          reader = reader)$results$url_decision
+}
+# The words of a user_agent_near_miss row whose correction changes the lines
+# read, and those that say what a correction does.
+sl_unsaid <- paste(
+  "Correcting the name changes the file's length, and with it which lines lie",
+  "in the first 512,000 bytes, all that is read of a file for it, so what the",
+  "correction changes is not stated."
+)
+sl_said <- paste0("It may (not )?fetch|No difference was found|would open|",
+                  "This line lies past|only part of it was tried")
+sl_unread <- paste(
+  "The mark also takes up three of the first 512,000 bytes, all that is read",
+  "as Google and Bing: without it, they read further down the file, and what",
+  "that changes is not stated."
+)
+
+test_that("google_body_edit_moves() counts the lines read (#244)", {
+  # Each line of short files, made longer and shorter, against a window of 12
+  # bytes.
+  local_mocked_bindings(google_body_limit = function() 12L)
+  shapes <- list(c(5, 4, 3), c(12, 0, 0), c(4, 0, 0, 0, 0, 4), 14,
+                 c(0, 9, 2, 2), c(3, 7, 1), c(6, 4, 0, 0), c(9, 3, 3),
+                 c(1, 1, 1, 1, 1, 1, 1, 1))
+  cases <- expand.grid(shape = seq_along(shapes), end = c(FALSE, TRUE),
+                       eol = unname(sl_eols), stringsAsFactors = FALSE)
+  seen <- logical()
+  for (k in seq_len(nrow(cases))) {
+    eol <- cases$eol[[k]]
+    bytes <- charToRaw(paste0(
+      paste(strrep("x", shapes[[cases$shape[[k]]]]), collapse = eol),
+      if (cases$end[[k]]) eol
+    ))
+    lines <- google_body_line_ranges(bytes)
+    lines$inside <- google_body_inside(lines)
+    size <- lines$last_byte - lines$first_byte + 1L
+    for (line in which(size > 0L)) {
+      shift <- (1L - size[[line]]):6L
+      real <- vapply(shift, function(by) {
+        edited <- c(bytes[seq_len(lines$first_byte[[line]] - 1L)],
+                    rep(charToRaw("y"), size[[line]] + by),
+                    bytes[-seq_len(lines$last_byte[[line]])])
+        sl_read(edited) != sl_read(bytes)
+      }, NA)
+      expect_identical(
+        google_body_edit_moves(lines, rep(line, length(shift)), shift), real,
+        label = paste(c(cases[k, ], line), collapse = " ")
+      )
+      seen <- c(seen, real)
+    }
+  }
+  expect_gt(sum(seen), 100L)
+  expect_gt(sum(!seen), 100L)
+})
+
+test_that("a corrected name that moves the window's end predicts nothing (#244)", {
+  near <- function(bytes) sl_code(bytes, "user_agent_near_miss")
+  silent <- function(row, bytes, value, name = "bingbot") {
+    expect_false(sl_read(sl_fix(bytes, value, name)) == sl_read(bytes))
+    expect_identical(row$severity, "info")
+    expect_match(row$message, sl_unsaid, fixed = TRUE)
+    expect_no_match(row$message, sl_said)
+    expect_match(row$message, "looks like a misspelling of `[BbG][a-z]+bot`")
+    expect_match(row$message, "Write `[BbG][a-z]+bot` if that crawler is meant")
+  }
+  for (eol in sl_eols) {
+    edge <- function(size, head, tail) sl_edge(size, head, tail, eol)
+    # 1: line 1 keeps its length when corrected; line 2 grows by a byte, which
+    # pushes the rule out.
+    bytes <- edge(512000L, "User-agent: Bingbto\nUser-agent: Bingbt\n",
+                  "Disallow:/")
+    rows <- near(bytes)
+    expect_identical(rows$line, 1:2)
+    expect_no_match(rows$message[[1L]], sl_unsaid, fixed = TRUE)
+    silent(rows[2L, ], bytes, paste0("Bingbt", eol), paste0("bingbot", eol))
+    # 2: a byte less brings the rule in.
+    bytes <- edge(512001L, "User-agent: Bingbott\n", "Disallow:/blocked")
+    silent(near(bytes), bytes, "Bingbott")
+    # 5a: the misspelled line itself crosses, with the rule below it.
+    for (name in c("bing", "Google")) {
+      bytes <- edge(512015L, "User-agent: *\nAllow: /\n", paste0(
+        "User-agent: ", name, "----------------bot\nDisallow:/x"
+      ))
+      silent(near(bytes), bytes, "----------------bot", "bot")
+    }
+    # 5b: and alone, as the last line.
+    bytes <- edge(512001L, "User-agent: *\nDisallow: /x\n",
+                  "User-agent: Bingbott")
+    silent(near(bytes), bytes, "Bingbott")
+  }
+  # What the corrections do in the LF files, as the evaluator reads them.
+  fixed <- function(size, head, tail, value, name = "bingbot") {
+    bytes <- sl_edge(size, head, tail)
+    list(bytes, sl_fix(bytes, value, name))
+  }
+  decide <- function(files, path) {
+    vapply(files, sl_decide, "", path = path)
+  }
+  expect_identical(decide(fixed(
+    512000L, "User-agent: Bingbto\nUser-agent: Bingbt\n", "Disallow:/",
+    "Bingbt\n", "bingbot\n"
+  ), "/"), c("allow", "allow"))
+  expect_identical(decide(fixed(
+    512001L, "User-agent: Bingbott\n", "Disallow:/blocked", "Bingbott"
+  ), "/blocked"), c("allow", "disallow"))
+  expect_identical(decide(fixed(
+    512001L, "User-agent: *\nDisallow: /x\n", "User-agent: Bingbott",
+    "Bingbott"
+  ), "/x"), c("disallow", "allow"))
+})
+
+test_that("a correction inside the window is still described (#244)", {
+  # On both sides of the byte where the last line goes in or out, by its last
+  # byte and, for an empty line, by its first.
+  for (eol in sl_eols) {
+    for (case in list(c("Bingbott", "Disallow:/blocked"),
+                      c("Bingbt", "Disallow:/blocked"),
+                      c("Bingbott", "Disallow:/b\n\n"),
+                      c("Bingbt", "Disallow:/b\n\n"))) {
+      moves <- vapply(511998:512004, function(size) {
+        bytes <- sl_edge(size, paste0("User-agent: ", case[[1L]], "\n"),
+                         case[[2L]], eol)
+        text <- sl_code(bytes, "user_agent_near_miss")$message
+        found <- grepl(sl_unsaid, text, fixed = TRUE)
+        expect_identical(grepl(sl_said, text), !found)
+        expect_identical(
+          found, sl_read(sl_fix(bytes, case[[1L]], "bingbot")) != sl_read(bytes)
+        )
+        found
+      }, NA)
+      expect_true(any(moves))
+      expect_false(all(moves))
+    }
+  }
+  # Yandex's matcher has no window.
+  bytes <- sl_edge(512001L, "User-agent: YandexBott\n", "Disallow:/blocked")
+  text <- sl_code(bytes, "user_agent_near_miss")$message
+  expect_match(text, "It may fetch '/blocked' as written", fixed = TRUE)
+})
+
+test_that("a byte-order mark that keeps lines unread says so (#244)", {
+  mark <- function(size, head, tail, eol = "\n") {
+    sl_edge(size, head, tail, eol, mark = TRUE)
+  }
+  message <- function(bytes) sl_code(bytes, "byte_order_mark")$message
+  same <- "no rule changes|stays allowed everything|nothing is lost"
+  one <- "User-agent: bingbot\n"
+  for (eol in sl_eols) {
+    # 3, for both of Bing's crawlers and for `*`; 6; and 7, a line that Bing's
+    # parser refuses.
+    for (case in list(
+      list(one, "Disallow:/blocked"),
+      list("User-agent: adidxbot\n", "Disallow:/blocked"),
+      list("User-agent: *\n", "Disallow:/blocked"),
+      list("# header\nUser-agent: *\n", "Disallow:/x"),
+      list(one, paste0("Disallow:/x#", strrep("a", 65537L)))
+    )) {
+      bytes <- mark(512003L, case[[1L]], case[[2L]], eol)
+      expect_gt(sl_read(bytes[-(1:3)]), sl_read(bytes))
+      expect_match(message(bytes), sl_unread, fixed = TRUE)
+      expect_no_match(message(bytes), same)
+    }
+    # The last line stays in at 512,000 bytes and out from 512,004 on.
+    says <- vapply(512000:512004, function(size) {
+      grepl(sl_unread, message(mark(size, one, "Disallow:/blocked", eol)),
+            fixed = TRUE)
+    }, NA)
+    expect_identical(says, c(FALSE, TRUE, TRUE, TRUE, FALSE))
+  }
+  expect_match(message(mark(512004L, one, "Disallow:/blocked")),
+               "stays allowed everything and no rule changes. Save the file",
+               fixed = TRUE)
+  bytes <- mark(512003L, one, "Disallow:/blocked")
+  expect_identical(sl_decide(bytes, "/blocked"), "allow")
+  expect_identical(sl_decide(bytes[-(1:3)], "/blocked"), "disallow")
+})
