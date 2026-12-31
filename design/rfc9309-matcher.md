@@ -191,7 +191,7 @@ The costs an evaluation was given above for choosing `C` are older than the matc
 the basis of real rows.
 
 **Costs since 2026-12-31 (#202, #219).** `C`, `W` and the unit keep their values, since the basis
-depends on them, but a unit now costs about a tenth of what it did. Three things changed, none of
+depends on them, but a unit now costs 10 to 20 ns. Three things changed, none of
 them in an answer:
 
 - Rows of one body and token are evaluated together: each reading reads the body once, and the steps
@@ -204,9 +204,9 @@ them in an answer:
   between two `*` at the first place it can have, in time that grows with the rule and the target and
   not their product, unless the rule has a literal whose form depends on its component.
 
-On a server of 2026, a file at the parse limit, whatever is in it, takes at most about two seconds
-for a URL of up to 8,000 octets. A longer URL against thousands of rules that each need a look at all
-of it takes time that grows with both.
+On a server of 2026, a file at the parse limit takes up to about two and a half seconds for a URL of
+up to 8,000 octets, the worst files made for the purpose included. A longer URL against thousands of
+rules that each need a look at all of it takes time that grows with both.
 
 ## 3. The URL and the rules: canonicalization
 

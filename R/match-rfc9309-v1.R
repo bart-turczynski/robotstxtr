@@ -1813,7 +1813,7 @@ rfc9309_closure_ceiling_v1 <- function() {
 # combination. The ceiling bounds the number of evaluations, this what they
 # cost, which a hostile file sets. It counts work and not time
 # (rfc9309_rule_matches_v1()), so a row's answer depends on no machine. A
-# unit was about 100 ns when the limit was chosen, and is about 10 ns now.
+# unit was about 100 ns when the limit was chosen, and is 10 to 20 ns now.
 rfc9309_work_limit_v1 <- function() {
   1e8
 }
