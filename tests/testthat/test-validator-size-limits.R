@@ -337,7 +337,8 @@ sl_edge <- function(size, head, tail, eol = "\n", mark = FALSE) {
   line <- function(n) paste0("#", strrep("x", n - 1L - nchar(eol)), eol)
   left <- size - 3L * mark - nchar(head) - nchar(tail)
   pad <- strrep(line(100L), left %/% 100L - 1L)
-  text <- paste0(head, pad, line(50L), line(50L + left %% 100L), tail)
+  rest <- 100L + left %% 100L
+  text <- paste0(head, pad, line(rest %/% 2L), line(rest - rest %/% 2L), tail)
   bytes <- c(if (mark) utf8_bom, charToRaw(text))
   stopifnot(length(bytes) == size)
   bytes
@@ -465,6 +466,19 @@ test_that("a correction that moves the window's end predicts nothing (#244)", {
     512001L, "User-agent: *\nDisallow: /x\n", "User-agent: Bingbott",
     "Bingbott"
   ), "/x"), c("disallow", "allow"))
+})
+
+test_that("a tied Allow's advice respects each line ending (#244)", {
+  # Example 4: the colon that the advice adds would push the last line out.
+  for (eol in sl_eols) {
+    tied <- function(size) {
+      sl_code(sl_edge(size, "User-agent: *\nDisallow: /ab\n", "Allow /ab", eol),
+              "disallow_tied_for_some")$message
+    }
+    expect_match(tied(511999L), "write line [0-9]+ as `Allow: /ab`")
+    expect_no_match(tied(512000L), "To open it for all of them")
+    expect_length(tied(512000L), 1L)
+  }
 })
 
 test_that("a correction inside the window is still described (#244)", {

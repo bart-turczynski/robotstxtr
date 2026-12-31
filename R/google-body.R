@@ -249,8 +249,9 @@ google_body_inside <- function(ranges) {
 # (negative: shorter) changes which lines are read as Google and as Bing, whose
 # window is the same (bing_body_window()); one answer per edit. `lines`: the
 # file's, of google_body_reading() with `all`. The lines read are the first
-# ones, up to one that does not end inside the window, so only the last of them
-# can go out and only the one after it can come in.
+# ones, up to one that does not end inside the window. So where any go out, the
+# last of them does, and where any come in, the one after it does: those two
+# lines tell.
 google_body_edit_moves <- function(lines, line, shift) {
   read <- sum(lines$inside)
   inside <- function(at) {
