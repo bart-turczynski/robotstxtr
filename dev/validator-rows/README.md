@@ -5,8 +5,8 @@ Development scripts; no gate runs them. `design/validator-own-matchers.md` has t
 | Script | What it does |
 |---|---|
 | `rows.R SEED N LIBRARY` | writes N random files, validates them, and puts every statement of the rows to `robots_evaluate_text_v1()` |
-| `spelling.R LIBRARY N [LIST]` | checks the two spelling warnings against the parsers on hand-written files, N random files and optional saved files, and plants two wrong claims |
 | `one.R LIBRARY FILE...` | the same for files of yours; `examples` holds files that random ones hit rarely |
+| `spelling.R LIBRARY N [LIST]` | checks the two spelling warnings against the parsers on hand-written files, N random files and optional saved files, and plants two wrong claims |
 | `faults.R LIBRARY R_FOLDER` | puts mistakes into a copy of the code, a row that is gone among them, and tells whether the first two notice |
 | `differences.R LIBRARY LIST` | counts on saved robots.txt files how often a reader answers otherwise than Google's matcher, and how often no row tells why; `DROP=CODE` leaves the rows of one code out, to see what they add |
 
