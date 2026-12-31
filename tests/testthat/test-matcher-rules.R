@@ -6,8 +6,8 @@
 #
 # Google's index-page rule has its rows in tests/spec/compliance.jsonl (#206).
 # Left out, because the answer is about to change or is not known: an index
-# page on Bing (#81), a `User-agent:` line without a name after a rule on Bing
-# (#174), and Yandex's list of names around a line without a colon (#203).
+# page on Bing (#81), and a `User-agent:` line without a name after a rule on
+# Bing (#174).
 
 skip_on_cran()
 
@@ -352,6 +352,24 @@ test_that("Yandex: a refused rule ends a list of names, a bare name joins it", {
     c("User-agent: *|Disallow:|Disallow: /", "/a", "DDAD"),
     c("User-agent: *|Disallow:|Disallow: /a", "/a", "DDDD")
   )
+})
+
+test_that("Yandex skips a line without a colon in a list of names", {
+  # Class 1: the five lines that its tester was seen to skip (#203).
+  body <- "User-agent: <me>|<line>|User-agent: Other|Disallow: /a"
+  skipped <- c("Foobar", "Foobar baz", "Crawl-delay 5", "Disallow /own",
+               "Disalow /own")
+  expect_identical(mr_each(body, skipped, "/a", "yandex", "FooBot"),
+                   list(D = character(), A = skipped))
+  body <- sub("<me>", "Yandex", body, fixed = TRUE)
+  expect_identical(mr_each(body, skipped, "/a", "yandex"),
+                   list(D = skipped, A = character()))
+  # The library's own choice: a colon that starts the line ends the list, and
+  # one in a comment doesn't count.
+  expect_identical(mr_each(body, c("Foobar # a: b", ": x"), "/a", "yandex"),
+                   list(D = "Foobar # a: b", A = ": x"))
+  # An empty name after such a line stays in the list.
+  mr_check(c("User-agent: *|Foobar|User-agent:|Disallow: /a", "/a", "..D."))
 })
 
 test_that("Yandex: which names are a crawler's own, and which name wins", {

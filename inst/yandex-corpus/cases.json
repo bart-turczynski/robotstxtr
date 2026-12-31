@@ -6656,6 +6656,131 @@
     "sources": ["obs-2026-07-23-ydx-sgb-crawl-delay-valid-yandex-stacked-group-boundary-v1", "obs-2026-11-24-ydx-sgb-crawl-delay-valid-yandex-seven-behaviors-july-replay-v1"]
   },
   {
+    "case_id": "ydx-tw-b-0501250985f5ced2--yandex-01",
+    "body_id": "ydx-tw-b-0501250985f5ced2",
+    "body_file": "bodies/ydx-tw-b-0501250985f5ced2.txt",
+    "body_sha256": "0501250985f5ced2d2530f646f4cefd7f7d2ace92e10310bd76a43ee29e91611",
+    "byte_size": 77,
+    "crawler": "Yandex",
+    "request_target": "/sn-bare-unknown-probe/item",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 4,
+        "type": "disallow",
+        "value": "/sn-bare-unknown-probe"
+      }
+    },
+    "sources": ["obs-2026-12-27-ydx-tw-b-0501250985f5ced2-yandex-three-way-split-b-v1", "obs-2026-12-30-ydx-tw-b-0501250985f5ced2-yandex-three-way-split-b-v1"]
+  },
+  {
+    "case_id": "ydx-tw-b-23dd67b36e0707ba--yandex-01",
+    "body_id": "ydx-tw-b-23dd67b36e0707ba",
+    "body_file": "bodies/ydx-tw-b-23dd67b36e0707ba.txt",
+    "body_sha256": "23dd67b36e0707ba8d2b9ecff3e1e3a0ff408e94d368cb57ce8fd73fecf2cecf",
+    "byte_size": 68,
+    "crawler": "Yandex",
+    "request_target": "/c3a-page/item",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 4,
+        "type": "disallow",
+        "value": "/c3a-page"
+      }
+    },
+    "sources": ["obs-2026-12-27-ydx-tw-b-23dd67b36e0707ba-yandex-three-way-split-b-v1", "obs-2026-12-30-ydx-tw-b-23dd67b36e0707ba-yandex-three-way-split-b-v1"]
+  },
+  {
+    "case_id": "ydx-tw-b-2b2faa9a19b3852d--yandex-01",
+    "body_id": "ydx-tw-b-2b2faa9a19b3852d",
+    "body_file": "bodies/ydx-tw-b-2b2faa9a19b3852d.txt",
+    "body_sha256": "2b2faa9a19b3852df5d5244f74ea84733cb93e978dc8b31309613cfaf2129cd7",
+    "byte_size": 92,
+    "crawler": "Yandex",
+    "request_target": "/sn-disallow-probe/item",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 4,
+        "type": "disallow",
+        "value": "/sn-disallow-probe"
+      }
+    },
+    "sources": ["obs-2026-12-27-ydx-tw-b-2b2faa9a19b3852d-yandex-three-way-split-b-v1", "obs-2026-12-30-ydx-tw-b-2b2faa9a19b3852d-yandex-three-way-split-b-v1"]
+  },
+  {
+    "case_id": "ydx-tw-b-2b2faa9a19b3852d--yandex-02",
+    "body_id": "ydx-tw-b-2b2faa9a19b3852d",
+    "body_file": "bodies/ydx-tw-b-2b2faa9a19b3852d.txt",
+    "body_sha256": "2b2faa9a19b3852df5d5244f74ea84733cb93e978dc8b31309613cfaf2129cd7",
+    "byte_size": 92,
+    "crawler": "Yandex",
+    "request_target": "/sn-disallow-own/item",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-27-ydx-tw-b-2b2faa9a19b3852d-yandex-three-way-split-b-v1", "obs-2026-12-30-ydx-tw-b-2b2faa9a19b3852d-yandex-three-way-split-b-v1"]
+  },
+  {
+    "case_id": "ydx-tw-b-c149c0d76ee97750--yandex-01",
+    "body_id": "ydx-tw-b-c149c0d76ee97750",
+    "body_file": "bodies/ydx-tw-b-c149c0d76ee97750.txt",
+    "body_sha256": "c149c0d76ee977503b0cf568d926ad88f764bedf0ae7a168651b7bee667d56e4",
+    "byte_size": 83,
+    "crawler": "Yandex",
+    "request_target": "/sn-crawl-delay-probe/item",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 4,
+        "type": "disallow",
+        "value": "/sn-crawl-delay-probe"
+      }
+    },
+    "sources": ["obs-2026-12-27-ydx-tw-b-c149c0d76ee97750-yandex-three-way-split-b-v1", "obs-2026-12-30-ydx-tw-b-c149c0d76ee97750-yandex-three-way-split-b-v1"]
+  },
+  {
+    "case_id": "ydx-tw-b-da3afad7586ee904--yandex-01",
+    "body_id": "ydx-tw-b-da3afad7586ee904",
+    "body_file": "bodies/ydx-tw-b-da3afad7586ee904.txt",
+    "body_sha256": "da3afad7586ee904bd6ab08879144559c11027cfa9e3f406e228b6afe6126b99",
+    "byte_size": 89,
+    "crawler": "Yandex",
+    "request_target": "/sn-disalow-probe/item",
+    "expected": {
+      "decision": "disallow",
+      "source": "rule_disallow",
+      "matched_rule": {
+        "line": 4,
+        "type": "disallow",
+        "value": "/sn-disalow-probe"
+      }
+    },
+    "sources": ["obs-2026-12-27-ydx-tw-b-da3afad7586ee904-yandex-three-way-split-b-v1", "obs-2026-12-30-ydx-tw-b-da3afad7586ee904-yandex-three-way-split-b-v1"]
+  },
+  {
+    "case_id": "ydx-tw-b-da3afad7586ee904--yandex-02",
+    "body_id": "ydx-tw-b-da3afad7586ee904",
+    "body_file": "bodies/ydx-tw-b-da3afad7586ee904.txt",
+    "body_sha256": "da3afad7586ee904bd6ab08879144559c11027cfa9e3f406e228b6afe6126b99",
+    "byte_size": 89,
+    "crawler": "Yandex",
+    "request_target": "/sn-disalow-own/item",
+    "expected": {
+      "decision": "allow",
+      "source": "default_allow",
+      "matched_rule": null
+    },
+    "sources": ["obs-2026-12-27-ydx-tw-b-da3afad7586ee904-yandex-three-way-split-b-v1", "obs-2026-12-30-ydx-tw-b-da3afad7586ee904-yandex-three-way-split-b-v1"]
+  },
+  {
     "case_id": "ydx-wildcard-specificity-matrix-v1--yandex-01",
     "body_id": "ydx-wildcard-specificity-matrix-v1",
     "body_file": "bodies/ydx-wildcard-specificity-matrix-v1.txt",

@@ -4,7 +4,7 @@ reader_pin <- function(path, sha, key) {
   checksums <- c("lab-cases.jsonl" = "3198d6c4f927e62262c30852a7ec022a",
                  "bindings.tsv" = "5b6a2bf6fb66e8f69facc28c59606c1c",
                  bing = "d14cc4ede6924625fddfe4c3f4994c86",
-                 yandex = "c87227a448e83db19a9be624ddc0ff77")
+                 yandex = "6aa32923dc71180d2388111f7010f152")
   identical(unname(tools::md5sum(path)), checksums[[key]]) &&
     (getRversion() < "4.5.0" || identical(spec_sha256_file(path), sha))
 }

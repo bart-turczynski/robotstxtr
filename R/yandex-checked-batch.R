@@ -15,8 +15,8 @@
 #
 # Returns the native per-row result columns unchanged (see the TU header for the
 # full surface), plus the scalar `n_parse_calls`, and `group_token`, the
-# selection tier `Policy::EvaluateToken` reports read as the group that
-# decided (selection_group_token_v1(), ROBO-bqfdoimn).
+# selection tier the matcher (`Policy::MatcherFor`) reports, read as the group
+# that decided (selection_group_token_v1(), ROBO-bqfdoimn).
 yandex_evaluate_checked_batch <- function(bodies, body_index, product_tokens,
                                           targets) {
   native <- robotstxtr_checked_batch_(
@@ -33,7 +33,7 @@ yandex_evaluate_checked_batch <- function(bodies, body_index, product_tokens,
 
 # Parse inventory (Policy::parsed(), robotstxtyandex 0.4.0, ROBO-yvcpayax) of
 # each distinct raw body, plus per-token selected group start lines from
-# EvaluateToken.
+# `Policy::MatcherFor`.
 yandex_parse_inventory <- function(bodies, product_tokens = character()) {
   robotstxtr_checked_inventory_(
     bodies = bodies,

@@ -130,10 +130,14 @@ test_that("a rule after an empty User-agent names each reader's group", {
   }
   # Only Google and Bing's own crawlers read `Disallow /a` as a rule, and an
   # empty User-agent line starts no group on Bing: the group of line 1 is still
-  # open for every reader but Google and Yandex.
+  # open for every reader but Google.
   body <- vg_lines(replace(vg_after_rule, 2L, "Disallow /a"))
-  expect_identical(vg_orphan(body), c("4" = vg_split(3L)))
-  vg_expect_reads(body, "/b", c("bing", "bingbot", "rfc9309"))
+  expect_identical(vg_orphan(body), c("4" = paste(
+    vg_drop("Google", 3L),
+    vg_add("The package's Bing, Yandex and RFC 9309 matchers", 1L),
+    vg_advice(3L, "line 3")
+  )))
+  vg_expect_reads(body, "/b", c("bing", "bingbot", "yandex", "rfc9309"))
   vg_expect_reads(body, "/a", c("google", "bingbot"))
 })
 
@@ -622,7 +626,7 @@ test_that("a cut keeps complete stack lines and a refusal supplies no group", {
                        "Disallow: /private", tail_comment))
     row <- vg_case(body, code, 3L)
     text <- if (mid == "Crawl-delay: 10") "Yandex ends the group at line 2" else
-      "Yandex's reading of line 2 is untested"
+      "Yandex joins the lines too"
     expect_match(row$message, text, fixed = TRUE)
   }
 })
@@ -1125,6 +1129,13 @@ vg_bing_all <- function(lines) {
   vapply(c("a", "b", "examplebot"), function(token) vg_bing(lines, token),
          "", USE.NAMES = FALSE)
 }
+vg_yandex_all <- function(lines) {
+  vapply(c("a", "b", "examplebot"), function(token) {
+    robots_evaluate_text_v1(vg_body(lines, lead = raw()),
+                            "https://example.com/x", token,
+                            reader = "yandex")$results$url_decision
+  }, "", USE.NAMES = FALSE)
+}
 # A colon-less Disallow read through: untested, naming the captured line.
 vg_like <- function(line, whose = "Bing's") {
   sprintf(paste("%s reading of line %d is untested, though Bing's tester",
@@ -1151,16 +1162,15 @@ test_that("a stacked colon-less Disallow names the similar captured line", {
     lines <- vg_joined(c(mid, vg_sitemap))
     text <- vg_text(lines, joined)
     expect_match(text, paste0("Bing ends the group by line 3 (", like,
-                              "), and Yandex by line 3 (its reading of line",
-                              " 2 is untested), so neither gives"),
+                              "), and Yandex at line 3, so neither gives"),
                  fixed = TRUE, info = mid)
     expect_no_match(text, "move line", fixed = TRUE)
     expect_identical(vg_bing_all(lines), c("allow", "disallow", "allow"),
                      info = mid)
   }
   text <- vg_text(vg_stacked("Disallow"), stacked)
-  expect_match(text, paste0(vg_like(2L), "; Yandex's reading of line 2 is",
-                            " untested."), fixed = TRUE)
+  expect_match(text, paste0(vg_like(2L), "; Yandex's parser joins them."),
+               fixed = TRUE)
   expect_identical(vg_bing_all(vg_stacked("Disallow")), rep("disallow", 3L))
   # CR-only line ends read the same.
   expect_identical(
@@ -1170,15 +1180,14 @@ test_that("a stacked colon-less Disallow names the similar captured line", {
   )
   text <- vg_text(vg_stacked(c("Disallow", vg_sitemap)), stacked)
   expect_match(text, paste0("Bing's parser ends the group by line 3 (", like,
-                            "), and Yandex's by line 3 (its reading of line",
-                            " 2 is untested)."), fixed = TRUE)
-  # Bing alone ends the group; Yandex's reading of line 2 is untested.
+                            "), and Yandex's at line 3."), fixed = TRUE)
+  # Bing alone ends the group.
   lines <- vg_joined(c("Disallow /a b", "Foo bar"))
   expect_match(vg_text(lines, joined),
-               paste0("Yandex's reading of line 2 is untested; Bing ends the",
-                      " group by line 3 (", like, "), so it does not give",
-                      " these rules to a."), fixed = TRUE)
+               paste0("Bing ends the group by line 3 (", like, "), so only",
+                      " Yandex gives these rules to a."), fixed = TRUE)
   expect_identical(vg_bing_all(lines), c("allow", "disallow", "allow"))
+  expect_identical(vg_yandex_all(lines), c("disallow", "disallow", "allow"))
   # Yandex does not read Bingbot's typo line 4 as User-agent: only Yandex
   # would give.
   lines <- c("User-agent: bingbot", "disallow /a b", vg_sitemap,
@@ -1204,7 +1213,7 @@ test_that("a stacked colon-less Disallow names the similar captured line", {
   expect_identical(vg_bing(lines, "bingbot"), "allow")
   # A misspelled name is no field name: Bing ends the run there.
   expect_match(vg_text(vg_joined(c("Disalow /a b", vg_sitemap)), joined),
-               "Bing ends the group at line 2, and Yandex by line 3",
+               "Bing ends the group at line 2, and Yandex at line 3, so",
                fixed = TRUE)
 })
 
@@ -1215,32 +1224,35 @@ test_that("a second word lets Crawl-delay or an unknown word end the run", {
                 " Crawl-delay 5 # note")) {
     lines <- vg_joined(mid)
     expect_match(vg_text(lines, joined),
-                 paste("Yandex's reading of line 2 is untested; Bing ends the",
-                       "group at line 2, so it does not give these rules to",
-                       "a."), fixed = TRUE, info = mid)
+                 paste("Bing ends the group at line 2, so only Yandex gives",
+                       "these rules to a."), fixed = TRUE, info = mid)
     expect_identical(vg_bing_all(lines), c("allow", "disallow", "allow"),
+                     info = mid)
+    expect_identical(vg_yandex_all(lines), c("disallow", "disallow", "allow"),
                      info = mid)
     expect_match(vg_text(vg_stacked(mid), stacked),
                  paste("Bing's parser ends the group at a line between the",
-                       "two; Yandex's reading of line 2 is untested."),
+                       "two; Yandex's joins them."),
                  fixed = TRUE, info = mid)
     # Only the two named lines get the rules on Bing.
     expect_identical(vg_bing_all(vg_stacked(mid)), rep("allow", 3L),
                      info = mid)
+    expect_identical(vg_yandex_all(vg_stacked(mid)), rep("disallow", 3L),
+                     info = mid)
   }
   # Yandex ends the run at line 3; Bing already did at line 2.
   expect_match(vg_text(vg_joined(c("Crawl-delay 5", vg_sitemap)), joined),
-               paste("Bing ends the group at line 2, and Yandex by line 3 (its",
-                     "reading of line 2 is untested), so neither gives these",
-                     "rules to a."), fixed = TRUE)
+               paste("Bing ends the group at line 2, and Yandex at line 3, so",
+                     "neither gives these rules to a."), fixed = TRUE)
   # Alone, `Crawl-delay` is read through, and no capture covers it.
   lines <- vg_joined(c("Crawl-delay", vg_sitemap))
   expect_match(vg_text(lines, joined),
-               paste("Bing and Yandex end the group by line 3 (their readings",
-                     "of line 2 are untested), so neither gives"),
+               paste("Bing ends the group by line 3 (its reading of line 2 is",
+                     "untested), and Yandex at line 3, so neither gives"),
                fixed = TRUE)
   expect_match(vg_text(vg_stacked("Crawl-delay"), stacked),
-               "Bing's and Yandex's readings of line 2 are untested.",
+               paste("Bing's reading of line 2 is untested; Yandex's parser",
+                     "joins them."),
                fixed = TRUE)
   expect_identical(vg_bing_all(vg_joined("Crawl-delay")),
                    c("disallow", "disallow", "allow"))
@@ -1251,13 +1263,11 @@ test_that("a second word lets Crawl-delay or an unknown word end the run", {
                fixed = TRUE)
   lines <- vg_joined(c("Foobar", vg_sitemap))
   expect_match(vg_text(lines, joined),
-               paste("Bing ends the group at line 3, and Yandex by line 3 (its",
-                     "reading of line 2 is untested), so neither gives"),
+               "Bing and Yandex end the group at line 3, so neither gives",
                fixed = TRUE)
-  # A single unknown word joins the two for Bing.
+  # A single unknown word joins the two for both.
   expect_match(vg_text(vg_stacked("Foobar"), stacked),
-               paste("Bing's parser joins them too; Yandex's reading of line",
-                     "2 is untested."), fixed = TRUE)
+               "Bing's and Yandex's parsers join them too.", fixed = TRUE)
   expect_identical(vg_bing_all(vg_joined("Foobar")),
                    c("disallow", "disallow", "allow"))
 })
@@ -1267,19 +1277,23 @@ test_that("other colon-less or malformed lines stay untested on Bing", {
   stacked <- "ai_training_token_stacked"
   lines <- vg_joined(c("Allow /a b", vg_sitemap))
   expect_match(vg_text(lines, joined),
-               paste("Bing and Yandex end the group by line 3 (their",
-                     "readings of line 2 are untested)"), fixed = TRUE)
+               paste("Bing ends the group by line 3 (its reading of line 2 is",
+                     "untested), and Yandex at line 3"), fixed = TRUE)
   expect_identical(vg_bing_all(lines), c("allow", "disallow", "allow"))
   lines <- vg_joined("Sitemap x")
   text <- vg_text(lines, joined)
-  expect_match(text, paste("Bing's and Yandex's readings of line 2 are",
-                           "untested, so either may give"), fixed = TRUE)
-  expect_match(text, "move line 2 out from between", fixed = TRUE)
+  expect_match(text, paste("Bing's reading of line 2 is untested, so it may",
+                           "give, and Yandex gives these rules to a."),
+               fixed = TRUE)
+  expect_match(text, paste("move line 2 out from between the `User-agent`",
+                           "lines, so every parser reads one group"),
+               fixed = TRUE)
   expect_identical(vg_bing_all(lines), c("disallow", "disallow", "allow"))
-  for (mid in c("Sitemap x", "User-agent x y", ": baz")) {
+  expect_identical(vg_yandex_all(lines), c("disallow", "disallow", "allow"))
+  for (mid in c("Sitemap x", "User-agent x y")) {
     expect_match(vg_text(vg_stacked(mid), stacked),
-                 "Bing's and Yandex's readings of line 2 are untested.",
-                 fixed = TRUE, info = mid)
+                 paste("Bing's reading of line 2 is untested; Yandex's parser",
+                       "joins them."), fixed = TRUE, info = mid)
   }
   expect_match(vg_text(vg_stacked("Disé: /x"), stacked),
                paste("Bing's reading of line 2 is untested, and Yandex's",
@@ -1291,6 +1305,63 @@ test_that("other colon-less or malformed lines stay untested on Bing", {
                paste("Bing does not read line 1 as a User-agent line, and",
                      "Yandex ends the group at line 3, so neither gives them",
                      "to a."), fixed = TRUE)
+})
+
+test_that("a line whose colon proves nothing stays untested on Yandex", {
+  # Yandex's tester skipped lines with no colon (2026-12-27 and 2026-12-30). No
+  # capture has a line that starts with one, or one with a colon in its comment
+  # alone, between two User-agent lines.
+  joined <- "user_agent_joined_across_directive"
+  stacked <- "ai_training_token_stacked"
+  for (mid in c(": baz", "Sitemap x # a: b")) {
+    expect_match(vg_text(vg_stacked(mid), stacked),
+                 "Bing's and Yandex's readings of line 2 are untested.",
+                 fixed = TRUE, info = mid)
+    expect_match(vg_text(vg_joined(c(mid, vg_sitemap)), joined),
+                 paste("Bing and Yandex end the group by line 3 (their",
+                       "readings of line 2 are untested), so neither gives"),
+                 fixed = TRUE, info = mid)
+    text <- vg_text(vg_stacked(c(mid, vg_sitemap)), stacked)
+    expect_match(text, paste("Bing's and Yandex's parsers end the group by",
+                             "line 3 (their readings of line 2 are untested)."),
+                 fixed = TRUE, info = mid)
+  }
+  expect_match(vg_text(vg_stacked("Foobar # a: b"), stacked),
+               paste("Bing's parser joins them too; Yandex's reading of line",
+                     "2 is untested."), fixed = TRUE)
+  expect_match(vg_text(vg_joined("Crawl-delay 5 # a: b"), joined),
+               paste("Yandex's reading of line 2 is untested; Bing ends the",
+                     "group at line 2, so it does not give these rules to a."),
+               fixed = TRUE)
+  expect_match(vg_text(vg_joined("Sitemap x # a: b"), joined),
+               paste("Bing's and Yandex's readings of line 2 are untested, so",
+                     "either may give"), fixed = TRUE)
+  expect_match(vg_text(vg_joined(c("Disallow /a b # a: b", vg_sitemap)),
+                       joined),
+               paste0("Bing ends the group by line 3 (", vg_like(2L, "its"),
+                      "), and Yandex by line 3 (its reading of line 2 is",
+                      " untested), so neither gives"), fixed = TRUE)
+})
+
+test_that("a line only Google reads as blank ends no list on Yandex", {
+  # Google trims a form feed; to Yandex it is a line with no colon.
+  code <- "user_agent_joined_across_blank"
+  lines <- vg_joined("\f")
+  text <- vg_text(lines, code)
+  expect_no_match(text, "Yandex ends a group", fixed = TRUE)
+  expect_identical(vg_yandex_all(lines), c("disallow", "disallow", "allow"))
+  # The line named is the one that ends the list.
+  lines <- vg_joined(c("\f", ""))
+  expect_match(vg_text(lines, code), "as at line 3, and gives a no rules",
+               fixed = TRUE)
+  expect_identical(vg_yandex_all(lines), c("allow", "disallow", "allow"))
+  # The blank after `b` cuts `a` off, so no line between the two is named.
+  lines <- c("User-agent: a", "\f", "User-agent: b", "", "User-agent: c",
+             "Disallow: /")
+  text <- vg_text(lines, code)[[1L]]
+  expect_no_match(text, "NA", fixed = TRUE)
+  expect_match(text, "Not every crawler groups the lines of this file",
+               fixed = TRUE)
 })
 
 test_that("Bing's line kinds tell lines with no colon apart", {
@@ -1653,10 +1724,11 @@ test_that("a rule some reader still needs is not said to have no effect", {
     list(paste("User-agent: a | Disallow: /y | Useragent: b | Disallow: /x |",
                "User-agent: b | Disallow: /x"),
          "duplicate_rule", 6L, c("bing b", "yandex b", "rfc9309 b")),
-    # Line 3 alone ends the run of `a` for Bing: without it `a` gets /y.
+    # Line 3 alone ends the run of `a` for Bing and Yandex: without it `a`
+    # gets /y.
     list(paste("User-agent: a | Disallow /x | Disalow: /x | User-agent: b |",
                "Disallow: /y"),
-         "duplicate_rule", 3L, "bing a"),
+         "duplicate_rule", 3L, c("bing a", "yandex a")),
     # Line 2, no rule to the RFC 9309 reader, is all that ends the first group
     # for the others.
     list(paste("User-agent: a | Disallawx: /x | User-agent: b |",
@@ -1769,12 +1841,15 @@ test_that("a repeated group names the engines that merge it", {
     # Yandex ends the run of `a` at the blank line.
     list("User-agent: a |  | User-agent: b | Disallow: /x",
          "User-agent: a | Disallow: /y", merge("Google and Bing merge")),
-    # Bing ends it at two unknown words with no colon, and so does Yandex,
-    # which also ends it at one.
+    # Bing ends it at two unknown words with no colon, not at one; Yandex
+    # skips both lines.
     list("User-agent: a | noise here | User-agent: b | Disallow: /x",
-         "User-agent: a | Disallow: /y", merge("Google merges")),
+         "User-agent: a | Disallow: /y", merge("Google and Yandex merge")),
     list("User-agent: a | noise | User-agent: b | Disallow: /x",
-         "User-agent: a | Disallow: /y", merge("Google and Bing merge")),
+         "User-agent: a | Disallow: /y",
+         paste("already does. Google, Bing and Yandex merge every group that",
+               "names the same crawler, so a follows the rules of both groups",
+               "together.")),
     # Neither reads the second line naming `a`.
     list("User-agent: a | Disallow: /x", "UserAgent: a | Disallow: /y",
          merge("Google merges")),
@@ -1888,11 +1963,12 @@ test_that("a joined row says nothing of an engine whose groups it misreads", {
 })
 
 test_that("a tied line that alone ends a run elsewhere has no tied row", {
-  # Bing reads neither line 2 nor line 3 as a rule, but line 3 ends its run.
+  # Bing and Yandex read neither line 2 nor line 3 as a rule for `a`, but
+  # line 3 ends their run.
   lines <- vg_split(paste("User-agent: a | Allow /x | Disalow: /x |",
                           "User-agent: b | Disallow: /y"))
   expect_length(vg_text(lines, "disallow_tied_by_allow"), 0L)
-  expect_identical(vg_changed(lines, 3L, "a"), "bing a")
+  expect_identical(vg_changed(lines, 3L, "a"), c("bing a", "yandex a"))
 })
 
 test_that("a repeat through a cut is not said Google's where it is not", {
@@ -1969,6 +2045,7 @@ test_that("a User-agent line with no name starts a run on Yandex", {
   lines <- vg_split("User-agent: a | UserAgent: a | User-agent: | Disallow: /x")
   text <- vg_text(lines, "user_agent_duplicate_in_group")
   expect_length(text, 1L)
-  expect_match(text, vg_apart, fixed = TRUE)
+  expect_match(text, "Not every crawler groups the lines of this file",
+               fixed = TRUE)
   expect_true("yandex a" %in% vg_changed(lines, 2L, "a"))
 })

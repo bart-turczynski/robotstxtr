@@ -18,7 +18,7 @@ bool IsCanonicalAccessRule(std::string_view value) {
 }
 
 std::optional<CleanParamRule> ParseCleanParam(const LexedLine& line) {
-  const std::string_view value = line.value;
+  const std::string_view value = line.value();
   std::size_t parameters_end = 0;
   while (parameters_end < value.size() &&
          !IsSyntaxWhitespace(value[parameters_end])) {
@@ -84,38 +84,62 @@ struct Accumulator {
   std::vector<SitemapEntry>& sitemaps;
   std::vector<CleanParamRule>& clean_params;
   std::vector<Diagnostic>& diagnostics;
+  // The second output, or null. Its groups run parallel to `groups`.
+  ParsedPolicy* inventory;
   std::optional<std::size_t> current_group = std::nullopt;
-  // True once any line other than `User-agent` follows the current group's
+  // True once a line that ends the stack follows the current group's
   // declarations, so the next `User-agent` opens a new group (Y5).
   bool user_agent_stack_ended = false;
 };
 
+void InventoryNonAccess(Accumulator& acc, const LexedLine& line,
+                        NonAccessType type) {
+  if (acc.inventory != nullptr) {
+    acc.inventory->non_access_lines.push_back(
+        {line.line, type, line.raw_value, std::string(line.value())});
+  }
+}
+
+void InventoryUserAgent(Accumulator& acc, const LexedLine& line) {
+  if (acc.inventory != nullptr) {
+    acc.inventory->groups[*acc.current_group].user_agents.push_back(
+        {line.line, line.raw_value, std::string(line.value())});
+  }
+}
+
 void ConsumeUserAgent(Accumulator& acc, const LexedLine& line) {
   const bool opens_stack =
       !acc.current_group.has_value() || acc.user_agent_stack_ended;
-  if (line.value.empty()) {
+  if (line.value().empty()) {
     acc.diagnostics.push_back(MakeDiagnostic(
         DiagnosticSeverity::error, DiagnosticCode::empty_user_agent, line.line,
         line.value_column, "user-agent value is empty"));
     if (opens_stack) {
-      // No evidence covers an empty `User-agent:` that opens a stack. It
-      // opens no group, so the rules after it stay orphan_directive, as
-      // before Y8; no crawler selects them either way.
+      // An empty `User-agent:` that would open a stack opens no group, so the
+      // rules after it stay orphan_directive, as before Y8; no crawler selects
+      // them either way (after a rule: ydx-shape-empty-agent-after-rule; no
+      // evidence covers one at the start of the body).
       acc.current_group.reset();
       acc.user_agent_stack_ended = false;
+      return;
     }
     // Inside a stack an empty `User-agent:` joins it like any declaration
     // and keeps the group, but names no crawler, so no profile or token
-    // selects it (Y8; ydx-y8-empty-user-agent).
+    // selects it (Y8; ydx-y8-empty-user-agent). Only the inventory lists it.
+    InventoryUserAgent(acc, line);
     return;
   }
   if (opens_stack) {
     acc.groups.push_back({SourceLocation{line.line, line.field_column}, {}, {}});
+    if (acc.inventory != nullptr) {
+      acc.inventory->groups.push_back({line.line, {}, {}});
+    }
     acc.current_group = acc.groups.size() - 1;
     acc.user_agent_stack_ended = false;
   }
   acc.groups[*acc.current_group].crawlers.push_back(
-      {SourceLocation{line.line, line.value_column}, line.value});
+      {SourceLocation{line.line, line.value_column}, std::string(line.value())});
+  InventoryUserAgent(acc, line);
 }
 
 void ConsumeAccessRule(Accumulator& acc, const LexedLine& line) {
@@ -125,7 +149,8 @@ void ConsumeAccessRule(Accumulator& acc, const LexedLine& line) {
         line.field_column, "access rule has no preceding user-agent"));
     return;
   }
-  if (!IsCanonicalAccessRule(line.value)) {
+  const std::string_view value = line.value();
+  if (!IsCanonicalAccessRule(value)) {
     acc.diagnostics.push_back(MakeDiagnostic(
         DiagnosticSeverity::error, DiagnosticCode::invalid_rule, line.line,
         line.value_column,
@@ -136,11 +161,16 @@ void ConsumeAccessRule(Accumulator& acc, const LexedLine& line) {
                             ? RuleType::allow
                             : RuleType::disallow;
   acc.groups[*acc.current_group].rules.push_back(
-      {SourceLocation{line.line, line.value_column}, type, line.value});
+      {SourceLocation{line.line, line.value_column}, type,
+       std::string(value)});
+  if (acc.inventory != nullptr) {
+    acc.inventory->groups[*acc.current_group].rules.push_back(
+        {line.line, type, line.raw_value, std::string(value)});
+  }
   // The rule is kept, but it is compared as written with a normalized
   // target, so some spellings can never match (SPEC section 9.1).
   if (const std::optional<UnmatchableRuleByte> dead =
-          FindUnmatchableRuleByte(line.value)) {
+          FindUnmatchableRuleByte(value)) {
     std::string detail = "access rule can never match: ";
     switch (dead->reason) {
       case UnmatchableReason::raw_non_ascii:
@@ -160,16 +190,18 @@ void ConsumeAccessRule(Accumulator& acc, const LexedLine& line) {
 }
 
 void ConsumeSitemap(Accumulator& acc, const LexedLine& line) {
-  if (line.value.empty()) {
+  InventoryNonAccess(acc, line, NonAccessType::sitemap);
+  if (line.value().empty()) {
     acc.diagnostics.push_back(MakeDiagnostic(
         DiagnosticSeverity::error, DiagnosticCode::invalid_rule, line.line,
         line.value_column, "sitemap value is empty"));
     return;
   }
-  acc.sitemaps.push_back({line.line, line.value});
+  acc.sitemaps.push_back({line.line, std::string(line.value())});
 }
 
 void ConsumeCleanParam(Accumulator& acc, const LexedLine& line) {
+  InventoryNonAccess(acc, line, NonAccessType::clean_param);
   std::optional<CleanParamRule> rule = ParseCleanParam(line);
   if (!rule.has_value()) {
     acc.diagnostics.push_back(MakeDiagnostic(
@@ -181,6 +213,7 @@ void ConsumeCleanParam(Accumulator& acc, const LexedLine& line) {
 }
 
 void ConsumeCrawlDelay(Accumulator& acc, const LexedLine& line) {
+  InventoryNonAccess(acc, line, NonAccessType::crawl_delay);
   acc.diagnostics.push_back(MakeDiagnostic(
       DiagnosticSeverity::warning, DiagnosticCode::ignored_directive, line.line,
       line.field_column, "crawl-delay is ignored"));
@@ -188,16 +221,15 @@ void ConsumeCrawlDelay(Accumulator& acc, const LexedLine& line) {
 
 }  // namespace
 
-ParserIr::ParserIr(const DirectiveLex& lex) {
-  Accumulator acc{groups_, sitemaps_, clean_params_, diagnostics_};
+ParserIr::ParserIr(const DirectiveLex& lex, ParsedPolicy* inventory) {
+  Accumulator acc{groups_, sitemaps_, clean_params_, diagnostics_, inventory};
 
   for (const LexedLine& line : lex.lines()) {
-    // Any line that is not a `User-agent` declaration, including a blank,
-    // comment, malformed or unknown line and a rejected access rule, ends the
-    // stacked declarations but not the group: later rules still join it
-    // (Y5; ydx-y5-stack-ended-by-non-agent-line and ydx-sgb-*).
-    if (line.kind != LexedLineKind::directive ||
-        *line.directive != DirectiveType::user_agent) {
+    // A blank, a comment, an unknown field, another directive and a rejected
+    // access rule end the stacked declarations but not the group: later rules
+    // still join it (Y5; ydx-y5-stack-ended-by-non-agent-line, ydx-sgb-*). A
+    // line without a colon does neither.
+    if (EndsUserAgentStack(line)) {
       acc.user_agent_stack_ended = true;
     }
     if (line.kind == LexedLineKind::blank ||
@@ -211,6 +243,9 @@ ParserIr::ParserIr(const DirectiveLex& lex) {
       continue;
     }
     if (line.kind == LexedLineKind::unknown_field) {
+      if (line.is_host) {
+        InventoryNonAccess(acc, line, NonAccessType::host);
+      }
       acc.diagnostics.push_back(MakeDiagnostic(
           DiagnosticSeverity::warning, DiagnosticCode::unsupported_directive,
           line.line, line.field_column, "directive is not supported"));
