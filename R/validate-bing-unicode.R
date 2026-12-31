@@ -12,6 +12,10 @@ bing_inert_points <- c(0x81L, 0x8DL, 0x8FL, 0x90L, 0x9DL, 0xA0L:0xFFL,
 # a misspelled one they obey or it has no colon (bing_rule_crawlers()); NULL
 # for an exact name with a colon.
 bing_unicode_rule_diagnostic <- function(line_bytes, crawlers = NULL) {
+  # Every character of the set is outside ASCII.
+  if (!any(line_bytes >= as.raw(0x80))) {
+    return(NULL)
+  }
   hash <- match(as.raw(0x23), line_bytes, nomatch = length(line_bytes) + 1L)
   bytes <- line_bytes[seq_len(hash - 1L)]
   colon <- bing_rule_separator(bytes)

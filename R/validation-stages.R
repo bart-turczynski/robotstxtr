@@ -570,7 +570,35 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
+  later("ordinary_rule", validation_ordinary_rules(doc))
   loop
+}
+
+# By line, whether it holds a rule whose value report_rule_value() and
+# report_rule_characters() have nothing to say about, seen in one step for all
+# lines (#221). TRUE is a promise, FALSE only means "check it": the line has a
+# colon, no NUL and at most 2,000 bytes, far within the line buffer. Its value
+# starts with "/" and holds only letters, digits, the characters listed, a "$"
+# at its end and upper-case escapes of a character that isn't unreserved, but
+# no "." or ".." segment. A comment comes after a space or tab.
+validation_ordinary_rules <- function(doc) {
+  parsed <- doc$parsed
+  out <- logical(length(doc$raw_lines))
+  line <- parsed$line[parsed$has_directive & !parsed$missing_colon &
+                        parsed$type %in% c("allow", "disallow")]
+  line <- line[doc$nul_counts[line] == 0L &
+                 lengths(doc$raw_lines[line]) <= 2000L]
+  text <- vapply(doc$raw_lines[line], rawToChar, "")
+  out[line] <- grepl(
+    paste0(
+      "^[^:#]*+:[\t ]*+(?!\\S*/[.][.]?[/?$])",
+      "/(?:[A-Za-z0-9_~!&'()*+,;=:@/?.-]",
+      "|%(?!2[DE]|3[0-9]|[46][1-9A-F]|[57][0-9A]|5F|7E)[0-9A-F]{2})*+",
+      "[$]?[\t ]*+(?:(?<=[\t ])#.*)?\\z"
+    ),
+    text, perl = TRUE, useBytes = TRUE
+  )
+  out
 }
 
 # RSL License lines (ROBO-ahqpndzq): their scope needs every License line
@@ -828,6 +856,9 @@ report_rule_line <- function(loop, at) {
     }
   }
   loop$after_rule <- TRUE
+  if (loop$ordinary_rule[[at$line]]) {
+    return(invisible())
+  }
   at$raw <- loop$doc$raw_lines[[at$line]]
   at$has_nul <- loop$doc$nul_counts[[at$line]] > 0L
   if (!nzchar(at$value)) {
@@ -924,6 +955,7 @@ report_rule_value <- function(loop, at) {
     rule_full_url_message(written, loop$robots_url, nul_cut || comment_cut)
   }
   missing_slash <- if (is.null(full_url) && !nul_cut && !comment_cut &&
+                         !startsWith(at$value, "/") &&
                          !isTRUE(attr(written, "buffer_cut"))) {
     rule_missing_slash_advice(at$value, written)
   }
