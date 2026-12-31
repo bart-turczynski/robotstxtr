@@ -695,6 +695,19 @@ adv_cases <- list(
   allow_reopens_wildcard_disallow = adv_reopened,
   allow_opens_for_some = adv_open_for_all,
   disallow_tied_for_some = adv_open_for_all,
+  # "To open it for all of them, add `Allow: /d/$` and `Allow: /d$` to this
+  # group."
+  allow_index_opens_folder = function(message, line, file) {
+    said <- regmatches(message, gregexpr(
+      "(?<=add |such as )`Allow: [^`]*`( and `[^`]*`)?", message,
+      perl = TRUE
+    ))[[1L]]
+    lapply(said, function(text) {
+      text <- gsub("`", "", strsplit(text, "` and `", fixed = TRUE)[[1L]],
+                   fixed = TRUE)
+      adv_add_rules("make the readers agree", file, line, text)
+    })
+  },
   # "Add the escaped form as a second rule and keep the raw one."
   bing_rule_raw_non_ascii = function(message, line, file) {
     if (!grepl("Add the escaped form", message, fixed = TRUE)) {

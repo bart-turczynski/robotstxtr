@@ -840,6 +840,22 @@ its first User-agent line, listing five Allows at most, then a count.
 Past a fixed amount of work, as for \code{rule_slash_split}, Allows get
 no row and \code{rule_check_stopped} says so. Not reported for a body
 cut at \code{max_bytes}. \cr
+\code{allow_index_opens_folder} \tab warning or info \tab
+An \code{Allow} of an index page (\code{Allow: /d/index.html}) also opens
+its folder \code{/d/} for Google's matcher, and the package's Yandex or
+RFC 9309 matcher or Claude-User blocks that folder. A warning where the
+pattern is not the index page alone (\code{/d/index.html.bak},
+\code{/d/index.html?x=1}), as Google's matcher does this whatever
+follows \code{index.htm}; else info. The message names the readers on
+each side and, for a folder with a plain path in a file of at most
+160,000 bytes, the Allow that opens it for all of them. Not reported
+where the group has an Allow of the folder itself (\code{/d/},
+\code{/d/$}). One row per group for the folders with the same severity,
+readers, blocking Disallow and advice, those with a \code{*} apart, on
+the first such Allow, listing five at most, then a count. Past a fixed
+amount of work, as for \code{rule_slash_split}, Allows get no row and
+\code{rule_check_stopped} says so. Not reported for a body cut at
+\code{max_bytes}, one over 512,000 bytes or one with a NUL. \cr
 \code{rule_query_parameter_valueless} \tab info \tab
 A Disallow pattern ends in a query parameter and its \code{=}, with
 nothing after the \code{=} but \code{*} (\code{/*?s=},
@@ -992,7 +1008,7 @@ The file is too large for \code{disallow_tied_for_some} and
 \code{disallow_tied_by_allow} (one check, which counts patterns),
 \code{rule_wildcard_length_split}, \code{rule_slash_pair},
 \code{rule_slash_split}, \code{rule_end_anchor_query},
-\code{allow_end_anchor_query},
+\code{allow_end_anchor_query}, \code{allow_index_opens_folder},
 \code{rule_query_parameter_valueless},
 \code{allow_reopens_through_query},
 \code{rule_render_resource_blocked},
@@ -1920,6 +1936,23 @@ part of the site (\verb{Disallow: /search} with \verb{Allow: /search$}) decides,
 is no row, as the file then says on purpose what the note would say. A path
 with a \code{.} or \code{..} segment, or one no URL carries, is left out, as for
 \code{rule_end_anchor_query}.
+
+\code{allow_index_opens_folder} reads an Allow whose last part starts with
+\code{index.htm}. Its folder is the value up to the last \code{/}, asked for as a path
+with each run of \code{*} written \code{x}. The row names Google's matcher where it
+opens the folder by this Allow for every name of the group it is asked for,
+and the RFC 9309 matcher, asked for the same names but Google's own
+crawlers, and Yandex's where they block it for all of theirs. Claude-User is
+named where it follows the group, and ChatGPT-User only where the group
+names \code{OAI-SearchBot}. The row does not speak of Bing. It says what to add
+to open the folder for every reader, \verb{Allow: /d/$}, only where the folder
+has at most 60 characters, each a letter, a digit, \code{-}, \verb{_}, \code{.} or \code{/}, and
+no part that starts with \code{index.htm}. The rule was tried first: with it,
+every reader of the group's crawlers opens the folder, Bing's included.
+Claude-User asks for \verb{/d/} as \verb{/d}, so it can need a second rule,
+\verb{Allow: /d$}, which opens \verb{/d} for the others too. For any other folder the
+row gives no advice, nor in a file over 160,000 bytes, which the added rules
+could take past the size limit of a reader.
 
 \code{rule_query_parameter_valueless} reads a non-empty Disallow whose
 canonical value is led by \code{/} or \code{*} and ends in a parameter name
