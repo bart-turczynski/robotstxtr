@@ -114,8 +114,9 @@ test_that("an AI reader reads a long URL alone (#202)", {
 
   # Long and short ones in one call, each at its own place.
   slash <- paste0(c(at, over), "/")
+  parent_path <- "/../%c3"
   urls <- c(over, "https://a.test/b/", NA, slash, "", at, "/a/../b",
-            paste0(over, "/../%c3"), "https://a.test/c/")
+            paste0(over, parent_path), "https://a.test/c/")
   set.seed(202)
   for (reader in agent_preset_ids_v1()) {
     for (order in list(seq_along(urls), sample(length(urls)))) {
