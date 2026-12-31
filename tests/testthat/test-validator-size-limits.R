@@ -411,7 +411,7 @@ test_that("google_body_edit_moves() counts the lines read (#244)", {
   expect_gt(sum(!seen), 100L)
 })
 
-test_that("a corrected name that moves the window's end predicts nothing (#244)", {
+test_that("a correction that moves the window's end predicts nothing (#244)", {
   near <- function(bytes) sl_code(bytes, "user_agent_near_miss")
   silent <- function(row, bytes, value, name = "bingbot") {
     expect_false(sl_read(sl_fix(bytes, value, name)) == sl_read(bytes))
