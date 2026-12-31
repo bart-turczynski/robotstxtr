@@ -279,7 +279,13 @@ index_allow_ask <- function(table, groups, found, readers, left, added = "",
 # questions that fit `left`, which is counted down. `none`: without the Allows.
 index_allow_decided <- function(table, asked, left, none = FALSE) {
   reader <- table$who$reader[asked$reads]
-  asked$read <- own_read_paths(reader, asked$path)
+  own_both_forms(reader, asked, function(asked, k, again) {
+    index_allow_decided_once(table, reader[k], asked, left, none)
+  })
+}
+
+# index_allow_decided() for the one form of each path in `asked$read`.
+index_allow_decided_once <- function(table, reader, asked, left, none) {
   held <- own_question_rules(table, asked, rep(NA_integer_, nrow(asked)),
                              left$rows)
   if (none) {

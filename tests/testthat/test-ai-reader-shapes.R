@@ -12,7 +12,7 @@ each_alone <- function(url, reader) {
 expect_as_alone <- function(url, reader) {
   together <- agent_matcher_urls_v1(url, reader)
   alone <- each_alone(url, reader)
-  for (part in names(alone[[1L]])) {
+  for (part in names(together)) {
     got <- together[[part]]
     want <- vapply(alone, function(row) {
       if (is.null(row[[part]])) NA_character_ else row[[part]]

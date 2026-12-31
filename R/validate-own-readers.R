@@ -460,8 +460,60 @@ own_confirmed <- function(table, asked, most) {
 # questions within a cost of `most`; the rest are not put.
 own_decided <- function(table, asked, rule, most) {
   reader <- table$who$reader[match(asked$reads, table$who$reads)]
+  # A question asked twice is charged for both from the start, so that the
+  # second asking fits.
+  twice <- own_written_costs(table, reader, asked, rule, most)
+  own_both_forms(reader, asked, function(asked, k, again) {
+    own_decided_once(table, reader[k], asked, rule[k], most,
+                     extra = if (again) 0 else twice)
+  })
+}
+
+# What asking the questions `asked` a second time costs each, with the escapes
+# in the path as written (own_both_forms()): 0 where that is the same path.
+own_written_costs <- function(table, reader, asked, rule, most) {
+  out <- numeric(nrow(asked))
+  read <- own_read_paths(reader, asked$path)
+  asked$read <- own_read_paths(reader, asked$path, written = TRUE)
+  again <- which(asked$read != read)
+  if (length(again) > 0L) {
+    out[again] <- own_question_rules(table, asked[again, , drop = FALSE],
+                                     rule[again], most)$cost
+  }
+  out
+}
+
+# What `ask` answers about the questions `asked`, one for each `reader`, by
+# their `read` paths: `allowed`, `rule` and `n`, as own_decided() gives them.
+# Claude-User refuses a URL if either form of it is blocked (#246), so what is
+# allowed for it is asked again with the escapes in the path as written, and
+# where that form is blocked, its answer counts. `ask` takes some questions,
+# their positions and whether they are asked `again`, and may stop at a cost
+# each time.
+own_both_forms <- function(reader, asked, ask) {
   asked$read <- own_read_paths(reader, asked$path)
-  held <- own_question_rules(table, asked, rule, most)
+  found <- ask(asked, seq_along(reader), FALSE)
+  written <- own_read_paths(reader, asked$path, written = TRUE)
+  again <- which(written != asked$read & found$allowed &
+                   seq_along(reader) <= found$n)
+  if (length(again) == 0L) {
+    return(found)
+  }
+  asked$read <- written
+  second <- ask(asked[again, , drop = FALSE], again, TRUE)
+  if (second$n < length(again)) {
+    found$n <- again[[second$n + 1L]] - 1L
+  }
+  blocked <- which(!second$allowed)
+  found$allowed[again[blocked]] <- FALSE
+  found$rule[again[blocked]] <- second$rule[blocked]
+  found
+}
+
+# own_decided() for the one form of each path in `asked$read`. `extra`: what
+# each question costs beside this asking.
+own_decided_once <- function(table, reader, asked, rule, most, extra = 0) {
+  held <- own_question_rules(table, asked, rule, most, extra)
   out <- list(allowed = rep(NA, nrow(asked)),
               rule = rep(NA_integer_, nrow(asked)), n = held$n)
   put <- seq_len(nrow(asked)) <= held$n
@@ -491,9 +543,10 @@ own_rule_on <- function(table, reads, line) {
 # list of indexes of `table$rules` in file order: those its crawlers get that
 # can match the path, without what the claim leaves out (own_claims(); an empty
 # Disallow goes with the Allows, as it can count as one).
-# `n`: the leading questions that fit `most`, a rule costing what matching it
-# does (own_rule_costs()).
-own_question_rules <- function(table, asked, rule, most) {
+# `cost`: what each question costs, a rule what matching it does
+# (own_rule_costs()), Inf past the rules that were looked for. `n`: the leading
+# questions that fit `most`, with the `extra` cost of each.
+own_question_rules <- function(table, asked, rule, most, extra = 0) {
   rules <- table$rules
   used <- unique(asked$reads)
   given <- table$given[used]
@@ -512,10 +565,11 @@ own_question_rules <- function(table, asked, rule, most) {
   row <- row[!drop]
   other <- other[!drop]
   cost <- 20 + own_rule_costs(rules, other, row, nchar(asked$read, "bytes"))
-  n <- sum(seq_along(rule) <= near$rows & cumsum(cost) <= most)
+  cost[seq_along(rule) > near$rows] <- Inf
+  n <- sum(cumsum(cost + extra) <= most)
   by <- order(row, other)
   list(rules = unname(split(other[by], factor(row[by], seq_along(rule)))),
-       n = n)
+       cost = cost, n = n)
 }
 
 # What reading the rules `rule` costs each question `row`, in lines read, each
@@ -542,15 +596,20 @@ own_rule_costs <- function(rules, rule, row, size) {
 
 # Each of `paths` as its `reader` compares it with a rule. An AI fetcher's is
 # rewritten by the URL steps it takes first, and goes to Google's matcher so.
-# In Yandex's an escape of a letter, a digit or one of `- . _ ~` is that
-# character, and any other is in upper case: that one only picks the rules to
-# ask with (own_question_rules()).
-own_read_paths <- function(reader, paths) {
+# With `written`, Claude-User's is the other form it checks, with the escapes in
+# the path as written (own_both_forms()). In Yandex's an escape of a letter, a
+# digit or one of `- . _ ~` is that character, and any other is in upper case:
+# that one only picks the rules to ask with (own_question_rules()).
+own_read_paths <- function(reader, paths, written = FALSE) {
   for (own in intersect(reader, ai_fetcher_readers$reader)) {
     k <- which(reader == own)
     path <- unique(paths[k])
+    steps <- agent_preset_url_steps_v1(own)
+    if (written && agent_checks_written_v1(own)) {
+      steps <- agent_written_steps_v1(steps)
+    }
     url <- vapply(paste0("http://x", path), function(url) {
-      url_byte_steps_v1(url, agent_preset_url_steps_v1(own))$url
+      url_byte_steps_v1(url, steps)$url
     }, "", USE.NAMES = FALSE)
     paths[k] <- substring(url, nchar("http://x") + 1L)[match(paths[k], path)]
   }

@@ -484,16 +484,19 @@ From `engine_reader_table_v1()` and `agent_preset_url_steps_v1()`:
 |---|---|---|---|
 | `bing` | bing | `url_normalization` as given (default `"rfc3986"`) | tester (submitted, served), Live URL |
 | `yandex` | yandex | `url_normalization` as given (default `"rfc3986"`) | tester (submitted) |
-| `claude` | google | `uppercase_escapes`, `strip_trailing_slash`, `encode_query_slash` | edge log (Claude-User, Claude API `web_fetch`) |
-| `chatgpt` | google | `uppercase_escapes` | edge log (ChatGPT-User, OpenAI Responses API `web_search`) |
+| `claude` | google | `uppercase_escapes`, `decode_path_escapes`, `strip_trailing_slash`, `encode_query_slash`; then a second check with the path's escapes as written | edge log (Claude-User, Claude API `web_fetch`) |
+| `chatgpt` | google | `uppercase_escapes`, `decode_path_escapes`, `decode_path_semicolon` | edge log (ChatGPT-User, OpenAI Responses API `web_search`) |
+
+The steps on the path's escapes came with schema revision `2027-01-01.1` (#246,
+[reserved-escapes.md](reserved-escapes.md#what-claude-user-and-chatgpt-user-do)), after runs A and B.
 
 Under the `claude` and `chatgpt` readers, everything else is left as given. Only a fixed list of
 byte classes is named as unmeasured in `url_preprocessing_note` (`agent_unmeasured_v1()`; "a byte
 class not listed gets no note"): q2's `'` and t1's `~` pass with no note (TESTED, run B). Of the
 listed classes, only raw non-ASCII and a raw space (AGEN-hdmtqpwx) and dot segments, plain or
 `%2e` (AGEN-hsvkltop) have a planned probe, not yet run. The rest, among them a backslash, a
-control byte and an encoded `/` in the path, have source `none` in `agent_preset_behaviors_v1()`:
-no probe is planned.
+control byte, have source `none` in `agent_preset_behaviors_v1()`: no probe is planned. An
+encoded `/` in the path was seen in the request alone (2026-12-31).
 
 ### The cases
 
@@ -575,7 +578,9 @@ marks the new answer INFERRED from the vendored source.
    shows the request, and the `matcher` row (Google's fingerprints match 74/74 on the normalized
    URL, 64/74 raw; agent-view-research:access-and-blocklists/robots-parser-ports.md) is the
    evidence that the matcher reads that form too. A trailing `/` before a query or fragment is
-   unmeasured and kept.
+   unmeasured and kept. Update 2026-12-31 (#246): it also requests most escapes in a path as the
+   plain character, and checks the URL both ways; modeled since schema revision `2027-01-01.1`
+   ([reserved-escapes.md](reserved-escapes.md#what-claude-user-and-chatgpt-user-do)).
 5. **ChatGPT-User's escape case before matching is INFERRED only.** It is modeled
    (`uppercase_escapes`) from one verdict. Updated 2026-12-07 (ROBO-tfvxuyke): the request is
    now seen. Lower-case `%7b` and `%2b` arrived as `%7B` and `%2B`, OBSERVED (AGEN-bazlvbok,
@@ -585,7 +590,9 @@ marks the new answer INFERRED from the vendored source.
    INFERRED. The case of `%7B` did not matter in the rule or the URL for either fetcher (OBSERVED,
    both APIs; inconclusive for OpenAI on the strict reading, which drops API refusals of
    unconfirmed wording); `%2B` is inconclusive for both. Its query `/` is OBSERVED kept, and its
-   trailing `/` is unmeasured and kept. Already modeled; no backend change.
+   trailing `/` is unmeasured and kept. Already modeled; no backend change. Update 2026-12-31
+   (#246): it decodes most escapes in a path, and its check reads
+   that form alone; modeled since schema revision `2027-01-01.1`.
 6. **Raw bytes under the agent readers.** The 2026-11-29 API probes measured
    raw non-ASCII and spaces, and inferred target dot resolution. The `claude`
    and `chatgpt` readers still leave those inputs as given: an intentional

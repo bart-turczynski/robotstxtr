@@ -10,6 +10,20 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2027-01-01.1: the `chatgpt` and `claude` readers write some escapes in a
+# URL's path as the plain character before matching, as both agents were seen to
+# (#246, design/reserved-escapes.md), so decisions move on a path that holds
+# one: `decode_path_escapes` in both,
+# `decode_path_semicolon` in `chatgpt`: two new names in `url_steps`. `claude`
+# also checks the URL with these escapes as written, and disallows it if either
+# form is blocked;
+# `matcher_url` is the form that decided. `readers$behaviors` gains a row for
+# each step, for `claude`'s second check, and for what was not asked. Notes
+# under both readers name a query that the agent may rebuild and an escaped `.`
+# that makes no dot segment. No column is new, no other reader changed and no
+# policy or matcher revision moved. Both facades publish the steps, so both
+# moved.
+#
 # 2026-12-31.3: the rfc9309 register (`variant_points`) gains two readings
 # (#245): `ends_pattern` of `inner_dollar`, a `$` that ends its pattern where it
 # stands, and `control_c1` of `del_octet`, U+0080 to U+009F as control
@@ -317,7 +331,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-31.3"
+  "2027-01-01.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -332,7 +346,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-31.3"
+  "2027-01-01.1"
 }
 
 engine_rulesets_v1 <- function() {
@@ -718,9 +732,16 @@ engine_reader_table_v1 <- function() {
 agent_preset_url_steps_v1 <- function(preset) {
   switch(
     preset,
-    chatgpt = "uppercase_escapes",
+    chatgpt = c(
+      "uppercase_escapes",
+      "decode_path_escapes",
+      "decode_path_semicolon"
+    ),
     claude = c(
-      "uppercase_escapes", "strip_trailing_slash", "encode_query_slash"
+      "uppercase_escapes",
+      "decode_path_escapes",
+      "strip_trailing_slash",
+      "encode_query_slash"
     ),
     gemini = character()
   )
@@ -1262,9 +1283,10 @@ agent_preset_evidence_tiers_v1 <- function() {
 
 # One row per preset behavior: whether the preset models it (`modeled`),
 # the evidence tier, the record it rests on and when that record was
-# measured. `source` is a path in the agent-view-research repository, an
-# agent-view probe id for a behavior a planned probe has not settled yet,
-# or "none" where no agent-view record measures the behavior at all.
+# measured. `source` is a path in the agent-view-research repository or, for
+# escapes in a path, in this one, an agent-view probe id for a behavior a
+# planned probe has not settled yet, or "none" where no record measures the
+# behavior at all.
 # `measured` is the date or date range the cited record gives for live
 # observations of the row's own behavior. Every observed or inferred row
 # has one, and so does ChatGPT's unmeasured `trailing_slash`, seen only
@@ -1278,6 +1300,7 @@ agent_preset_behaviors_v1 <- function() {
   claude <- "agent-view-research:access-and-blocklists/claude-blocklist.md"
   ports <- "agent-view-research:access-and-blocklists/robots-parser-ports.md"
   google <- "agent-view-research:rendering/google.md"
+  escapes <- "design/reserved-escapes.md#what-claude-user-and-chatgpt-user-do"
   encoding <- ports
   dots <- ports
   row <- function(preset, behavior, modeled, tier, source, measured, note) {
@@ -1331,7 +1354,8 @@ agent_preset_behaviors_v1 <- function() {
                  as_given("a `%` without two hex digits after it")),
       # Gemini has no uppercase step, so its encoded `/` is left whole.
       unmeasured(
-        preset, "encoded_slash_in_path", "none",
+        preset, "encoded_slash_in_path",
+        if (identical(preset, "gemini")) "none" else escapes,
         if (identical(preset, "gemini")) {
           as_given(paste(
             "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
@@ -1340,9 +1364,12 @@ agent_preset_behaviors_v1 <- function() {
         } else {
           paste(
             "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
-            "`..%2f`) is not decoded; only its hex digits are uppercased"
+            "`..%2f`) is not decoded; only its hex digits are uppercased. A",
+            "`%2F` was requested as written; the robots.txt check and the dot",
+            "forms were not asked"
           )
-        }
+        },
+        if (identical(preset, "gemini")) NA_character_ else "2026-12-31"
       ),
       if (identical(preset, "gemini")) {
         unmeasured(preset, "dot_segments", "none",
@@ -1368,6 +1395,28 @@ agent_preset_behaviors_v1 <- function() {
       },
       unmeasured(preset, "empty_path_segments", "none",
                  as_given("a `//` run in the path")),
+      if (!identical(preset, "gemini")) {
+        rbind(
+          row(preset, "query_rebuilt", FALSE, "observed", escapes,
+              "2026-12-31", paste(
+                "the agent rebuilds a query from its parameters, and its",
+                "robots.txt check compares only that query:",
+                if (identical(preset, "claude")) {
+                  paste("it splits at `&` and `;`, drops a parameter without a",
+                        "value, keeps the first of a repeated name, sorts by",
+                        "name and escapes the values anew. The reader keeps",
+                        "the query as given, but for its `/`")
+                } else {
+                  paste("it sorts by name and value, gives a bare name a `=`",
+                        "and writes `: , $ *` plain and `;` as `%3B`. The",
+                        "reader keeps the query as given")
+                }
+              )),
+          unmeasured(preset, "dot_escapes", "none", paste(
+            "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded"
+          ))
+        )
+      },
       unmeasured(preset, "userinfo", "none", as_given("userinfo in the URL")),
       if (identical(preset, "gemini")) {
         unmeasured(preset, "status_policy", "none", paste(
@@ -1429,6 +1478,26 @@ agent_preset_behaviors_v1 <- function() {
         "uppercase in the request observed 2026-12-07 (AGEN-bazlvbok, one",
         "host); before matching, inferred from one verdict (r103-esc1-lo,",
         "the one raw miss of 37/38)"
+      )
+    ),
+    row(
+      "chatgpt", "decode_path_escapes", TRUE, "observed", escapes,
+      "2026-12-31",
+      paste(
+        "`%21 %24 %26 %27 %28 %29 %2A %2C %3A %3D %40` in a path were",
+        "requested as the plain character (two hosts). The robots.txt check",
+        "reads that form alone: observed for `%24`, `%2C` and `%3A` (refused",
+        "by a rule with the plain character, fetched past one with the escape)",
+        "and `%2A` (fetched past a rule with `%2A`); for the others inferred",
+        "from the request"
+      )
+    ),
+    row(
+      "chatgpt", "decode_path_semicolon", TRUE, "observed", escapes,
+      "2026-12-31",
+      paste(
+        "`%3B` in a path was requested as `;` (two hosts), refused by a rule",
+        "with `;` and fetched past one with `%3B`"
       )
     ),
     row(
@@ -1572,6 +1641,28 @@ agent_preset_behaviors_v1 <- function() {
     row(
       "claude", "uppercase_escapes", TRUE, "observed", claude,
       "2026-11-26", "edge logs: `%3cb` arrives as `%3Cb` (diag-pctcase)"
+    ),
+    row(
+      "claude", "decode_path_escapes", TRUE, "observed", escapes,
+      "2026-12-31",
+      paste(
+        "`%21 %24 %26 %27 %28 %29 %2A %2C %3A %3D %40` in a path were",
+        "requested as the plain character, `%2B` and `%3B` as written (two",
+        "hosts). The robots.txt check reads the plain form: observed for",
+        "`%24`, `%2C` and `%3A` (refused by a rule with the plain character);",
+        "for the others inferred from the request"
+      )
+    ),
+    row(
+      "claude", "escapes_as_written", TRUE, "observed", escapes,
+      "2026-12-31",
+      paste(
+        "the robots.txt check also reads the path with these escapes as",
+        "written, and refuses if either form is blocked: observed for `%24`,",
+        "`%2A`, `%2C` and `%3A` (each refused by a rule with the escape, while",
+        "the plain character was fetched); for the others inferred. That",
+        "each form gets a whole answer, a longer Allow included, is inferred"
+      )
     ),
     row(
       "claude", "strip_trailing_slash", TRUE, "observed", claude,
@@ -4177,6 +4268,31 @@ match_rows_v1 <- function(columns, rows, matcher_registry, backends, bodies,
   columns
 }
 
+# The second check of a reader that has one (`written_url`,
+# agent_matcher_urls_v1(); #246): Claude-User refuses a URL if either the one
+# with plain characters or the one with the escapes in its path as written is
+# blocked. So a row of `rows` that the first allows is matched again on the
+# second (`ask`, on some positions of `rows`), and where that one is blocked,
+# it decides the row: its line and rule, its URL and its note. Where both are
+# blocked the row keeps the first, the URL that Claude-User requests.
+match_written_form_v1 <- function(columns, rows, preprocessed, ask) {
+  again <- if (!is.null(preprocessed$written_url)) {
+    which(!is.na(preprocessed$written_url[rows]) &
+            columns$url_decision[rows] == "allow")
+  }
+  if (length(again) > 0L) {
+    second <- ask(columns, again)
+    at <- rows[again]
+    at <- at[which(second$url_decision[at] == "disallow")]
+    for (column in names(columns)) {
+      columns[[column]][at] <- second[[column]][at]
+    }
+    preprocessed$matcher_url[at] <- preprocessed$written_url[at]
+    preprocessed$note[at] <- preprocessed$written_note[at]
+  }
+  list(columns = columns, preprocessed = preprocessed)
+}
+
 # `matcher_registry` is internal: the public entry points never pass it, so
 # it is the production registry, validated once per call. Tests pass a fake
 # registry to swap matcher adapters.
@@ -4265,6 +4381,21 @@ evaluate_rows_v1 <- function(url, product_token, ruleset, matcher_backend,
     crawler_profiles = crawler_profiles,
     body_cut = settled$body_cut[matcher_rows]
   )
+  written <- match_written_form_v1(
+    columns, matcher_rows, preprocessed,
+    ask = function(columns, at) {
+      match_rows_v1(
+        columns, matcher_rows[at], matcher_registry, row_backends[at],
+        bodies = readable_bodies[matcher_sources[at]],
+        urls = preprocessed$written_url[matcher_rows[at]],
+        product_tokens = matcher_token[matcher_rows[at]],
+        crawler_profiles = crawler_profiles[at, , drop = FALSE],
+        body_cut = settled$body_cut[matcher_rows[at]]
+      )
+    }
+  )
+  columns <- written$columns
+  preprocessed <- written$preprocessed
 
   # The disagreement flag (ROBO-bnvdmdjr, ADR 0002): a second pass reads the
   # other mode's target, only on matcher rows whose two targets differ.
@@ -4789,7 +4920,8 @@ NULL
 #' apply" (<https://developers.openai.com/api/docs/bots>). It puts the
 #' hex digits of every `%HH` escape in the URL in upper case, which was
 #' seen in the request but, before matching, is inferred from one verdict;
-#' and it keeps a `/` in the
+#' it reads an escaped `! $ & ' ( ) * , : ; = @` in the path as the plain
+#' character (below); and it keeps a `/` in the
 #' query, which one case saw sent raw. `"claude"` is Claude-User
 #' behind the Claude API `web_fetch` tool (`web_fetch_20260309`), not the
 #' ClaudeBot crawler: it selects its own group, else `*`, and, as edge logs
@@ -4797,12 +4929,44 @@ NULL
 #' `%2F`, and strips one trailing `/` from a path other than `/` when the
 #' URL has no query or fragment, so `Allow: /dir/index.html` with
 #' `Disallow: /` disallows `/dir/` for Claude-User and allows it for
-#' ChatGPT-User. Nothing in the URL is decoded, and a `%` without two hex
-#' digits is left as it is. So both readers read `%24` and `%2A` as Google's
-#' matcher does, as written. In a first live test, on one host on 31 December
-#' 2026, both agents requested them as a plain `$` and `*`, and some pages were
-#' fetched or refused against these readers' answer; they don't model that
-#' yet. No other byte is changed: a raw space or byte
+#' ChatGPT-User. It reads the same escapes in the path as the plain character,
+#' but for `%3B` (`;`), and checks more than that form (below).
+#'
+#' Since schema revision `2027-01-01.1` both readers read the escapes in a path
+#' as both agents were seen to on two test hosts (31 December 2026):
+#'
+#' * `"chatgpt"` checks only the URL with the plain characters.
+#'   `Disallow: /a$b` stops `/a%24b` too, and `Disallow: /a%24b` stops neither
+#'   `/a%24b` nor `/a$b`.
+#' * `"claude"` checks the URL with the plain characters and the URL with the
+#'   escapes as written, and disallows it if either is blocked.
+#'   `Disallow: /a$b` stops `/a%24b` too, and `Disallow: /a%24b` stops `/a%24b`
+#'   but not `/a$b`.
+#'
+#' For `"claude"`, `matcher_url`, `matched_line` and the rule are those of the
+#' form that decided. That is the plain one, also where both are blocked. Where
+#' only the URL as written is blocked, it is that one, and
+#' `url_preprocessing_note` says so.
+#'
+#' To close a page to both agents, write the rule with the plain character; for
+#' a `$` at its end, which means the end of the URL, write `$*`. A `;`
+#' needs two rules, one with the character and one with its escape, as
+#' Claude-User doesn't decode `%3B`.
+#'
+#' The check itself was seen for some of the characters. For the others it is
+#' inferred from the request (`behaviors`: `decode_path_escapes`,
+#' `decode_path_semicolon` and
+#' `escapes_as_written`). What the check does with a `%2E` that makes no dot
+#' segment is not known: it is read as written, with a note.
+#'
+#' For a URL with a query, both readers' answers are approximate. Both agents
+#' rebuild a query from its parameters, such as `?b=2&a=1` as `?a=1&b=2`, each
+#' by rules of its own, and check only the rebuilt one. The readers keep the
+#' query as given, but for the `/` above, and `url_preprocessing_note` says so
+#' for any query but one plain `name=value` (`behaviors`: `query_rebuilt`).
+#'
+#' No other escape is decoded, and a `%` without two hex
+#' digits is left as it is. No other byte is changed: a raw space or byte
 #' outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 #' excludes (`"<>^{|}` and the backquote), a `[` or `]` outside the host, a
 #' second `#`, a `%` without two hex digits, an encoded `/` in the path
@@ -5153,8 +5317,11 @@ NULL
 #' whatever order they are given in, and a name given twice runs once:
 #' `whatwg_serialize` (the `"whatwg"` reading), `remove_dot_segments` (the
 #' `"rfc3986"` reading), `escape_high_bytes`, `uppercase_escapes`,
-#' `strip_trailing_slash` and `encode_query_slash` (the last three as under
-#' `reader = "claude"`). An unknown name raises
+#' `decode_path_escapes` and
+#' `decode_path_semicolon` (these two as under `reader = "chatgpt"`),
+#' `strip_trailing_slash` and `encode_query_slash` (these two as under
+#' `reader = "claude"`). The second check of `"claude"` is no step: it runs with
+#' the reader's own list only. An unknown name raises
 #' `robotstxtr_invalid_url_steps`, and `url_steps` beside
 #' `url_normalization` raises `robotstxtr_reader_conflict`, on any reader.
 #'

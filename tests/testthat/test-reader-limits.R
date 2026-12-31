@@ -146,10 +146,12 @@ test_that("raw Unicode notes stay within the measured path characters", {
     for (url in unknown) {
       x <- robots_evaluate_text_v1("User-agent: *\n", url,
                                     reader = reader)$results
-      expect_match(x$url_preprocessing_note, "left as given, unmeasured",
-                   fixed = TRUE, info = url)
-      expect_false(grepl("measured but not modeled", x$url_preprocessing_note,
-                        fixed = TRUE), info = url)
+      # A query is measured (#246), but not a raw byte in it.
+      expect_match(x$url_preprocessing_note, paste0(
+        "left as given, unmeasured for ", reader, ": raw byte outside ASCII"
+      ), fixed = TRUE, info = url)
+      expect_false(grepl("modeled for [a-z]+: raw byte",
+                         x$url_preprocessing_note), info = url)
     }
   }
 })

@@ -41,7 +41,9 @@ us_custom_clients <- paste0(
 # The step catalog, in its fixed order (ADR 0003 section 5).
 us_catalog <- c(
   "whatwg_serialize", "remove_dot_segments", "escape_high_bytes",
-  "uppercase_escapes", "strip_trailing_slash", "encode_query_slash"
+  "uppercase_escapes", "decode_path_escapes", "decode_path_semicolon",
+  "strip_trailing_slash",
+  "encode_query_slash"
 )
 
 # A refused origin is decided before any request, so the URL facade runs
@@ -83,14 +85,16 @@ test_that("a recipe equal to the reader's default changes nothing", {
   expect_identical(
     us_text(reader = "claude", url_steps = c(
       "encode_query_slash", "strip_trailing_slash", "uppercase_escapes",
-      "uppercase_escapes"
+      "decode_path_escapes", "uppercase_escapes"
     )),
     claude
   )
   expect_true(any(grepl("unmeasured for claude", claude$url_preprocessing_note,
                         fixed = TRUE)))
   expect_identical(
-    us_text(reader = "chatgpt", url_steps = "uppercase_escapes"),
+    us_text(reader = "chatgpt", url_steps = c(
+      "uppercase_escapes", "decode_path_escapes", "decode_path_semicolon"
+    )),
     us_text(reader = "chatgpt")
   )
 })

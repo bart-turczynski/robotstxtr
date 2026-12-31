@@ -26,10 +26,14 @@
 # "none", the URL as given, and applies only the byte steps measured for
 # that surface (agent_preset_url_steps_v1()):
 #
-#   "claude"   uppercase the hex digits of every valid `%HH`, encode each
-#              `/` in the query as `%2F`, and strip one trailing `/` from a
-#              non-root path with no query or fragment.
-#   "chatgpt"  uppercase the hex digits of every valid `%HH`.
+#   "claude"   uppercase the hex digits of every valid `%HH`, write the
+#              escapes of agent_path_escapes_v1() in the path as the plain
+#              character, encode each `/` in the query as `%2F`, and strip
+#              one trailing `/` from a non-root path with no query or
+#              fragment. It also checks the URL with those escapes as
+#              written: `written_url`, which match_written_form_v1() reads.
+#   "chatgpt"  uppercase the hex digits of every valid `%HH`, write the same
+#              escapes, and `%3B`, in the path as the plain character.
 #   "gemini"   nothing: no step was measured (ROBO-vawdllds), so the URL is
 #              read as given, and the note also names a lower-case escape,
 #              a trailing `/` on a non-root path and a `/` in the query.
@@ -406,6 +410,8 @@ preprocess_matcher_url_v1 <- function(url, url_normalization,
     whatwg_failed = expand(out$whatwg_failed),
     alike = expand(out$alike),
     readings = out$readings,
+    written_url = expand(out$written_url),
+    written_note = expand(out$written_note),
     unique_url = u,
     unique_map = map
   )
@@ -423,7 +429,8 @@ preprocess_matcher_url_unique_v1 <- function(url, url_normalization,
     return(list(
       url = url, url_normalization = url_normalization,
       matcher_url = selected$url, note = selected$note,
-      rfc3986_url = NULL, whatwg_url = NULL, whatwg_failed = NULL
+      rfc3986_url = NULL, whatwg_url = NULL, whatwg_failed = NULL,
+      written_url = selected$written_url, written_note = selected$written_note
     ))
   }
   none <- identical(url_normalization, "none")
@@ -1420,7 +1427,9 @@ rfc3986_matcher_url_v1 <- function(url) {
 # ---- agent presets (ROBO-uyfryhlz) ------------------------------------------
 
 # One matcher URL and one note per row under a preset mode. NA and empty
-# URLs pass as they are, with no note, as in every mode.
+# URLs pass as they are, with no note, as in every mode. `written_url` is the
+# second URL that a preset checks (agent_checks_written_v1()), with the note of
+# a row that it decides; NA where there is none.
 #
 # URLs of one shape (agent_url_shapes_v1()) get the same note, and the steps
 # change them alike. So each shape is read once (#202), and the steps run on a
@@ -1428,19 +1437,20 @@ rfc3986_matcher_url_v1 <- function(url) {
 # A URL over the length limit is read alone: PCRE gives up on some very long
 # ones, and few of them share a shape.
 agent_matcher_urls_v1 <- function(url, preset) {
-  out <- url
-  note <- rep(NA_character_, length(url))
+  none <- rep(NA_character_, length(url))
+  out <- list(url = url, note = none, written_url = none, written_note = none)
   steps <- agent_preset_url_steps_v1(preset)
   given <- !is.na(url) & nzchar(url)
   long <- nchar(url, "bytes") > url_disagreement_max_bytes_v1()
   for (i in which(given & long)) {
     row <- agent_matcher_url_v1(url[[i]], preset, steps)
-    out[[i]] <- row$url
-    note[[i]] <- row$note
+    for (part in names(row)) {
+      out[[part]][[i]] <- row[[part]]
+    }
   }
   rows <- which(given & !long)
   if (length(rows) == 0L) {
-    return(list(url = out, note = note))
+    return(out)
   }
   shape <- agent_url_shapes_v1(url[rows])
   shapes <- unique(shape)
@@ -1449,14 +1459,22 @@ agent_matcher_urls_v1 <- function(url, preset) {
   kept <- bytes_equal_v1(after, shapes)
   cut <- bytes_equal_v1(paste0(after, "/"), shapes)
   of <- match(shape, shapes)
-  note[rows] <- vapply(read, `[[`, "", "note")[of]
+  out$note[rows] <- vapply(read, `[[`, "", "note")[of]
   at <- rows[cut[of]]
-  out[at] <- sub("/$", "", url[at], useBytes = TRUE)
-  Encoding(out) <- Encoding(url)
+  out$url[at] <- sub("/$", "", url[at], useBytes = TRUE)
+  Encoding(out$url) <- Encoding(url)
   for (i in rows[!(kept | cut)[of]]) {
-    out[[i]] <- url_byte_steps_v1(url[[i]], steps)$url
+    out$url[[i]] <- url_byte_steps_v1(url[[i]], steps)$url
   }
-  list(url = out, note = note)
+  # The second URL, where the shape has one.
+  out$written_note[rows] <- vapply(read, function(row) {
+    if (is.null(row$written_note)) NA_character_ else row$written_note
+  }, "")[of]
+  written <- agent_written_steps_v1(steps)
+  for (i in rows[!is.na(out$written_note[rows])]) {
+    out$written_url[[i]] <- url_byte_steps_v1(url[[i]], written)$url
+  }
+  out
 }
 
 # Each URL with what no step and no note of an agent reader looks at written
@@ -1495,6 +1513,67 @@ agent_upper_escapes_v1 <- function(bytes) {
   lower <- digits[bytes[digits] %in% as.raw(0x61:0x66)]
   bytes[lower] <- as.raw(as.integer(bytes[lower]) - 32L)
   bytes
+}
+
+# The escapes in a path that both Claude-User and ChatGPT-User were seen to
+# write as the plain character (#246), as character codes: ! $ & ' ( ) * , : =
+# @. ChatGPT-User does the same with `%3B`.
+agent_path_escapes_v1 <- function() {
+  c(0x21L, 0x24L, 0x26L:0x2AL, 0x2CL, 0x3AL, 0x3DL, 0x40L)
+}
+
+# The positions in `bytes` of the path that the backend reads.
+agent_path_span_v1 <- function(bytes) {
+  hash <- match(as.raw(0x23), bytes)
+  end <- if (is.na(hash)) length(bytes) else hash - 1L
+  target <- url_target_parts_v1(bytes[seq_len(end)])
+  end <- end - length(target$query)
+  end - length(target$path) + seq_along(target$path)
+}
+
+# `bytes` with each escape in the path whose character code is in `codes`, in
+# either case, written as its character. One pass, so nothing it writes is read
+# again. The URL is taken apart only where it holds such an escape.
+agent_decode_path_v1 <- function(bytes, codes) {
+  at <- which(utils::head(bytes, -2L) == as.raw(0x25))
+  if (length(at) == 0L) {
+    return(bytes)
+  }
+  digits <- as.raw(c(0x30:0x39, 0x41:0x46, 0x61:0x66))
+  value <- c(0:15, 10:15)
+  code <- 16L * value[match(bytes[at + 1L], digits)] +
+    value[match(bytes[at + 2L], digits)]
+  held <- which(code %in% codes)
+  if (length(held) > 0L) {
+    held <- held[at[held] %in% agent_path_span_v1(bytes)]
+  }
+  if (length(held) == 0L) {
+    return(bytes)
+  }
+  at <- at[held]
+  bytes[at] <- as.raw(code[held])
+  bytes[-c(at + 1L, at + 2L)]
+}
+
+agent_decode_path_escapes_v1 <- function(bytes) {
+  agent_decode_path_v1(bytes, agent_path_escapes_v1())
+}
+
+agent_decode_path_semicolon_v1 <- function(bytes) {
+  agent_decode_path_v1(bytes, 0x3BL)
+}
+
+# Whether a preset also checks the URL with the escapes in its path as written,
+# and refuses it if either form is blocked: Claude-User, seen for `%24`, `%2A`,
+# `%2C` and `%3A` (#246).
+agent_checks_written_v1 <- function(preset) {
+  identical(preset, "claude")
+}
+
+# The steps of that second form: all of `steps` but those that write the path's
+# escapes plain.
+agent_written_steps_v1 <- function(steps) {
+  setdiff(steps, "decode_path_escapes")
 }
 
 # Each `/` in the query (after the first `?`, before any `#`) as `%2F`. The
@@ -1603,6 +1682,24 @@ agent_unmeasured_v1 <- function(bytes, preset) {
     # AGEN-nweunrii), so it is not named here.
     found[["trailing / on a non-root path"]] <- trailing
   }
+  if (!identical(preset, "gemini")) {
+    # Both agents rebuild a query from its parameters (#246). One plain
+    # `name=value` comes out as it went in, but for the `/` that has a step.
+    # What becomes of a `%2F` in a value was not asked of ChatGPT-User.
+    found[["query other than one plain name=value"]] <- !grepl(
+      if (identical(preset, "claude")) {
+        "^([?][A-Za-z0-9]+=([A-Za-z0-9/]|%2[Ff])+)?$"
+      } else {
+        "^([?][A-Za-z0-9]+=[A-Za-z0-9/]+)?$"
+      },
+      rawToChar(target$query), useBytes = TRUE
+    )
+    found[["escaped . outside a dot segment"]] <- any(
+      grepl("%2E", segments, ignore.case = TRUE, useBytes = TRUE) &
+        !grepl("^([.]|%2E){1,2}$", segments, ignore.case = TRUE,
+               useBytes = TRUE)
+    )
+  }
   names(found)[found]
 }
 
@@ -1627,14 +1724,46 @@ agent_measured_raw_path_v1 <- function(bytes) {
 
 # One URL under a preset: the URL with `steps` applied, in the catalog's
 # order, and the note naming each step that changed it, then the unmeasured
-# inputs it holds.
+# inputs it holds. A preset that also checks the escapes in the path as written
+# (agent_checks_written_v1()) has `written_url` where the two differ: the URL
+# with every other step applied, and `written_note`, the note of a row that this
+# form decides.
 agent_matcher_url_v1 <- function(url, preset, steps) {
-  input <- url_bytes_v1(url)
   stepped <- url_byte_steps_v1(url, steps)
+  left <- agent_left_as_given_v1(url_bytes_v1(url), preset)
+  note <- function(...) {
+    parts <- c(..., left)
+    if (length(parts) == 0L) NA_character_ else paste(parts, collapse = "; ")
+  }
+  # Only an escape can make the two differ.
+  written <- if (agent_checks_written_v1(preset) &&
+                   grepl("%", url, fixed = TRUE, useBytes = TRUE)) {
+    url_byte_steps_v1(url, agent_written_steps_v1(steps))
+  }
+  if (is.null(written) || identical(written$url, stepped$url)) {
+    return(list(url = stepped$url, note = note(stepped$changed)))
+  }
+  list(
+    url = stepped$url,
+    note = note(stepped$changed, sprintf(
+      "%s also checks the URL with these escapes as written", preset
+    )),
+    written_url = written$url,
+    written_note = note(written$changed, sprintf(paste(
+      "%s checks the escapes in the path both as written and as plain",
+      "characters: only this form, as written, is blocked"
+    ), preset))
+  )
+}
+
+# The clauses of a note on the inputs of a URL (`input`, url_bytes_v1()) that a
+# preset leaves as given: those measured but not modeled, then those unmeasured.
+agent_left_as_given_v1 <- function(input, preset) {
   unmeasured <- agent_unmeasured_v1(input$bytes, preset)
   known <- if (preset %in% c("claude", "chatgpt")) {
     intersect(unmeasured, c("raw byte outside ASCII", "raw space",
-                           "dot segment", "percent-encoded dot segment"))
+                           "dot segment", "percent-encoded dot segment",
+                           "query other than one plain name=value"))
   } else character()
   if ("raw byte outside ASCII" %in% known &&
         !agent_measured_raw_path_v1(input$bytes)) {
@@ -1654,8 +1783,7 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
     known <- setdiff(known, "dot segment")
   }
   unmeasured <- setdiff(unmeasured, known)
-  parts <- c(
-    stepped$changed,
+  c(
     if (length(known) > 0L) {
       sprintf("left as given, measured but not modeled for %s: %s",
               preset, toString(known))
@@ -1666,12 +1794,6 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
       )
     }
   )
-  note <- if (length(parts) == 0L) {
-    NA_character_
-  } else {
-    paste(parts, collapse = "; ")
-  }
-  list(url = stepped$url, note = note)
 }
 
 # ---- the step catalog (ROBO-kcyfplaz; ADR 0003 sections 3 and 5) -----------
@@ -1727,6 +1849,14 @@ url_steps_catalog_v1 <- function() {
     uppercase_escapes = list(
       apply = agent_upper_escapes_v1,
       label = "percent-escape hex digits uppercased"
+    ),
+    decode_path_escapes = list(
+      apply = agent_decode_path_escapes_v1,
+      label = "escaped ! $ & ' ( ) * , : = @ in the path written plain"
+    ),
+    decode_path_semicolon = list(
+      apply = agent_decode_path_semicolon_v1,
+      label = "escaped ; in the path written plain"
     ),
     strip_trailing_slash = list(
       apply = agent_strip_trailing_slash_v1, label = "trailing / removed"

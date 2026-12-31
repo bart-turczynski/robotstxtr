@@ -5408,17 +5408,26 @@ user_agent_near_miss_compare <- function(raw_lines, bytes, line, value,
     who <- crawler[asked][of]
     path <- unlist(paths)
     url <- user_agent_near_miss_urls(path, crawlers[who])
+    written <- attr(url, "written")
     # A path is read once per crawler in the file as written.
     pair <- paste(who, path)
     once <- which(!duplicated(pair))
-    open <- user_agent_near_miss_ask(
-      kind, c(list(bytes), fixed), c(rep(1L, length(once)), of + 1L),
-      crawlers[who[c(once, seq_along(of))]],
-      c(view$token[who[once]],
-        vapply(crawlers[who], `[[`, "", "token")),
-      url[c(once, seq_along(of))],
-      fallback = view$token[who[c(once, seq_along(of))]]
-    )$allowed
+    at <- c(once, seq_along(of))
+    body <- c(rep(1L, length(once)), of + 1L)
+    token <- c(view$token[who[once]],
+               vapply(crawlers[who], `[[`, "", "token"))
+    allowed <- function(k, url) {
+      user_agent_near_miss_ask(
+        kind, c(list(bytes), fixed), body[k], crawlers[who[at[k]]], token[k],
+        url[at[k]], fallback = view$token[who[at[k]]]
+      )$allowed
+    }
+    open <- allowed(seq_along(at), url)
+    # A second URL is open only if it is allowed too.
+    again <- which(open & !is.na(written[at]))
+    if (length(again) > 0L) {
+      open[again] <- allowed(again, written)
+    }
     before <- open[seq_along(once)][match(pair, pair[once])]
     after <- open[length(once) + seq_along(of)]
     closes <- which(before & !after)
@@ -5466,9 +5475,10 @@ user_agent_near_miss_rule_cost <- function(value, kind) {
 # that `strips` one trailing `/`, as Claude's does, a path ending in `/` is
 # then also tried with a second one: only `/a//` reaches `Disallow: /a/$`
 # there. A path of P bytes costs `once` + `each` * P of the `left` units, and
-# one with a `/.` its URL steps. In each pass the cheapest rules are taken
-# first, the paths keeping the file's order; a rule that does not fit has no
-# path built. `all`: whether none was left out.
+# one with a `/.` its URL steps. That reader also asks about a path with an
+# escape twice (user_agent_near_miss_urls()). In each pass the cheapest rules
+# are taken first, the paths keeping the file's order; a rule that does not fit
+# has no path built. `all`: whether none was left out.
 user_agent_near_miss_paths <- function(mine, got, left, once, each,
                                        strips = FALSE) {
   mine <- unique(mine)
@@ -5479,8 +5489,9 @@ user_agent_near_miss_paths <- function(mine, got, left, once, each,
   dots <- grepl("/[*]*[.]", rules, useBytes = TRUE)
   more <- ifelse(endsWith(rules, "$"), 1, 3) +
     (strips & grepl("/[*]*[$]?$", rules, useBytes = TRUE))
+  twice <- 1 + (strips & grepl("%", rules, fixed = TRUE))
   charge <- function(count, size) {
-    count * (once + each * size + dots * (6e4 + 300 * size))
+    count * twice * (once + each * size + dots * (6e4 + 300 * size))
   }
   fits <- function(cost, left) {
     by <- order(cost)
@@ -5529,18 +5540,25 @@ user_agent_near_miss_corrected <- function(raw_lines, bytes, line, value,
 # The URL each crawler's reader matches for each path: an agent reader applies
 # its own URL steps, and any other removes dot segments, as
 # robots_evaluate_text_v1() does by default. Nothing else in a witness path
-# changes there, so only a path with a `/.` is sent through.
+# changes there, so only a path with a `/.` is sent through. `written`, an
+# attribute: the second URL that Claude-User's reader checks, NA where there is
+# none (agent_matcher_urls_v1()).
 user_agent_near_miss_urls <- function(path, readers) {
   url <- paste0("https://example.com", path)
   steps <- vapply(readers, function(r) {
     if (is.null(r$preset)) "rfc3986" else r$preset
   }, "")
   steps[steps == "rfc3986" & !grepl("/.", path, fixed = TRUE)] <- ""
+  written <- rep(NA_character_, length(url))
   for (step in setdiff(steps, "")) {
     rows <- steps == step
-    url[rows] <- preprocess_matcher_url_v1(url[rows], step)$matcher_url
+    read <- preprocess_matcher_url_v1(url[rows], step)
+    url[rows] <- read$matcher_url
+    if (!is.null(read$written_url)) {
+      written[rows] <- read$written_url
+    }
   }
-  url
+  structure(url, written = written)
 }
 
 # Puts each row's URL to the matcher of `kind`, for the crawler `readers[[i]]`

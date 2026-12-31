@@ -404,7 +404,8 @@ ChatGPT-User row says so in \code{group_note}. OpenAI itself says of it:
 apply" (\url{https://developers.openai.com/api/docs/bots}). It puts the
 hex digits of every \verb{\%HH} escape in the URL in upper case, which was
 seen in the request but, before matching, is inferred from one verdict;
-and it keeps a \code{/} in the
+it reads an escaped \verb{! $ & ' ( ) * , : ; = @} in the path as the plain
+character (below); and it keeps a \code{/} in the
 query, which one case saw sent raw. \code{"claude"} is Claude-User
 behind the Claude API \code{web_fetch} tool (\code{web_fetch_20260309}), not the
 ClaudeBot crawler: it selects its own group, else \code{*}, and, as edge logs
@@ -412,12 +413,45 @@ show, puts \verb{\%HH} hex digits in upper case, encodes each \code{/} in the qu
 \verb{\%2F}, and strips one trailing \code{/} from a path other than \code{/} when the
 URL has no query or fragment, so \verb{Allow: /dir/index.html} with
 \verb{Disallow: /} disallows \verb{/dir/} for Claude-User and allows it for
-ChatGPT-User. Nothing in the URL is decoded, and a \verb{\%} without two hex
-digits is left as it is. So both readers read \verb{\%24} and \verb{\%2A} as Google's
-matcher does, as written. In a first live test, on one host on 31 December
-2026, both agents requested them as a plain \code{$} and \code{*}, and some pages were
-fetched or refused against these readers' answer; they don't model that
-yet. No other byte is changed: a raw space or byte
+ChatGPT-User. It reads the same escapes in the path as the plain character,
+but for \verb{\%3B} (\verb{;}), and checks more than that form (below).
+
+Since schema revision \code{2027-01-01.1} both readers read the escapes in a path
+as both agents were seen to on two test hosts (31 December 2026):
+\itemize{
+\item \code{"chatgpt"} checks only the URL with the plain characters.
+\verb{Disallow: /a$b} stops \verb{/a\%24b} too, and \verb{Disallow: /a\%24b} stops neither
+\verb{/a\%24b} nor \verb{/a$b}.
+\item \code{"claude"} checks the URL with the plain characters and the URL with the
+escapes as written, and disallows it if either is blocked.
+\verb{Disallow: /a$b} stops \verb{/a\%24b} too, and \verb{Disallow: /a\%24b} stops \verb{/a\%24b}
+but not \verb{/a$b}.
+}
+
+For \code{"claude"}, \code{matcher_url}, \code{matched_line} and the rule are those of the
+form that decided. That is the plain one, also where both are blocked. Where
+only the URL as written is blocked, it is that one, and
+\code{url_preprocessing_note} says so.
+
+To close a page to both agents, write the rule with the plain character; for
+a \code{$} at its end, which means the end of the URL, write \verb{$*}. A \verb{;}
+needs two rules, one with the character and one with its escape, as
+Claude-User doesn't decode \verb{\%3B}.
+
+The check itself was seen for some of the characters. For the others it is
+inferred from the request (\code{behaviors}: \code{decode_path_escapes},
+\code{decode_path_semicolon} and
+\code{escapes_as_written}). What the check does with a \verb{\%2E} that makes no dot
+segment is not known: it is read as written, with a note.
+
+For a URL with a query, both readers' answers are approximate. Both agents
+rebuild a query from its parameters, such as \code{?b=2&a=1} as \code{?a=1&b=2}, each
+by rules of its own, and check only the rebuilt one. The readers keep the
+query as given, but for the \code{/} above, and \code{url_preprocessing_note} says so
+for any query but one plain \code{name=value} (\code{behaviors}: \code{query_rebuilt}).
+
+No other escape is decoded, and a \verb{\%} without two hex
+digits is left as it is. No other byte is changed: a raw space or byte
 outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 excludes (\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a
 second \verb{#}, a \verb{\%} without two hex digits, an encoded \code{/} in the path

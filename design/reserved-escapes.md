@@ -199,8 +199,9 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
   the whole grid was rerun under `"whatwg"` on 2026-12-03, and only the query `'` row changed. It
   matches the matrix's q2.
 - The `claude` and `chatgpt` readers run Google's matcher after their URL steps
-  (`agent_preset_url_steps_v1()`: `claude` runs `uppercase_escapes`, `strip_trailing_slash` and
-  `encode_query_slash`; `chatgpt` runs `uppercase_escapes`). `uppercase_escapes`
+  (`agent_preset_url_steps_v1()`), so the cells above don't hold for them where a step changes the
+  URL. Since schema revision `2027-01-01.1` both also read some escapes in the path as the plain
+  character: see [the section below](#what-claude-user-and-chatgpt-user-do). `uppercase_escapes`
   (`agent_upper_escapes_v1()`) upper-cases the target's escapes, which turns the hex-case cells
   above into matches against an upper-case rule. `strip_trailing_slash`
   (`agent_strip_trailing_slash_v1()`) drops a non-root `/` that ends the URL, when it has no query
@@ -208,13 +209,105 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
   the query as `%2F`, so under `claude` a raw query `/` meets `%2F` and misses `/`. These are
   TESTED in the matrix's h1 to h4 and s4 (`uppercase_escapes`), x1 to x5 (`strip_trailing_slash`)
   and x6 to x8 (`encode_query_slash`), run B, 2026-11-29; this file's test runs neither reader.
-  No step decodes an escape, and none encodes a reserved octet other than the query's `/`
-  (INFERRED from the three step functions). The live fetchers differ there: on 2026-12-07 both
-  Claude-User and ChatGPT-User requested a path's `%2C` as `,`, 3 of 3 each (OBSERVED,
-  AGEN-bazlvbok, one host; agent-view-research access-and-blocklists/robots-parser-ports.md,
-  "Hex case of `%7B` and `%2B`"). That is the request; whether `%2C` is decoded before matching
-  is unknown, so no step models it.
-  `encoded_slash_in_path` has source `none` in `agent_preset_behaviors_v1()`: no probe is planned.
+  `encoded_slash_in_path` stays "unmeasured" in `agent_preset_behaviors_v1()`: both agents requested
+  a `%2F` as written, but no rule showed what the check compares.
+
+<a id="what-claude-user-and-chatgpt-user-do"></a>
+
+## What Claude-User and ChatGPT-User do
+
+Added 2026-12-31 (#246). Two test hosts, one date: 31 December 2026, 13:29 to 14:58 UTC, one call for
+each page. Claude-User was asked through the Claude API (`web_fetch_20250910`), ChatGPT-User through
+the OpenAI Responses API (`web_search`). The host's access log shows how each spelled its request, and a page under a `Disallow`
+shows what its robots.txt check compared. A control request by curl arrived in the log exactly as it
+was sent, `%7E` and `%41` included, so a decoded character is the agent's own work. All of this
+is OBSERVED unless it says otherwise.
+
+**The request, in the path**
+
+| | Claude-User | ChatGPT-User |
+|---|---|---|
+| Written as the plain character | `%21 %24 %26 %27 %28 %29 %2A %2C %3A %3D %40` (``! $ & ' ( ) * , : = @``), `%7E %41 %7A %31 %2D %5F` (`~ A z 1 - _`) | the same, and `%3B` (`;`) |
+| Kept as an escape | `%2B %2F %3F %23 %25 %5B %5D`, `%3B` | the same, without `%3B` |
+| Written as an escape | none seen | a plain `+`, as `%2B` (also on 2026-12-08, AGEN-xpfjgmck) |
+
+**The robots.txt check.** "refused" and "fetched" are for a page whose path has the character of the
+column's head, under a rule with the character of the row's head:
+
+| Rule | Claude-User: plain page | Claude-User: escaped page | ChatGPT-User: plain page | ChatGPT-User: escaped page |
+|---|---|---|---|---|
+| `$` (not last) | refused | refused | no answer | refused |
+| `%24` | fetched | refused | no answer | fetched |
+| `%2A` | fetched | refused | fetched | fetched |
+| `:` | refused | refused | refused | refused |
+| `%3A` | fetched | refused | fetched | fetched |
+| `,` | refused | refused | refused | refused |
+| `%2C` | fetched | refused | fetched | fetched |
+| `;` | refused | fetched | refused | refused |
+| `%3B` | fetched | refused | fetched | fetched |
+| `+` | refused | fetched | fetched | fetched |
+| `%2B` | fetched | refused | refused | refused |
+
+One reading fits every answer:
+
+- **ChatGPT-User** checks one URL, the one that it requests. So a rule with `%24`, `%2A`, `%2C`,
+  `%3A` or `%3B` doesn't stop it at a page with that character or escape in its path, and neither
+  does a rule with a plain `+`.
+- **Claude-User** checks two, the URL that it requests and the one with these escapes as written,
+  and refuses the page if either is blocked.
+
+**What the readers do with it** (`agent_preset_url_steps_v1()`):
+
+- `decode_path_escapes` (both): the eleven escapes of the first row, in the path.
+- `decode_path_semicolon` (`chatgpt`).
+- The second check is no step. `match_written_form_v1()` asks the matcher again, about the URL with
+  the escapes as written, on each row that the first check allows. If that one is blocked, it
+  decides the row: `matcher_url`, `matched_line`, the rule and the note are its own. So one row
+  names one URL and the rule that blocks it. Where both are blocked, the row shows the URL that the
+  agent requests. The validator does the same (`own_both_forms()`).
+
+**What is not known**
+
+- The check for `%21`, `%26`, `%27`, `%28`, `%29`, `%3D` and `%40`: INFERRED from the request, as it
+  followed the request for the six characters that were asked with a rule.
+- The check for an escaped digit, `_` or `~`, and for a rule that holds such an escape: INFERRED.
+  Letters and `-` were seen: rules with the plain character stopped `/p/p%61ge.html`,
+  `/a/semi%2D;x.html` and `/a/col%6Fn-:x.html` for both.
+- How Claude-User combines an `Allow` with its two checks: INFERRED. The reader matches each URL
+  against the whole file, so an `Allow` has to open both.
+- The check for the escapes that both keep (`%2F %3F %23 %25 %5B %5D`): not asked. The readers keep
+  them, as the request does; the note calls `%2F` "unmeasured".
+- A `%2E` that makes no dot segment (`/a%2Ehtml`): not asked, read as written, with a note.
+- The other surfaces of the two companies, and their crawlers.
+
+**The query: seen, not modeled (#251).** Both agents rebuild a query from its parameters, each by rules of
+its own, and their robots.txt check compares only the rebuilt one (OBSERVED, one date, 31 December
+2026, a third host with rules on a query; 62 answers, all of which fit).
+
+| Given | Claude-User | ChatGPT-User |
+|---|---|---|
+| `?x=`; `?flag` | no query | `?x=`; `?flag=` |
+| `?b=2&a=1&b=1` | `?a=1&b=2` | `?a=1&b=1&b=2` |
+| `?x=a%20b` | `?x=a+b` | `?x=a+b` |
+| `?x=a/b` | `?x=a%2Fb` | `?x=a/b` |
+| `?x=%7E%41` | `?x=~A` | `?x=~A` |
+| `?x=a;b` | `?x=a` | `?x=a%3Bb` |
+| `: , $ *`, plain or escaped | escaped | plain |
+| `+`; `%2B` | kept | kept |
+
+So `Disallow: /q?x=a:b` never stops Claude-User and `Disallow: /q?x=a%3Ab` never stops ChatGPT-User,
+and under `Disallow: /q?x=1` both fetch `?x=1&a=1`. The step `encode_query_slash` is one case of
+this. The readers keep the query as given, `claude` but for its `/`, so their answers on a query
+are approximate. For any query but one plain `name=value` the note says "measured but not
+modeled". What becomes of a `%2F` in a value was not asked of ChatGPT-User.
+
+On 2026-12-07 both agents had already requested a path's `%2C` as `,`, 3 of 3 each (AGEN-bazlvbok, one
+host; agent-view-research access-and-blocklists/robots-parser-ports.md, "Hex case of `%7B` and
+`%2B`").
+
+**For a site owner:** a rule with the plain character closes a page to both agents; a `$` at the end
+of a rule is an anchor, so write `$*` there. `+` and `;` need
+two rules, one for each spelling. A `*` in a rule is a wildcard, which matches both spellings.
 
 ## Per reader
 
@@ -223,8 +316,8 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
 | `google` | google | Google robots.txt specification: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Googlebot: OBSERVED, one host, December 2026, a `%24` rule does not match a raw `$`, and a raw `$` rule does not match `%24`; `%2A` against a raw `*`, and a lone `%`: inconclusive. Search Console's live test (Google Inspection Tool smartphone): OBSERVED, one host, 2026-12-26, a lone `%` is a plain `%` ("A lone `%`", below); other reserved octets there: not tested. |
 | `bing` | bing | Bing documentation: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Bing Webmaster robots.txt Tester: OBSERVED (tester, submitted), bingbot and adidxbot, 2026-07-20 and 2026-07-22: `/mp-%$` disallows `/mp-%` and not `/mp-%25`, and `/ez-%2A$` disallows `/ez-%2A` and not `/ez-anything`. Other reserved octets there: not tested. URL Inspection: not tested. bingbot: OBSERVED, one host, December 2026, a `%2A` rule does not match a raw `*`, and a `%24` rule does not match a raw `$`; lone `%`: no evidence. |
 | `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Lone `%`, 2026-07-14, one date: the rule `/p19/literal/%$` leaves `/p19/literal/%25` allowed; for a target with a raw lone `%` the analyzer shows no answer. Any reserved octet other than `/`, and the served file: not tested. YandexBot: Figure 6 and lone `%`, no evidence. |
-| `claude` | google | Anthropic documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`, `strip_trailing_slash` and `encode_query_slash`. TESTED only in the matrix's rows: h1 to h4 and s4, x1 to x5, x6 to x8. This file's test does not run it. | Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`; `%2B` inconclusive. Any other reserved octet: not tested. ClaudeBot: not tested. |
-| `chatgpt` | google | OpenAI documentation: not checked (needs network) | INFERRED for the reserved octets: as `google`, after `uppercase_escapes`. TESTED only in the matrix's rows: h1 to h4 and s4, x6 to x8. This file's test does not run it. | ChatGPT-User, Responses API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that lower-case escapes were sent upper case, after the model's call (before or after the robots.txt check unknown), and that `%2C` was requested as `,`; the case of `%7B` did not matter in the rule or the URL (OBSERVED, inconclusive on the strict reading, which drops API refusals of unconfirmed wording); `%2B` inconclusive. Any other reserved octet: not tested. GPTBot, OAI-SearchBot: not tested. |
+| `claude` | google | Anthropic documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x1 to x5, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | Claude-User, 2026-12-31, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`. ClaudeBot: not tested. |
+| `chatgpt` | google | OpenAI documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | ChatGPT-User, 2026-12-31, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). ChatGPT-User, Responses API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that lower-case escapes were sent upper case, after the model's call (before or after the robots.txt check unknown), and that `%2C` was requested as `,`; the case of `%7B` did not matter in the rule or the URL (OBSERVED, inconclusive on the strict reading, which drops API refusals of unconfirmed wording). GPTBot, OAI-SearchBot: not tested. |
 | `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | TESTED (`tests/testthat/test-matcher-rules.R`, since ROBO-tcgppljp, 2026-12-04): as written on both sides under `p` (`reserved_class = as_written`, [rfc9309-matcher.md](rfc9309-matcher.md), D5), hex case ignored; Figure 6 as the spec says, which stands after the crawler logs of December 2026 (ROBO-yzkpvkfg, #69); the lone `%` as written since 2026-12-26 (`lone_percent`, #126). A row they move is `choice` with `reserved_class` or `lone_percent` in `rfc9309_basis_points`. | n/a |
 
 The tester readings on record are in the matrix's
