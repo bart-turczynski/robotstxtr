@@ -267,6 +267,36 @@ test_that("no advice opens or closes more than the folder", {
   }
 })
 
+# `lines` after comment lines that make a file of `size` bytes.
+ix_sized <- function(size, lines) {
+  body <- ix_body(lines)
+  left <- size - nchar(body, "bytes")
+  pad <- c(rep(1000L, left %/% 1000L - 1L), 1000L + left %% 1000L)
+  paste0(ix_body(paste0("#", strrep("x", pad - 2L))), body)
+}
+
+test_that("a file of 160,000 bytes gets advice", {
+  lines <- c("User-agent: *", "Disallow: /", "Allow: /d/index.html")
+  txt <- ix_sized(160000L, lines)
+  expect_identical(nchar(txt, "bytes"), 160000L)
+  expect_match(ix_rows(txt)$message, "add `Allow: /d/$` and `Allow: /d$` to",
+               fixed = TRUE)
+  fixed <- paste0(txt, "Allow: /d/$\nAllow: /d$\n")
+  expect_setequal(ix_answers(fixed, "/d/", readers = ix_every), "allow")
+})
+
+test_that("a file over 160,000 bytes gets the facts alone", {
+  # Past 500,000 bytes, which two added lines can bring, Claude's API refuses
+  # the whole site.
+  lines <- c("User-agent: *", "Disallow: /", "Allow: /d/index.html")
+  for (size in c(160001L, 500000L)) {
+    row <- ix_rows(ix_sized(size, lines))
+    expect_identical(nrow(row), 1L)
+    expect_match(row$message, "blocked by the Disallow on line [0-9]+[.]$",
+                 label = as.character(size))
+  }
+})
+
 test_that("a file the readers read apart gets no row", {
   lines <- c("User-agent: *", "Disallow: /", "Allow: /index.html")
   nul <- c(charToRaw(ix_body(lines)), charToRaw("Allow: /x"), as.raw(0L),

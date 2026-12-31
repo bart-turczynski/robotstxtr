@@ -9,8 +9,8 @@
 # reader is what that reader answered (index_allow_ask()), for the crawlers of
 # the Allow's group, and so is its advice, the Allow that opens the folder for
 # every reader: it was added, and every reader asked again, Bing's too. The row
-# itself does not name Bing. For a folder that is not plain it gives the facts
-# alone (index_allow_plain).
+# itself does not name Bing. For a folder that is not plain, or in a large file,
+# it gives the facts alone (index_allow_advisable()).
 
 # --- Which Allows ------------------------------------------------------------
 
@@ -223,7 +223,7 @@ index_rfc9309_part <- function(doc, key) {
 # What the questions of one check may still cost, as an environment that
 # index_allow_ask() counts down: `fast`, in questions to the matchers written in
 # C++, each some 0.3 ms with what is made for it, and `slow`, in those to the
-# RFC 9309 matcher, written in R, each some 3 ms (measured 2026-12-31). A
+# RFC 9309 matcher, each some 1 ms, as more of it is R (measured 2026-12-31). A
 # question about n rules counts as 1 + n / 10 of them. `rows`: what one call may
 # cost to find these rules (own_question_rules()). `told`, by the `key`
 # of a folder: the crawlers a row told of it (index_allow_once()).
@@ -393,23 +393,30 @@ index_allow_line <- function(asked, blocks, n) {
 
 # --- What to write -----------------------------------------------------------
 
-# The folders the row gives advice for: `Allow: /d/$` matches the folder alone,
-# for every reader. One with a `*` or a `%` can match more, or less, and
-# Google's matcher takes `Allow: /index.html/$` for an Allow of `/` too.
-index_allow_plain <- "^/(?!(.*/)?index[.]htm)[A-Za-z0-9_./-]*$"
+# Whether the row gives advice for each `folder` of a file of `size` bytes.
+# - The path is plain, so `Allow: /d/$` matches the folder alone, for every
+#   reader. One with a `*` or a `%` can match more, or less, and Google's
+#   matcher takes `Allow: /index.html/$` for an Allow of `/` too.
+# - It has 60 bytes at most, as the message would cut a longer rule.
+# - The file has 160,000 bytes at most. The rules for a folder take at most
+#   twice the bytes of its Allow, so with all of them added it has some 480,000,
+#   and the smallest size limit of a reader is 500,000.
+index_allow_advisable <- function(folder, size) {
+  size <= 160000 & nchar(folder, "bytes") <= 60L &
+    grepl("^/(?!(.*/)?index[.]htm)[A-Za-z0-9_./-]*$", folder, perl = TRUE)
+}
 
 # `open` for each folder of `found`: how many rules of index_allow_fix() open it
-# for every reader, 0 where none is known to. Each is tried on the file
-# (index_allow_ask()), first one rule, then two, which Claude-User can need. A
-# folder over 60 bytes gets none, as the message would cut its rule. Without
-# the folders from the first `row` on whose rules did not fit `left`, `past`.
+# for every reader, 0 where none is known to or it is not one to `advise` on.
+# Each is tried on the file (index_allow_ask()), first one rule, then two, which
+# Claude-User can need. Without the folders from the first `row` on whose rules
+# did not fit `left`, `past`.
 index_allow_fixes <- function(table, groups, found, left) {
   open <- integer(nrow(found))
   past <- Inf
-  plain <- grepl(index_allow_plain, found$folder, perl = TRUE) &
-    nchar(found$folder, "bytes") <= 60L
   for (count in 1:2) {
-    at <- which(plain & open == 0L & (count == 1L | found$folder != "/"))
+    at <- which(found$advise & open == 0L &
+                  (count == 1L | found$folder != "/"))
     asked <- lapply(list(
       c("google", "bing", "yandex", "claude", "chatgpt"), "rfc9309"
     ), function(readers) {
@@ -454,6 +461,7 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
     return(NULL)
   }
   found$row <- seq_len(n)
+  found$advise <- index_allow_advisable(found$folder, length(doc$stored_bytes))
   left <- index_allow_limits(budget)
   table <- index_allow_readers(doc, groups, unique(rules$group[found$at]),
                                claude, left$rows)
