@@ -248,8 +248,8 @@ one, with steps named from one catalog, published in catalog order as
 whatever order they are given in, and a name given twice runs once:
 \code{whatwg_serialize} (the \code{"whatwg"} reading), \code{remove_dot_segments} (the
 \code{"rfc3986"} reading), \code{escape_high_bytes}, \code{uppercase_escapes},
-\code{decode_path_escapes}, \code{decode_path_semicolon} and
-\code{encode_path_plus} (these three as under \code{reader = "chatgpt"}),
+\code{decode_path_escapes}, \code{decode_path_semicolon}, \code{decode_path_unreserved} and
+\code{encode_path_plus} (these four as under \code{reader = "chatgpt"}),
 \code{strip_trailing_slash} and \code{encode_query_slash} (these two as under
 \code{reader = "claude"}). The second check of \code{"claude"} is no step: it runs with
 the reader's own list only. An unknown name raises

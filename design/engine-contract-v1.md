@@ -163,11 +163,11 @@ type or order changed.
 
 Schema revision `2027-01-01.1` (#246) changes answers of `reader = "claude"` and
 `reader = "chatgpt"` on a URL whose path holds an escape such as `%24`, `%2A`,
-`%2C` or `%3A`, and of `"chatgpt"` on one with a `;` escape or a `+`. Both
+`%2C`, `%3A` or `%7E`, and of `"chatgpt"` on one with a `;` escape or a `+`. Both
 read such an escape as the plain character, and `"claude"` also checks the URL
 with the escapes as written (`reserved-escapes.md`, "What Claude-User and
 ChatGPT-User do"). `url_steps` gains `decode_path_escapes`,
-`decode_path_semicolon` and `encode_path_plus`, and
+`decode_path_semicolon`, `decode_path_unreserved` and `encode_path_plus`, and
 `readers$behaviors` rows for them, for `escapes_as_written`, `query_rebuilt` and
 `dot_escapes`. No column, type or order changed, and no other reader's answers.
 
@@ -554,7 +554,7 @@ tool for learning how crawlers read URLs, not a measured reader surface. The
 contract publishes the catalog as `url_steps`, in the order the steps always
 run, whatever order the caller gives: `whatwg_serialize`,
 `remove_dot_segments`, `escape_high_bytes`, `uppercase_escapes`,
-`decode_path_escapes`, `decode_path_semicolon`,
+`decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
 `encode_path_plus`, `strip_trailing_slash`, `encode_query_slash`. The two
 reading steps are the `"whatwg"` and `"rfc3986"` readings above, with their
 notes; those from `uppercase_escapes` on are the steps of the `claude` and

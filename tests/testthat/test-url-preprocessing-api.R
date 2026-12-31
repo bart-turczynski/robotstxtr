@@ -42,7 +42,7 @@ us_custom_clients <- paste0(
 us_catalog <- c(
   "whatwg_serialize", "remove_dot_segments", "escape_high_bytes",
   "uppercase_escapes", "decode_path_escapes", "decode_path_semicolon",
-  "encode_path_plus", "strip_trailing_slash",
+  "decode_path_unreserved", "encode_path_plus", "strip_trailing_slash",
   "encode_query_slash"
 )
 
@@ -85,7 +85,7 @@ test_that("a recipe equal to the reader's default changes nothing", {
   expect_identical(
     us_text(reader = "claude", url_steps = c(
       "encode_query_slash", "strip_trailing_slash", "uppercase_escapes",
-      "decode_path_escapes", "uppercase_escapes"
+      "decode_path_unreserved", "decode_path_escapes", "uppercase_escapes"
     )),
     claude
   )
@@ -94,7 +94,7 @@ test_that("a recipe equal to the reader's default changes nothing", {
   expect_identical(
     us_text(reader = "chatgpt", url_steps = c(
       "uppercase_escapes", "decode_path_escapes", "decode_path_semicolon",
-      "encode_path_plus"
+      "decode_path_unreserved", "encode_path_plus"
     )),
     us_text(reader = "chatgpt")
   )

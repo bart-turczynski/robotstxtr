@@ -27,8 +27,9 @@
 # that surface (agent_preset_url_steps_v1()):
 #
 #   "claude"   uppercase the hex digits of every valid `%HH`, write the
-#              escapes of agent_path_escapes_v1() in the path as the plain
-#              character, encode each `/` in the query as `%2F`, and strip
+#              escapes of agent_path_escapes_v1(), and those of a letter, a
+#              digit, `-`, `_` or `~`, in the path as the plain character,
+#              encode each `/` in the query as `%2F`, and strip
 #              one trailing `/` from a non-root path with no query or
 #              fragment. It also checks the URL with those escapes as
 #              written: `written_url`, which match_written_form_v1() reads.
@@ -1523,6 +1524,13 @@ agent_path_escapes_v1 <- function() {
   c(0x21L, 0x24L, 0x26L:0x2AL, 0x2CL, 0x3AL, 0x3DL, 0x40L)
 }
 
+# Those of a letter, a digit, `-`, `_` or `~`. Both agents wrote each kind as
+# the plain character (`%7E %41 %7A %31 %2D %5F`). `%2E` is not here: it was not
+# asked outside a dot segment.
+agent_unreserved_escapes_v1 <- function() {
+  c(0x2DL, 0x30L:0x39L, 0x41L:0x5AL, 0x5FL, 0x61L:0x7AL, 0x7EL)
+}
+
 # The positions in `bytes` of the path that the backend reads.
 agent_path_span_v1 <- function(bytes) {
   hash <- match(as.raw(0x23), bytes)
@@ -1564,6 +1572,10 @@ agent_decode_path_semicolon_v1 <- function(bytes) {
   agent_decode_path_v1(bytes, 0x3BL)
 }
 
+agent_decode_path_unreserved_v1 <- function(bytes) {
+  agent_decode_path_v1(bytes, agent_unreserved_escapes_v1())
+}
+
 # Each `+` in the path as `%2B`, as ChatGPT-User asks for it (#246).
 agent_encode_path_plus_v1 <- function(bytes) {
   at <- which(bytes == as.raw(0x2B))
@@ -1586,7 +1598,7 @@ agent_checks_written_v1 <- function(preset) {
 # The steps of that second form: all of `steps` but those that write the path's
 # escapes plain.
 agent_written_steps_v1 <- function(steps) {
-  setdiff(steps, "decode_path_escapes")
+  setdiff(steps, c("decode_path_escapes", "decode_path_unreserved"))
 }
 
 # Each `/` in the query (after the first `?`, before any `#`) as `%2F`. The
@@ -1870,6 +1882,12 @@ url_steps_catalog_v1 <- function() {
     decode_path_semicolon = list(
       apply = agent_decode_path_semicolon_v1,
       label = "escaped ; in the path written plain"
+    ),
+    # After the other two: a digit that it writes can complete an escape
+    # (`%%33B`), which must not be read again.
+    decode_path_unreserved = list(
+      apply = agent_decode_path_unreserved_v1,
+      label = "escaped letter, digit, -, _ or ~ in the path written plain"
     ),
     encode_path_plus = list(
       apply = agent_encode_path_plus_v1, label = "+ in the path encoded as %2B"

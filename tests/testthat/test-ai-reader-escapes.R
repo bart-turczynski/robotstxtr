@@ -69,6 +69,10 @@ esc_second_pages <- utils::read.table(text = "
   /b/comma-%2Cx.html   FALSE   TRUE
   /b/plus-+x.html      TRUE    FALSE
   /b/plus-%2Bx.html    FALSE   FALSE
+  /ok/p%61ge.html      TRUE    TRUE
+  /p/p%61ge.html       FALSE   FALSE
+  /a/semi%2D;x.html    FALSE   FALSE
+  /a/col%6Fn-:x.html   FALSE   FALSE
 ", header = TRUE, comment.char = "", stringsAsFactors = FALSE)
 
 test_that("both readers answer as the agents did for `;`, `:`, `,` and `+`", {
@@ -83,19 +87,20 @@ test_that("each reader rewrites the escapes its agent did, and no other", {
   # The four pages without a rule, as the agents were asked for them.
   asked <- c("/g/e1-%21-%26-%27-%28-%29", "/g/e2-%2B-%3A-%3B-%3D-%40",
              "/g/e3-%2C-%2F-%3F-%23-%25", "/g/e4-%5B-%5D", "/g/%24%2A",
-             "/g/%2a%c3%a9")
+             "/g/%2a%c3%a9", "/g/%7E%41%7a%30%2D%5F%2E%20")
   plain <- c("/g/e1-!-&-'-(-)", "/g/e2-%2B-:-%3B-=-@",
-             "/g/e3-,-%2F-%3F-%23-%25", "/g/e4-%5B-%5D", "/g/$*", "/g/*%C3%A9")
+             "/g/e3-,-%2F-%3F-%23-%25", "/g/e4-%5B-%5D", "/g/$*", "/g/*%C3%A9",
+             "/g/~Az0-_%2E%20")
   expect_identical(esc_path(esc_ask("Allow: /", asked, "claude")), plain)
   expect_identical(esc_path(esc_ask("Allow: /", asked, "chatgpt")),
                    sub("%3B", ";", plain, fixed = TRUE))
   # Gemini's fetcher asked for `%24` and `%2A` as written.
   expect_identical(esc_path(esc_ask("Allow: /", asked, "gemini")), asked)
   # An escape is read once, and one that is cut short is none.
-  odd <- c("/%2524", "/%2", "/%", "/%24", "/a%4", "/%3a%")
+  odd <- c("/%2524", "/%%3240", "/%%33B", "/%2", "/%", "/%24", "/a%4", "/%3a%")
   expect_identical(
     esc_path(esc_ask("Allow: /", odd, "chatgpt")),
-    c("/%2524", "/%2", "/%", "/$", "/a%4", "/:%")
+    c("/%2524", "/%240", "/%3B", "/%2", "/%", "/$", "/a%4", "/:%")
   )
   # Only the path is rewritten: no query, no fragment and no host.
   outside <- c("/a?b=%24+c", "/a%24?b=%24#%24+", "/a#%24")

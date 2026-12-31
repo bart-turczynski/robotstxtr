@@ -529,12 +529,14 @@ then reported b's file as another site's.
 Amendment (2026-12-31, #246): sections 3 and 4 list no step that decodes an
 escape. Claude-User and ChatGPT-User were seen to do so on two test hosts
 ([reserved-escapes.md](../reserved-escapes.md#what-claude-user-and-chatgpt-user-do)),
-so the catalog gains three steps, all on the path only and in this order after
-`uppercase_escapes`: `decode_path_escapes`, `decode_path_semicolon`
-and `encode_path_plus`. The first joins the default of `claude`, all three that
-of `chatgpt`. rurl has no equal: its decoding
+so the catalog gains four steps, all on the path only and in this order after
+`uppercase_escapes`: `decode_path_escapes`, `decode_path_semicolon`,
+`decode_path_unreserved` and `encode_path_plus`. The first and third join the
+default of `claude`, all four that of `chatgpt`. rurl has no equal: its decoding
 takes every unreserved escape, `%2E` included, and no reserved one.
 
+- **Order.** An escape is read once. `decode_path_unreserved` can write a digit
+  that completes a new escape (`%%33B`), so it runs after the other two.
 - **Two checks are not a step.** Claude-User refuses a URL if either the decoded
   one or the one as written is blocked. A step list makes one URL, so the second
   check belongs to the reader (`agent_checks_written_v1()`), and a call whose

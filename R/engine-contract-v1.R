@@ -13,9 +13,9 @@ engine_contract_id_v1 <- function() {
 # 2027-01-01.1: the `chatgpt` and `claude` readers write some escapes in a
 # URL's path as the plain character before matching, as both agents were seen to
 # (#246, design/reserved-escapes.md), so decisions move on a path that holds
-# one: `decode_path_escapes` in both,
+# one: `decode_path_escapes` and `decode_path_unreserved` in both,
 # `decode_path_semicolon` in `chatgpt`, which also writes a `+` there as `%2B`,
-# `encode_path_plus`: three new names in `url_steps`. `claude` also checks the
+# `encode_path_plus`: four new names in `url_steps`. `claude` also checks the
 # URL with these escapes as written, and disallows it if either form is blocked;
 # `matcher_url` is the form that decided. `readers$behaviors` gains a row for
 # each step, for `claude`'s second check, and for what was not asked. Notes
@@ -736,11 +736,13 @@ agent_preset_url_steps_v1 <- function(preset) {
       "uppercase_escapes",
       "decode_path_escapes",
       "decode_path_semicolon",
+      "decode_path_unreserved",
       "encode_path_plus"
     ),
     claude = c(
       "uppercase_escapes",
       "decode_path_escapes",
+      "decode_path_unreserved",
       "strip_trailing_slash",
       "encode_query_slash"
     ),
@@ -1316,6 +1318,16 @@ agent_preset_behaviors_v1 <- function() {
     row(preset, behavior, FALSE, "unmeasured", source, measured, note)
   }
   as_given <- function(what) paste(what, "is left as given")
+  unreserved <- function(preset) {
+    row(preset, "decode_path_unreserved", TRUE, "observed", escapes,
+        "2026-12-31", paste(
+          "`%7E %41 %7A %31 %2D %5F` in a path were requested as",
+          "`~ A z 1 - _`. The robots.txt check reads the plain form: observed",
+          "for `%61`, `%6F` and `%2D` (refused by a rule with the plain",
+          "character); for a digit, `_` and `~`, and for a rule that holds the",
+          "escape, inferred"
+        ))
+  }
   common <- function(preset) {
     rbind(
       if (identical(preset, "gemini")) {
@@ -1493,6 +1505,7 @@ agent_preset_behaviors_v1 <- function() {
         "from the request"
       )
     ),
+    unreserved("chatgpt"),
     row(
       "chatgpt", "decode_path_semicolon", TRUE, "observed", escapes,
       "2026-12-31",
@@ -1663,6 +1676,7 @@ agent_preset_behaviors_v1 <- function() {
         "for the others inferred from the request"
       )
     ),
+    unreserved("claude"),
     row(
       "claude", "escapes_as_written", TRUE, "observed", escapes,
       "2026-12-31",
@@ -4930,7 +4944,8 @@ NULL
 #' apply" (<https://developers.openai.com/api/docs/bots>). It puts the
 #' hex digits of every `%HH` escape in the URL in upper case, which was
 #' seen in the request but, before matching, is inferred from one verdict;
-#' it reads an escaped `! $ & ' ( ) * , : ; = @` in the path as the plain
+#' it reads an escaped letter or digit and an escaped
+#' `! $ & ' ( ) * , - : ; = @ _ ~` in the path as the plain
 #' character, and a `+` there as `%2B` (below); and it keeps a `/` in the
 #' query, which one case saw sent raw. `"claude"` is Claude-User
 #' behind the Claude API `web_fetch` tool (`web_fetch_20260309`), not the
@@ -4966,7 +4981,7 @@ NULL
 #'
 #' The check itself was seen for some of the characters. For the others it is
 #' inferred from the request (`behaviors`: `decode_path_escapes`,
-#' `decode_path_semicolon`, `encode_path_plus` and
+#' `decode_path_semicolon`, `decode_path_unreserved`, `encode_path_plus` and
 #' `escapes_as_written`). What the check does with a `%2E` that makes no dot
 #' segment is not known: it is read as written, with a note.
 #'
@@ -5328,8 +5343,8 @@ NULL
 #' whatever order they are given in, and a name given twice runs once:
 #' `whatwg_serialize` (the `"whatwg"` reading), `remove_dot_segments` (the
 #' `"rfc3986"` reading), `escape_high_bytes`, `uppercase_escapes`,
-#' `decode_path_escapes`, `decode_path_semicolon` and
-#' `encode_path_plus` (these three as under `reader = "chatgpt"`),
+#' `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved` and
+#' `encode_path_plus` (these four as under `reader = "chatgpt"`),
 #' `strip_trailing_slash` and `encode_query_slash` (these two as under
 #' `reader = "claude"`). The second check of `"claude"` is no step: it runs with
 #' the reader's own list only. An unknown name raises

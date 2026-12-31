@@ -260,6 +260,7 @@ One reading fits every answer:
 
 - `decode_path_escapes` (both): the eleven escapes of the first row, in the path.
 - `decode_path_semicolon` and `encode_path_plus` (`chatgpt`).
+- `decode_path_unreserved` (both): an escaped letter, digit, `-`, `_` or `~` in the path.
 - The second check is no step. `match_written_form_v1()` asks the matcher again, about the URL with
   the escapes as written, on each row that the first check allows. If that one is blocked, it
   decides the row: `matcher_url`, `matched_line`, the rule and the note are its own. So one row

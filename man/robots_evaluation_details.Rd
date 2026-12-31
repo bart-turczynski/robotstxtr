@@ -404,7 +404,8 @@ ChatGPT-User row says so in \code{group_note}. OpenAI itself says of it:
 apply" (\url{https://developers.openai.com/api/docs/bots}). It puts the
 hex digits of every \verb{\%HH} escape in the URL in upper case, which was
 seen in the request but, before matching, is inferred from one verdict;
-it reads an escaped \verb{! $ & ' ( ) * , : ; = @} in the path as the plain
+it reads an escaped letter or digit and an escaped
+\verb{! $ & ' ( ) * , - : ; = @ _ ~} in the path as the plain
 character, and a \code{+} there as \verb{\%2B} (below); and it keeps a \code{/} in the
 query, which one case saw sent raw. \code{"claude"} is Claude-User
 behind the Claude API \code{web_fetch} tool (\code{web_fetch_20260309}), not the
@@ -441,7 +442,7 @@ Claude-User doesn't decode \verb{\%3B}.
 
 The check itself was seen for some of the characters. For the others it is
 inferred from the request (\code{behaviors}: \code{decode_path_escapes},
-\code{decode_path_semicolon}, \code{encode_path_plus} and
+\code{decode_path_semicolon}, \code{decode_path_unreserved}, \code{encode_path_plus} and
 \code{escapes_as_written}). What the check does with a \verb{\%2E} that makes no dot
 segment is not known: it is read as written, with a note.
 
