@@ -98,7 +98,7 @@ test_that("the pin fails on one changed byte and on a changed count", {
   recount <- entry
   recount$case_count <- entry$case_count + 1L
   path <- file.path(corpus_dir(entry), "cases.json")
-  expect_match(corpus_pin_errors(path, recount), "records, pinned 565")
+  expect_match(corpus_pin_errors(path, recount), "records, pinned 572")
 })
 
 test_that("the package verifiers accept both corpora at the pinned counts", {
