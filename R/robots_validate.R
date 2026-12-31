@@ -8098,47 +8098,80 @@ joined_across_blank_message <- function(join, known) {
   earlier <- join$earlier
   named <- c(join$i, earlier)
   group <- agents$group[[join$i]]
-  bing_one <- !lines$bing_unavailable &&
+  readers <- joined_bing_readers(agents, named)
+  bing_joins <- !lines$bing_unavailable &&
     joined_reach_agrees(c(reach$bing[named], reach$bingbot[named]), TRUE)
-  # NA where Yandex reads through every line between, such as a lone form feed.
-  yandex_end <- line_before(lines$next_yandex[[join$prev]], join$cur)
-  sprintf(
+  bing_one <- bing_joins && !joined_unread(readers, group, known)
+  yandex <- joined_blank_yandex(join, known)
+  engines <- if (lines$bing_unavailable) {
+    joined_bing_unavailable(join, lines)
+  } else if (bing_joins && !is.null(yandex$text)) {
+    yandex$text
+  } else if (bing_joins &&
+               joined_unread(c(readers, "yandex"), group, known)) {
+    joined_unread_note
+  } else if (!bing_one || !yandex$one) {
+    engine_groups_note
+  }
+  paste(c(sprintf(
     paste0("`User-agent: %s` (line %d) shares a group with %s: only blank ",
            "or comment lines come between them, and a `User-agent` line ",
            "starts a new group only after an `Allow` or `Disallow` line. ",
-           "%s one group, so the rules on %s apply to %s%s. %s"),
+           "%s one group, so the rules on %s apply to %s%s."),
     joined_agent_names(agents, join$i, "name"), join$cur,
     joined_and(
       sprintf("`User-agent: %s` (line %d)",
               joined_agent_names(agents, earlier, "name"),
               agents$line[earlier]), join$more
     ),
-    if (bing_one) "Google and Bing read" else "Google reads",
+    if (bing_one && yandex$one) "Google, Bing and Yandex read" else
+      if (bing_one) "Google and Bing read" else "Google reads",
     known$group_rules$text[[group]],
     if (join$plural) "all of them" else "both",
-    known$group_rules$block[[group]],
-    if (lines$bing_unavailable) {
-      joined_bing_unavailable(join, lines)
-    } else if (bing_one && !is.na(yandex_end) &&
-                 joined_reach_agrees(reach$yandex[earlier], FALSE)) {
-      joined_yandex_split(join, known, yandex_end)
-    } else {
-      engine_groups_note
-    }
-  )
+    known$group_rules$block[[group]]
+  ), engines), collapse = " ")
+}
+
+# What a user_agent_joined_across_blank row says of Yandex: `one`, whether it
+# reads one group too, as where only a lone form feed comes between, a line it
+# skips; and the `text` where it ends the group for the crawlers named earlier,
+# or where a line it reads untested comes between (#242). NULL otherwise.
+joined_blank_yandex <- function(join, known) {
+  lines <- known$lines
+  yandex <- known$reach$yandex
+  earlier <- join$earlier
+  # From the first line that names one of the earlier crawlers.
+  from <- min(join$from, if (join$more > 0L) join$hidden_from)
+  end <- line_before(lines$next_yandex[[from]], join$cur)
+  unread <- line_before(lines$next_unread[[from]], join$cur)
+  last_end <- line_before(lines$next_yandex[[join$prev]], join$cur)
+  text <- if (is.na(end) && !is.na(unread)) {
+    sprintf("Yandex's reading of line %d is untested.", unread)
+  } else if (!is.na(last_end) && joined_reach_agrees(yandex[earlier], FALSE)) {
+    joined_yandex_split(
+      join, known, last_end,
+      line_before(lines$next_unread[[join$prev]], last_end)
+    )
+  }
+  list(one = is.na(end) && is.na(unread) &&
+         all(yandex[c(join$i, earlier)] %in% "all") &&
+         !joined_unread("yandex", known$agents$group[[join$i]], known),
+       text = text)
 }
 
 # What Yandex does with a run only blank or comment lines break, the first of
-# them that ends it on line `end`, and what to do about it.
-joined_yandex_split <- function(join, known, end) {
+# them that ends it on line `end`, and what to do about it. `unread`: a line
+# before that whose reading is untested, or NA.
+joined_yandex_split <- function(join, known, end, unread) {
   names <- joined_agent_names(known$agents, join$earlier, star = "`*`")
   short <- joined_and(names, join$more)
   sprintf(
     paste0("Yandex ends a group at every blank or comment line, as ",
-           "at line %d, and gives %s no rules. ",
+           "at line %d%s, and gives %s no rules. ",
            "If %s meant to share these rules, remove the blank or ",
            "comment lines; if not, give %s %s own rules before line %d."),
-    end, short,
+    end, if (is.na(unread)) "" else
+      sprintf(" (its reading of line %d is untested)", unread), short,
     if (join$plural) "they are all" else "both are", short,
     if (join$plural) "their" else "its", join$cur
   )
@@ -8329,10 +8362,9 @@ joined_engines_text <- function(join, known) {
     return(NULL)
   }
   unnamed <- joined_unnamed_ends(join, known)
-  key <- ifelse(agents$global[earlier], "*", agents$key[earlier])
-  readers <- ifelse(key %in% names(bing_crawler_labels), key, "bing")
   read <- c(
-    mapply(joined_rules_read, ends, readers, MoreArgs = list(join, known)),
+    mapply(joined_rules_read, ends, joined_bing_readers(agents, earlier),
+           MoreArgs = list(join, known)),
     is.null(unnamed) || joined_rules_read(unnamed, "bing", join, known),
     is.null(star_text) || joined_rules_read(star_ends, "bingbot", join, known)
   )
@@ -8352,8 +8384,22 @@ joined_engines_text <- function(join, known) {
 # may give them, reads all of them as rules: Yandex, and Bing as `reader`.
 joined_rules_read <- function(ends, reader, join, known) {
   group <- known$agents$group[[join$i]]
-  reads <- function(end, who) !is.na(end) || !known$unread[[who]][[group]]
+  reads <- function(end, who) !is.na(end) || !joined_unread(who, group, known)
   reads(ends$bing, reader) && reads(ends$yandex, "yandex")
+}
+
+# Which reader of joined_unread_rules() Bing's answers for the agents of `rows`
+# come from.
+joined_bing_readers <- function(agents, rows) {
+  key <- ifelse(agents$global[rows], "*", agents$key[rows])
+  ifelse(key %in% names(bing_crawler_labels), key, "bing")
+}
+
+# Whether one of `readers` does not read each rule line of `group` as a rule.
+joined_unread <- function(readers, group, known) {
+  any(vapply(unique(readers), function(reader) {
+    known$unread[[reader]][[group]]
+  }, NA))
 }
 
 joined_unread_note <- paste(
