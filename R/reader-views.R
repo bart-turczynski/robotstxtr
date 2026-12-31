@@ -286,22 +286,22 @@ bing_inventory_kinds <- function(native, raw_lines) {
 bing_colonless_kinds <- function(text) {
   known <- c("user-agent" = "malformed", allow = "malformed",
              sitemap = "malformed", disallow = "no_colon_disallow")
-  vapply(text, function(b) {
-    n <- match(TRUE, b %in% as.raw(c(0x20, 0x09)), nomatch = 0L)
-    word <- if (n > 0L) b[seq_len(n - 1L)] else b
+  end <- vapply(text, function(b) {
+    match(TRUE, b %in% as.raw(c(0x20, 0x09)), nomatch = 0L)
+  }, 0L, USE.NAMES = FALSE)
+  word <- vapply(seq_along(text), function(k) {
+    b <- text[[k]]
+    if (end[[k]] > 0L) b <- b[seq_len(end[[k]] - 1L)]
     # A NUL or non-ASCII byte is in no field name.
-    word <- if (any(word == as.raw(0L) | word >= as.raw(0x80))) "" else
-      ascii_lower(rawToChar(word))
-    if (word %in% names(known)) {
-      known[[word]]
-    } else if (n > 0L) {
-      "end"
-    } else if (word == "crawl-delay") {
-      "malformed"
-    } else {
-      "word"
-    }
-  }, "", USE.NAMES = FALSE)
+    if (any(b == as.raw(0L) | b >= as.raw(0x80))) "" else rawToChar(b)
+  }, "")
+  # Folded in one call, as one for each line is slow (#218).
+  word <- ascii_lower(word)
+  kinds <- ifelse(word == "crawl-delay", "malformed", "word")
+  kinds[end > 0L] <- "end"
+  is_known <- word %in% names(known)
+  kinds[is_known] <- known[word[is_known]]
+  kinds
 }
 
 # The lines Yandex reads as User-agent, from its own parse `native`: those of
