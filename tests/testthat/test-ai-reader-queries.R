@@ -133,6 +133,8 @@ test_that("both readers answer as the help says", {
         expect_identical(stops(both[[k]], urls, reader), rep(own[[k]], 2L))
       }
       expect_identical(stops(both, urls, reader), c(TRUE, TRUE))
+      expect_true(stops(paste0("Disallow: ", path, "?a=1"),
+                        paste0(path, "?b=2&a=1"), reader))
     }
   }
   # The table of ?robots_evaluation_details.
@@ -174,7 +176,9 @@ test_that("a query with a part that was not asked stays, with a note", {
             paste0("?b=2&a=", strrep("a", 2048L)))
   own <- list(claude = c("?x=&x=2", "?x&x=2"),
               chatgpt = c("?x=!", "?x='", "?x=(", "?x=)", "?x=%2F",
-                          "?x=a%2Bb&x=a*b"))
+                          "?x=a%2Bb&x=a*b",
+                          # Before `a` as written, after it as a character.
+                          "?x=a&x=%C3%A9"))
   for (reader in names(own)) {
     left <- paste0("/g", c(both, own[[reader]]))
     found <- query_ask("Allow: /", left, reader)
@@ -197,6 +201,31 @@ test_that("a query with a part that was not asked stays, with a note", {
   expect_identical(nchar(sub(".*[?]", "", long)), 2048L)
   expect_identical(query_path(query_ask("Allow: /", long, "claude")),
                    paste0("/g?a=", strrep("a", 2042L), "&b=2"))
+})
+
+test_that("a query counts as equally long in every form and with a fragment", {
+  # 687 bytes as given and 2,049 with each `/` as `%2F`, then one `/` less. The
+  # long fragment makes a URL one that is read alone.
+  for (n in c(681L, 680L)) {
+    url <- paste0("/q?b=1&a=", strrep("/", n))
+    found <- query_ask("Disallow: /q?a=",
+                       c(url, paste0(url, "#", strrep("x", 1360L))), "claude")
+    open <- n == 681L
+    expect_identical(found$url_decision,
+                     rep(if (open) "allow" else "disallow", 2L))
+    expect_identical(grepl(query_approximate, found$url_preprocessing_note,
+                           fixed = TRUE), c(open, open))
+    expect_identical(sub("#.*", "", query_path(found)[[2L]]),
+                     query_path(found)[[1L]])
+  }
+  # Far past the limit a query is left without a warning from PCRE.
+  for (reader in c("claude", "chatgpt")) {
+    expect_no_warning(
+      found <- agent_matcher_urls_v1(paste0("/q?x=", strrep("%7E", 150000L)),
+                                     reader)
+    )
+    expect_match(found$note, query_approximate, fixed = TRUE)
+  }
 })
 
 test_that("only the query is rebuilt, and the note says so", {
@@ -287,6 +316,11 @@ test_that("the two steps run in the catalog's order, under any reader", {
     expect_identical(query_path(ask(both[[1L]], reader)), claude)
     expect_identical(query_path(ask(both[[2L]], reader)), chatgpt)
   }
+  # Alone, each does what the reader's earlier steps would have done.
+  expect_identical(query_path(ask(both[[1L]], path = "/q?x=a/b")),
+                   "/q?x=a%2Fb")
+  expect_identical(query_path(ask(both[[2L]], path = "/q?x=%2b")),
+                   "/q?x=%2B")
   # After `encode_query_slash`, and after the WHATWG reading.
   expect_identical(
     query_path(ask(c("rebuild_query_chatgpt", "encode_query_slash"),
@@ -314,4 +348,37 @@ test_that("the two steps run in the catalog's order, under any reader", {
     "custom url_steps recipe, not a measured reader surface: ",
     "rebuild_query_claude, rebuild_query_chatgpt"
   ))
+})
+
+test_that("a row on a rule for a query says what Claude-User makes of a flag", {
+  note <- "no rule tells the two apart for it[.]$"
+  row <- function(agents, ..., code) {
+    found <- robots_validate_text(paste0(
+      c(paste("User-agent:", agents), ...), "\n", collapse = ""
+    ))$diagnostics
+    found$message[found$code == code]
+  }
+  end <- "rule_end_anchor_query"
+  open <- "allow_end_anchor_query"
+  # The line that the row names leaves `/q?flag` open to Claude-User.
+  expect_match(row("Claude-User", "Disallow: /q?$", code = end), note)
+  expect_match(row(c("a", "Claude-User"), "Disallow: /q?$", code = end), note)
+  found <- query_ask(c("Disallow: /q?$", "Disallow: /q?"),
+                     c("/q?flag", "/q?x=", "/q?x=1"), "claude")
+  expect_identical(found$url_decision, c("allow", "allow", "disallow"))
+  # With `/q$` the rule itself blocks that one.
+  expect_no_match(row("Claude-User", "Disallow: /q$", code = end), note)
+  found <- query_ask(c("Disallow: /q$", "Disallow: /q?"),
+                     c("/q?flag", "/q?x=", "/q?x=1"), "claude")
+  expect_identical(found$url_decision, rep("disallow", 3L))
+  # An Allow for the URL without a query opens it.
+  rules <- c("Disallow: /", "Allow: /q$")
+  expect_match(row("Claude-User", rules, code = open), note)
+  expect_identical(
+    query_ask(rules, c("/q?flag", "/q?x=", "/q?x=1"), "claude")$url_decision,
+    c("allow", "allow", "disallow")
+  )
+  # Not where the group doesn't name it, and not for ChatGPT-User.
+  expect_no_match(row("a", "Disallow: /q?$", code = end), note)
+  expect_no_match(row("OAI-SearchBot", rules, code = open), note)
 })

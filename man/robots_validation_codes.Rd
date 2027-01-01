@@ -1826,10 +1826,13 @@ Claude-User and ChatGPT-User write a URL's query anew before they check it,
 and both sort the parameters (see \link{robots_evaluation_details}). So
 \verb{Disallow: /page?x=1} stops neither at \verb{/page?x=1&a=1}, while
 \verb{Disallow: /page?*x=1} stops both there, and matches other URLs too, such as
-\verb{/page?max=1}. And \verb{Disallow: /page?x=a:b} never stops Claude-User, nor
+\verb{/page?max=1}. And at \verb{/page?x=a:b} and \verb{/page?x=a\%3Ab},
+\verb{Disallow: /page?x=a:b} doesn't stop Claude-User, nor
 \verb{Disallow: /page?x=a\%3Ab} ChatGPT-User; the two lines together stop both. No
-row says this. To know the answer for one URL, ask
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} with \code{reader = "claude"} or \code{"chatgpt"}.
+row says this, and the example of a \code{rule_query_parameter_position} row is
+the URL as written: \verb{Disallow: /page?a=1} does stop both at
+\verb{/page?b=2&a=1}, as they check \verb{/page?a=1&b=2}. To know the answer for one
+URL, ask \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} with \code{reader = "claude"} or \code{"chatgpt"}.
 
 Groups merge here on the whole User-agent value, folded to ASCII lower
 case, so a twin only Google's cut merge supplies keeps the row, as a
@@ -1984,7 +1987,10 @@ pattern, it names as left out the lines of the rules an Allow keeps open
 for every crawler; a rule an Allow keeps open for some crawlers only
 stays in the pattern and gets its sentence even when it is not listed,
 five such sentences at most, then a count. A list of rules that all end
-in \verb{?$} says that each blocks only the URL with an empty query. The
+in \verb{?$} says that each blocks only the URL with an empty query. Claude-User
+checks a URL whose parameters all have no value (\verb{/x?flag}) as the one
+without a query, \verb{/x}, so \verb{Disallow: /x?} does not stop it there; the row for
+a rule that ends in \verb{?$} says so where the group names it. The
 package's tests add each line to the group and check on
 Google's matcher that every query URL the row shows becomes disallowed
 and that only URLs the added pattern matches change.
@@ -1997,7 +2003,9 @@ earlier one comes out otherwise. A Disallow for the whole site is \code{/}, \cod
 part of the site (\verb{Disallow: /search} with \verb{Allow: /search$}) decides, there
 is no row, as the file then says on purpose what the note would say. A path
 with a \code{.} or \code{..} segment, or one no URL carries, is left out, as for
-\code{rule_end_anchor_query}.
+\code{rule_end_anchor_query}. For Claude-User the Allow opens the path with
+parameters that all have no value too (\verb{/?flag}), as it checks that URL as
+the one without a query; the row says so where the group names it.
 
 \code{allow_index_opens_folder} reads an Allow whose last part starts with
 \code{index.htm}. Its folder is the value up to the last \code{/}, asked for as a path

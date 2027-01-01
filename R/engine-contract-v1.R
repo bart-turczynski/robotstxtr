@@ -5039,10 +5039,11 @@ NULL
 #' | `/q?x=a;b` | `/q?x=a` | `/q?x=a%3Bb` |
 #' | `/q?x=a%20b` | `/q?x=a+b` | `/q?x=a+b` |
 #'
-#' `,`, `$` and `*` go as `:` does. So `Disallow: /q?x=a:b` never stops
-#' Claude-User, `Disallow: /q?x=a%3Ab` never stops ChatGPT-User, and
-#' `Disallow: /q?x=1` stops neither at `/q?x=1&a=1`. `Disallow: /q?*x=1` closes
-#' that one too, and with it others, such as `/q?max=1`.
+#' `,`, `$` and `*` go as `:` does. So at `/q?x=a:b` and `/q?x=a%3Ab`,
+#' `Disallow: /q?x=a:b` doesn't stop Claude-User and `Disallow: /q?x=a%3Ab`
+#' doesn't stop ChatGPT-User, and `Disallow: /q?x=1` stops neither at
+#' `/q?x=1&a=1`. `Disallow: /q?*x=1` closes that one too, and with it others,
+#' such as `/q?max=1`.
 #'
 #' Not every query was asked. One with a part that was not measured, such as a
 #' `_` in a name or a `[`, stays as it is but for the `/` above, and

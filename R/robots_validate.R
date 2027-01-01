@@ -1943,10 +1943,13 @@ NULL
 #' and both sort the parameters (see [robots_evaluation_details]). So
 #' `Disallow: /page?x=1` stops neither at `/page?x=1&a=1`, while
 #' `Disallow: /page?*x=1` stops both there, and matches other URLs too, such as
-#' `/page?max=1`. And `Disallow: /page?x=a:b` never stops Claude-User, nor
+#' `/page?max=1`. And at `/page?x=a:b` and `/page?x=a%3Ab`,
+#' `Disallow: /page?x=a:b` doesn't stop Claude-User, nor
 #' `Disallow: /page?x=a%3Ab` ChatGPT-User; the two lines together stop both. No
-#' row says this. To know the answer for one URL, ask
-#' [robots_evaluate_text_v1()] with `reader = "claude"` or `"chatgpt"`.
+#' row says this, and the example of a `rule_query_parameter_position` row is
+#' the URL as written: `Disallow: /page?a=1` does stop both at
+#' `/page?b=2&a=1`, as they check `/page?a=1&b=2`. To know the answer for one
+#' URL, ask [robots_evaluate_text_v1()] with `reader = "claude"` or `"chatgpt"`.
 #'
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
 #' case, so a twin only Google's cut merge supplies keeps the row, as a
@@ -2101,7 +2104,10 @@ NULL
 #' for every crawler; a rule an Allow keeps open for some crawlers only
 #' stays in the pattern and gets its sentence even when it is not listed,
 #' five such sentences at most, then a count. A list of rules that all end
-#' in `?$` says that each blocks only the URL with an empty query. The
+#' in `?$` says that each blocks only the URL with an empty query. Claude-User
+#' checks a URL whose parameters all have no value (`/x?flag`) as the one
+#' without a query, `/x`, so `Disallow: /x?` does not stop it there; the row for
+#' a rule that ends in `?$` says so where the group names it. The
 #' package's tests add each line to the group and check on
 #' Google's matcher that every query URL the row shows becomes disallowed
 #' and that only URLs the added pattern matches change.
@@ -2114,7 +2120,9 @@ NULL
 #' part of the site (`Disallow: /search` with `Allow: /search$`) decides, there
 #' is no row, as the file then says on purpose what the note would say. A path
 #' with a `.` or `..` segment, or one no URL carries, is left out, as for
-#' `rule_end_anchor_query`.
+#' `rule_end_anchor_query`. For Claude-User the Allow opens the path with
+#' parameters that all have no value too (`/?flag`), as it checks that URL as
+#' the one without a query; the row says so where the group names it.
 #'
 #' `allow_index_opens_folder` reads an Allow whose last part starts with
 #' `index.htm`. Its folder is the value up to the last `/`, asked for as a path
@@ -12770,10 +12778,13 @@ slash_redirect <- function() {
 # `at`, the rows gain `mark_line`, the line of each set's first marked
 # Disallow (NA for none). Rules that do not hold for the same crawlers (`out`,
 # own_left_out(), of the readers
-# `own`) get rows of their own.
+# `own`) get rows of their own. `valueless`: whether each of `at` gets the
+# sentence of claude_valueless_note(), which ends the row of a group that names
+# Claude-User.
 slash_open_rows <- function(groups, at, cap = 5L,
                             message = slash_open_message, mark = NULL,
-                            own = NULL, out = character(length(at))) {
+                            own = NULL, out = character(length(at)),
+                            valueless = logical(length(at))) {
   rules <- groups$rules
   if (length(at) == 0L) {
     out <- slash_rows(character())
@@ -12792,13 +12803,13 @@ slash_open_rows <- function(groups, at, cap = 5L,
   text <- vapply(sets, function(k) {
     message(rules$value[at[k]], rules$line[at[k]], cap)
   }, "", USE.NAMES = FALSE)
+  claude <- slash_claude_named(groups, group[first])
+  ends <- claude & vapply(sets, function(k) any(valueless[k]), NA)
   out <- slash_rows(
     rep("disallow", length(sets)), anchor,
     paste0(text, slash_crawler_note(
-      groups$agents, group[first],
-      !is.null(mark) & slash_claude_named(groups, group[first]),
-      own, out[first]
-    )),
+      groups$agents, group[first], !is.null(mark) & claude, own, out[first]
+    ), ifelse(ends, claude_valueless_note(), "")),
     directive = "user-agent"
   )
   if (!is.null(mark)) {
@@ -12808,6 +12819,16 @@ slash_open_rows <- function(groups, at, cap = 5L,
     }, 0L, USE.NAMES = FALSE)
   }
   out
+}
+
+# What a row says of Claude-User where its advice is on the URL with a query and
+# on the one without: a query of parameters without a value is none to it
+# (agent_rebuilt_queries_v1(), #251).
+claude_valueless_note <- function() {
+  paste0(" Claude-User leaves out each parameter without a value before it ",
+         "checks a URL (observed 2026-12-31). So it checks a URL whose query ",
+         "is only '?flag' as the URL without a query, and no rule tells the ",
+         "two apart for it.")
 }
 
 # The set of crawler classes (whole-value merge) of each of `group`, as a
@@ -12915,8 +12936,11 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
     end_anchor_message(value, line, cap, pair[hit][k],
                        fix[k, , drop = FALSE])
   }
+  # The line for a rule `/x$` closes `/x?flag` to Claude-User too, as the rule
+  # blocks `/x`; the one for `/x?$` doesn't.
   out <- slash_open_rows(groups, at[hit], message = message, own = own,
-                         out = held$out)
+                         out = held$out,
+                         valueless = endsWith(rules$value[at[hit]], "?$"))
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }
@@ -13029,7 +13053,8 @@ filler_pair_reads <- function(at, n, budget, read_pair) {
 # gives what the findings say (own_claims()), for the readers `own`, and
 # `message(value, line, cap, pair)` a row's text. With slash_stop()'s counts as
 # "stopped".
-filler_pair_rows <- function(groups, at, read, own, claims, message) {
+filler_pair_rows <- function(groups, at, read, own, claims, message,
+                             valueless = FALSE) {
   rules <- groups$rules
   # Candidates count as checked in line order up to the first one whose
   # reading did not finish; a row past it would contradict the stop row.
@@ -13043,7 +13068,7 @@ filler_pair_rows <- function(groups, at, read, own, claims, message) {
   hit_line <- rules$line[at[hit]]
   out <- slash_open_rows(groups, at[hit], message = function(value, line, cap) {
     message(value, line, cap, pair[hit][match(line, hit_line)])
-  }, own = own, out = held$out)
+  }, own = own, out = held$out, valueless = rep(valueless, length(hit)))
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }

@@ -1700,7 +1700,9 @@ agent_query_rules_v1 <- lapply(
   }
 )
 
-# The longest query, in bytes, that is rebuilt. No long one was asked.
+# The longest query, in bytes, that is rebuilt, as the earlier steps of the
+# reader leave it (agent_query_stepped_v1()): so it counts as the same length
+# before them and after. No long one was asked.
 agent_query_max_bytes_v1 <- function() {
   2048L
 }
@@ -1717,14 +1719,17 @@ agent_rebuilt_queries_v1 <- function(query, preset) {
   claude <- identical(preset, "claude")
   rules <- agent_query_rules_v1[[preset]]
   out <- rep(NA_character_, length(query))
-  given <- agent_query_upper_v1(query)
-  known <- which(nchar(query, "bytes") <= agent_query_max_bytes_v1() &
-                   grepl(rules$known, given, perl = TRUE, useBytes = TRUE))
+  # A long one first: PCRE gives up on some of them.
+  known <- which(nchar(agent_query_stepped_v1(query, preset), "bytes") <=
+                   agent_query_max_bytes_v1())
+  given <- agent_query_upper_v1(query[known])
+  asked <- grepl(rules$known, given, perl = TRUE, useBytes = TRUE)
+  known <- known[asked]
   if (length(known) == 0L) {
     return(out)
   }
   # ASCII alone from here on.
-  given <- given[known]
+  given <- given[asked]
   Encoding(given) <- "unknown"
   parts <- strsplit(given, rules$split)
   from <- rep(seq_along(parts), lengths(parts))
@@ -1758,10 +1763,12 @@ agent_rebuilt_queries_v1 <- function(query, preset) {
   out
 }
 
-# The queries (`from`) whose parameters come in another `order` if they are
-# sorted in another way: as whole `name=value` texts, without regard to case, or
-# by what the escapes stand for. The order of capitals, and of a name that
-# begins with another one, was not asked, so the result isn't known there.
+# The queries (`from`) whose parameters may come in another `order` than this
+# one: if they are sorted as whole `name=value` texts, without regard to case,
+# or by what the escapes in a name stand for; and where a name is repeated with
+# values of more than letters and digits. The order of capitals, of a name that
+# begins with another one, and of such values was not asked, so the result isn't
+# known there.
 agent_query_unsure_v1 <- function(from, name, value, order) {
   if (anyDuplicated(from) == 0L) {
     return(integer())
@@ -1771,12 +1778,14 @@ agent_query_unsure_v1 <- function(from, name, value, order) {
     order(from, parts, method = "radix"),
     order(from, ascii_lower_chr_v1(name), ascii_lower_chr_v1(value),
           method = "radix"),
-    order(from, agent_query_read_v1(name), agent_query_read_v1(value),
-          method = "radix")
+    order(from, gsub("%3B", ";", name, fixed = TRUE), value, method = "radix")
   )
-  unlist(lapply(others, function(other) {
+  moved <- unlist(lapply(others, function(other) {
     from[parts[order] != parts[other]]
   }))
+  key <- paste(from, name)
+  again <- key %in% key[duplicated(key)]
+  c(moved, from[again & grepl("[^A-Za-z0-9]", value)])
 }
 
 # Each of `value` with its parts written as `values` says
@@ -1799,15 +1808,14 @@ agent_query_upper_v1 <- function(query) {
   gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", query, perl = TRUE, useBytes = TRUE)
 }
 
-# A rebuilt name or value as the agent may read it while it sorts: a `+` as a
-# space, and the escapes of ASCII characters as the characters.
-agent_query_read_v1 <- function(text) {
-  text <- gsub("+", " ", text, fixed = TRUE)
-  for (code in c(0x21L:0x2FL, 0x3AL, 0x3BL)) {
-    text <- gsub(sprintf("%%%02X", code), rawToChar(as.raw(code)), text,
-                 fixed = TRUE)
+# Each of `query` as the reader's earlier steps leave it: its escapes in upper
+# case, and for Claude-User each `/` as `%2F`.
+agent_query_stepped_v1 <- function(query, preset) {
+  query <- agent_query_upper_v1(query)
+  if (identical(preset, "claude")) {
+    query <- gsub("/", "%2F", query, fixed = TRUE, useBytes = TRUE)
   }
-  text
+  query
 }
 
 # Each URL cut at its query: `before` the first `?`, the `query` after it, NA
@@ -1847,10 +1855,7 @@ agent_query_states_v1 <- function(url, preset) {
   place <- match(parts$query[has], query)
   rebuilt[has] <- agent_rebuilt_queries_v1(query, preset)[place]
   rebuilt[has[!grepl("/", parts$before[has], fixed = TRUE)]] <- NA_character_
-  stepped <- agent_query_upper_v1(query)
-  if (identical(preset, "claude")) {
-    stepped <- gsub("/", "%2F", stepped, fixed = TRUE)
-  }
+  stepped <- agent_query_stepped_v1(query, preset)
   state[has] <- ifelse(rebuilt[has] == paste0("?", stepped)[place], "same",
                        "changed")
   state[has][is.na(rebuilt[has])] <- "open"
@@ -2276,12 +2281,17 @@ url_byte_steps_v1 <- function(url, steps) {
     if (!is.null(entry$rebuilds)) {
       given <- rawToChar(bytes)
       read <- agent_query_states_v1(given, entry$rebuilds)
-      if (read$state == "changed") {
-        changed <- c(changed, entry$label)
-        bytes <- charToRaw(agent_put_query_v1(given, read$query))
-      } else if (read$state == "open") {
+      if (read$state == "open") {
         left <- c(left, sprintf("left as given, unmeasured for %s: %s",
                                 entry$rebuilds, agent_query_open_v1()))
+      } else if (!is.na(read$query)) {
+        # Compared with the query as it is here: a caller can leave out the
+        # earlier steps of the agent's own reader.
+        after <- charToRaw(agent_put_query_v1(given, read$query))
+        if (!identical(after, bytes)) {
+          changed <- c(changed, entry$label)
+          bytes <- after
+        }
       }
       next
     }

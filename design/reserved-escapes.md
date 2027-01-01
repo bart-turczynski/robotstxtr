@@ -303,8 +303,8 @@ which fit, and none of which needs the query as written.
 | `! ' ( )`, plain | escaped | no row in the log |
 | `+`; `%2B`; `%3B`; `%C3%A9` | kept | kept |
 
-So `Disallow: /q?x=a:b` never stops Claude-User and `Disallow: /q?x=a%3Ab` never stops ChatGPT-User,
-and under `Disallow: /q?x=1` both fetch `?x=1&a=1`.
+So at `/q?x=a:b` and `/q?x=a%3Ab`, `Disallow: /q?x=a:b` doesn't stop Claude-User and
+`Disallow: /q?x=a%3Ab` doesn't stop ChatGPT-User, and under `Disallow: /q?x=1` both fetch `?x=1&a=1`.
 
 The readers do the same since schema revision `2027-01-01.2`, in one step each, the last of its
 list: `rebuild_query_claude` and `rebuild_query_chatgpt` (`agent_rebuilt_queries_v1()`).
@@ -315,10 +315,12 @@ list: `rebuild_query_claude` and `rebuild_query_chatgpt` (`agent_rebuilt_queries
 - **Not asked:** an escaped `! ' ( )` for Claude-User; these four in any form, and `%2F`, for
   ChatGPT-User; a `.`, `_`, `=`, `?`, `@`, `[` or `]` and the other characters that the table doesn't
   name; a name of more than letters and digits; an empty parameter (`&&`, `=1`); a `?` with nothing
-  after it; a long query. Above 2,048 bytes (`agent_query_max_bytes_v1()`, this package's choice) a
-  query is left.
+  after it; a long query. Above 2,048 bytes (`agent_query_max_bytes_v1()`, this package's choice; for
+  Claude-User a `/` counts as its `%2F`) a query is left.
 - **The order** was seen for lower-case names. Where capitals, or a name that begins with another one
-  (`a` and `a1`), could be sorted in more than one way, the query is left too.
+  (`a` and `a1`), could be sorted in more than one way, the query is left too. So is one for
+  ChatGPT-User that repeats a name, where a value of it holds more than letters and digits: an agent
+  that sorts `a` and `%C3%A9` as written puts the second first, and one that sorts characters, last.
 - **INFERRED:** that each letter, digit and character outside ASCII fares as the few that were asked;
   that no bare `?` stays where no parameter is left, as the log shows the same for both; the check for
   a space and, for Claude-User, for `! ' ( ) /`, from the request (for `/` also the edge log of

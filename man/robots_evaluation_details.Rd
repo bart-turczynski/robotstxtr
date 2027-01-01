@@ -462,10 +462,11 @@ only the rebuilt one:\tabular{lll}{
 }
 
 
-\verb{,}, \code{$} and \code{*} go as \code{:} does. So \verb{Disallow: /q?x=a:b} never stops
-Claude-User, \verb{Disallow: /q?x=a\%3Ab} never stops ChatGPT-User, and
-\verb{Disallow: /q?x=1} stops neither at \verb{/q?x=1&a=1}. \verb{Disallow: /q?*x=1} closes
-that one too, and with it others, such as \verb{/q?max=1}.
+\verb{,}, \code{$} and \code{*} go as \code{:} does. So at \verb{/q?x=a:b} and \verb{/q?x=a\%3Ab},
+\verb{Disallow: /q?x=a:b} doesn't stop Claude-User and \verb{Disallow: /q?x=a\%3Ab}
+doesn't stop ChatGPT-User, and \verb{Disallow: /q?x=1} stops neither at
+\verb{/q?x=1&a=1}. \verb{Disallow: /q?*x=1} closes that one too, and with it others,
+such as \verb{/q?max=1}.
 
 Not every query was asked. One with a part that was not measured, such as a
 \verb{_} in a name or a \code{[}, stays as it is but for the \code{/} above, and
