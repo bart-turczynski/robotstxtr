@@ -571,10 +571,11 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
+  later("crawl_delay", crawl_delay_names(groups))
   # Whether the file has room for the lines the rules that list paths ask for.
   later("several_fit", {
     rules <- parsed$value[parsed$type %in% c("allow", "disallow")]
-    paths <- lapply(grep("[\t\v\f ]/", rules, value = TRUE, useBytes = TRUE),
+    paths <- lapply(grep("[\t\v\f ]", rules, value = TRUE, useBytes = TRUE),
                     rule_several_paths)
     lines_fit_size_limits(length(doc$stored_bytes), bytes = 10 +
                             nchar(as.character(unlist(paths)), "bytes"))
@@ -733,10 +734,9 @@ report_other_directive <- function(loop, at) {
     add(loop$rsl$severity[[k]], "rsl_license_directive",
         loop$rsl$message[[k]])
   } else if (unsupported) {
-    add("warning", "unsupported_directive", paste0(
-      "Directive is known but ignored by this validation profile; ",
-      "another crawler may use it."
-    ))
+    row <- known_directive_row(at$action, at$value,
+                               function() loop$crawl_delay(at$line))
+    add(row$severity, "unsupported_directive", row$message)
   } else {
     add("warning", "unknown_directive", unknown_directive_message(loop, at))
   }

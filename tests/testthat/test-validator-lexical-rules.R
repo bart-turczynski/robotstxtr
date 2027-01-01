@@ -131,10 +131,10 @@ lex_cases <- list(
     "info", raw = "DisallowAITraining", token = "2",
     twin = lex_bytes(lex_head, "\nDisallow: /a\nDisallowAITraining: /a\n")
   ),
-  # Crawl-delay is a known directive the Google profile ignores.
+  # Noindex is a known directive that no reader here goes by.
   unsupported_directive = lex_case(
-    lex_bytes(lex_head, "Disallow: /a\nCrawl-delay: 5\n"), 3L, "warning",
-    raw = "Crawl-delay"
+    lex_bytes(lex_head, "Disallow: /a\nNoindex: /b\n"), 3L, "warning",
+    raw = "Noindex"
   ),
   unknown_directive = lex_case(
     lex_bytes(lex_head, "Disallow: /a\nFoo: bar\n"), 3L, "warning",
@@ -535,4 +535,75 @@ test_that("no row points to a directive_in_value row that is not there", {
   expect_match(row(window, "User-agent: Foo/1.0"),
                "see the user_agent_cut row.", fixed = TRUE)
   expect_length(row(window + 1L, "User-agent: Foo/1.0"), 0L)
+})
+
+test_that("a directive another crawler reads is an info that says so (#267)", {
+  row <- function(...) {
+    d <- robots_validate_text(paste0(c(...), "\n", collapse = ""))$diagnostics
+    d[d$code == "unsupported_directive", ]
+  }
+  says <- function(row, severity, ...) {
+    expect_identical(row$severity, severity)
+    expect_identical(row$message, paste(
+      "`Crawl-delay` asks a crawler to wait between two fetches.", ...
+    ))
+  }
+  ignored <- "Google's and Yandex's crawlers ignore it"
+  says(row("User-agent: bingbot", "Crawl-delay: 10"), "info",
+       "By its operator's own pages, Bingbot reads it.", paste0(ignored, "."))
+  says(row("User-agent: AhrefsSiteAudit/6.1", "User-agent: googlebot",
+           "User-agent: ahrefsbot", "Disallow: /a", "Crawl-delay: .5"), "info",
+       "By their operators' own pages, AhrefsBot and AhrefsSiteAudit read it.",
+       paste0(ignored, "."))
+  says(row("User-agent: Pinterest", "Crawl-delay: 1"), "info",
+       paste0(ignored, "."), "Whether `Pinterest` reads it is not known here.")
+  says(row("User-agent: Googlebot", "User-agent: Yandex", "Crawl-delay: 1"),
+       "warning", paste0(ignored, ", and its group names no other, so it"),
+       "slows none down.")
+  says(row("User-agent: *", "Crawl-delay: 1"), "warning", paste0(ignored, "."),
+       "Under `User-agent: *` it is for the other crawlers that read it, such",
+       "as Bingbot.")
+  says(row("Crawl-delay: 1", "User-agent: bingbot", "Disallow: /a"), "warning",
+       "No User-agent line comes before it, so it is for no crawler.")
+  expect_match(row("User-agent: bingbot", "Crawl-delay: ten")$message,
+               "Its value is not a number of seconds.", fixed = TRUE)
+  expect_identical(row("User-agent: bingbot", "Crawl-delay: ten")$severity,
+                   "warning")
+  for (value in c("1.5", "0", "21", "3600")) {
+    line <- paste("Crawl-delay:", value)
+    says(row("User-agent: bingbot", line), "warning", paste0(ignored, "."),
+         "Bingbot takes only a whole number from 1 to 20.")
+    expect_identical(row("User-agent: bingbot", "User-agent: mj12bot",
+                         line)$severity, "info")
+  }
+  expect_no_match(row("User-agent: *", "Crawl-delay: 1.5")$message, "Bingbot",
+                  fixed = TRUE)
+  # A line that ends Bing's group leaves Bingbot out of the next one.
+  for (line in c("Host: a.example", "Clean-param: id", "Crawl-delay: 2")) {
+    file <- c("User-agent: Bingbot", line, "User-agent: Googlebot",
+              "Crawl-delay: 3", "Disallow: /")
+    d <- row(file)
+    expect_identical(d$severity, c("info", "warning"), info = line)
+    expect_no_match(d$message[[2L]], "Bingbot", fixed = TRUE, info = line)
+    expect_no_match(d$message, "nothing", fixed = TRUE, info = line)
+    expect_identical(row(file[-2L])$severity, "info", info = line)
+    got <- vapply(list(file, file[-2L]), function(x) {
+      robots_evaluate_text_v1(paste0(x, "\n", collapse = ""),
+                              "https://a.example/", "Bingbot", "bing", "bing"
+      )$results$url_decision
+    }, "")
+    expect_identical(got, c("allow", "disallow"), info = line)
+  }
+  # Each line goes by the names of its own group.
+  many <- row("User-agent: Yandex", "Crawl-delay: 1", "Host: a.example",
+              "Clean-param: ref /a", "", "User-agent: MJ12bot", "Disallow: /a",
+              "Crawl-delay: 2", "User-agent: \u043fbot", "Crawl-delay: 2")
+  expect_identical(many$severity,
+                   c("warning", "info", "info", "info", "info"))
+  expect_match(many$message[[2L]], "^`Host` .* Only Yandex ever read it")
+  expect_match(many$message[[3L]], "^`Clean-param` .* Only Yandex reads it")
+  expect_match(many$message[[4L]], "MJ12bot reads it", fixed = TRUE)
+  expect_identical(robots_validate_text(
+    "User-agent: bingbot\nDisallow: /a\nCrawl-delay: 1\n"
+  )$documents$validation_status, "valid")
 })

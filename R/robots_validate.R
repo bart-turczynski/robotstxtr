@@ -279,8 +279,14 @@ NULL
 #'     Such a key whose rule a \code{Disallow} line (or a typo of one),
 #'     before or after it, or an earlier such key already gives the same
 #'     crawlers. \cr
-#'   \code{unsupported_directive} \tab warning \tab
-#'     A known directive this profile ignores, such as \code{crawl-delay}. \cr
+#'   \code{unsupported_directive} \tab warning or info \tab
+#'     A known directive this profile ignores, such as \code{noindex}. Info
+#'     where another crawler reads it: \code{Clean-param}, which Yandex reads
+#'     anywhere in the file, and \code{Crawl-delay} with a number of seconds,
+#'     in a group that names a crawler whose operator says it follows it
+#'     (\code{Bingbot}, \code{AhrefsBot} and others, which the message names)
+#'     or one on which this package has no record. Also info: \code{Host},
+#'     which only Yandex read, until 2018. None of them blocks a URL. \cr
 #'   \code{content_signal_directive} \tab warning \tab
 #'     A \code{Content-Signal} line, from an expired Internet-Draft that no
 #'     crawler operator documents honoring; it counts as an unsupported
