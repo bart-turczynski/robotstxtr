@@ -15,7 +15,7 @@ allow_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
                                      own = NULL, skip = integer()) {
   groups <- slash_groups(groups)
   rules <- groups$rules
-  whole <- rules$type == "disallow" & wildcard_every_path(rules$value)
+  whole <- whole_site_disallow(rules)
   at <- if (any(whole)) allow_anchor_candidates(rules)
   at <- at[!rules$line[at] %in% skip]
   if (length(at) == 0L) {

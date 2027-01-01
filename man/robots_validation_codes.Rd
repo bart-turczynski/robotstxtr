@@ -733,11 +733,13 @@ a count of the other such groups. Not reported for a body cut at
 The \code{User-agent: *} groups hold a non-empty Disallow and no group
 names \code{OAI-SearchBot}, so they do not stop ChatGPT's page
 fetches (\code{ChatGPT-User}), which follow only such a group. A
-warning when a \code{*} group has \code{Disallow: /}, info when it
-restricts only some paths. Labeled inferred when the file names a
-crawler other than \code{ChatGPT-User}, \code{GPTBot},
-\code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no live test
-covered. With \code{Disallow: /}, the row also names which of
+warning when a \code{*} group has a Disallow of every path, such as
+\code{Disallow: /}, longer in bytes than every Allow in the
+\code{*} groups. Otherwise the row is info. Labeled inferred
+when the file names a crawler other than \code{ChatGPT-User},
+\code{GPTBot}, \code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no
+live test covered. With such a block of the whole site, the row also
+names which of
 \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
 \code{Mediapartners-Google}, \code{AdIdxBot} and
 \code{YandexAdditionalBot} the file does not name, as each obeys only a
@@ -893,9 +895,10 @@ message names the other groups and the stacked group, or says that one
 of them is in text marked as Cloudflare's. Not reported
 for a body cut at \code{max_bytes}.}
 \item{\code{empty_disallow_with_full_block} (warning)}{
-The rules one crawler follows hold an empty \code{Disallow:} and
-\code{Disallow: /}: Google and Bing block every path that no Allow
-opens, Yandex allows the paths no longer Disallow matches. Not
+The rules one crawler follows hold an empty \code{Disallow:} and a
+Disallow of every path, such as \code{Disallow: /}: Google and Bing
+block every path that no Allow opens, Yandex allows the paths no longer
+Disallow matches. Not
 reported beside an Allow of every path, such as \code{Allow: /}.
 Anchored on the full-block line. Not reported for a body cut at
 \code{max_bytes}.}
@@ -1398,19 +1401,19 @@ name it (combined when several do) and ignores the \verb{User-agent: *} group,
 as RFC 9309 section 2.2.1 says. Each \code{*} Allow or Disallow is compared
 with the named crawler's rules by type and value, except that a \code{*} Allow
 matching every path is not listed, because the named group's own rules are
-what the crawler follows. Such an Allow is \code{/} with any \code{*}s after it, or a
-run of \code{*}s with an optional \code{/} before and an optional final \code{$} (\code{/},
-\verb{/*}, \code{*}, \verb{/*$}, \verb{*$}; \verb{/$} is not one). A trailing \code{*} is ignored (\verb{/x}
-equals \verb{/x*}, and \code{*} and \verb{/*} equal \code{/}), \code{$} is not, and empty values are
-left out. The message lists the missing \code{*} rules, ten at most. A crawler
-whose rules are all explicit allow-all (an empty \verb{Disallow:} or an
-every-path \code{Allow}, as above) is not reported; an empty \verb{Allow:} is ignored,
-and a crawler whose groups have no other rule is reported. A crawler whose
-merged groups disallow \code{/} (a \code{Disallow} of \code{/}, \verb{/*}, \code{*}, \verb{**} or \verb{/**},
-not one ending in \code{$}) and hold no non-empty \code{Allow} is in a full block:
-the \code{*} Disallows it lacks add nothing, so only its lost \code{*} Allow rules are
-listed, as rules that may be meant as exceptions. An empty \verb{Allow:} does not
-cancel a full block.
+what the crawler follows. Such an Allow is one \code{/}, with any \code{*}s before and
+after it, or a run of \code{*}s alone, and may end in a \code{$} after a \code{*} (\code{/},
+\verb{/*}, \code{*}, \verb{*/}, \verb{*/*}, \verb{/*$}, \verb{*$}; \verb{/$} is not one). A trailing \code{*} is
+ignored (\verb{/x} equals \verb{/x*}, and \code{*} and \verb{/*} equal \code{/}), \code{$} is not, and
+empty values are left out. The message lists the missing \code{*} rules, ten at
+most. A crawler whose rules are all explicit allow-all (an empty \verb{Disallow:}
+or an every-path \code{Allow}, as above) is not reported; an empty \verb{Allow:} is
+ignored, and a crawler whose groups have no other rule is reported. A crawler
+whose merged groups disallow every path (a \code{Disallow} of \code{/}, \verb{/*}, \code{*},
+\verb{*/*}, \verb{/*$} and the like, not \verb{/$}) and hold no non-empty \code{Allow} is in a
+full block: the \code{*} Disallows it lacks add nothing, so only its lost \code{*}
+Allow rules are listed, as rules that may be meant as exceptions. An empty
+\verb{Allow:} does not cancel a full block.
 
 The package's Bing matcher can give Bingbot or AdIdxBot a \code{*} rule that one
 of these three rows names, such as one below a misspelled \verb{UserAgent: *}
