@@ -164,12 +164,12 @@
       "name": "ssrfr",
       "version": ">= 1.1.0",
       "provider": {
-        "@id": "https://gitlab.com",
+        "@id": "https://cran.r-project.org",
         "@type": "Organization",
-        "name": "GitLab",
-        "url": "https://gitlab.com"
+        "name": "Comprehensive R Archive Network (CRAN)",
+        "url": "https://cran.r-project.org"
       },
-      "sameAs": "https://gitlab.com/bart-turczynski/ssrfr"
+      "sameAs": "https://CRAN.R-project.org/package=ssrfr"
     },
     "SystemRequirements": "C++17"
   },
