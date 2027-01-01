@@ -431,7 +431,9 @@ test_that("a folder with an escape and a plain one each name their readers", {
   rows <- ix_rows(ix_body("User-agent: *", "Disallow: /",
                           "Allow: /a%24b/index.html", "Allow: /d/index.html"))
   expect_identical(rows$line, 3:4)
-  expect_identical(grepl("the package's Bing matcher", rows$message),
+  expect_identical(grepl("the package's Bing matcher", rows$message,
+                         fixed = TRUE),
                    c(FALSE, TRUE))
-  expect_identical(grepl("To open it", rows$message), c(FALSE, TRUE))
+  expect_identical(grepl("To open it", rows$message, fixed = TRUE),
+                   c(FALSE, TRUE))
 })
