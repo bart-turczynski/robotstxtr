@@ -1,5 +1,6 @@
 # The crawlers that a file keeps out of the whole site: search_crawlers_blocked
-# (#278). R/validate-blocked-crawlers.R.
+# (#278) and ai_answers_blocked_training_open (#280).
+# R/validate-blocked-crawlers.R.
 
 skip_on_cran()
 
@@ -210,4 +211,170 @@ test_that("a row says what each crawler's evaluator answers, on mixed files", {
 
 test_that("canonical message: search_crawlers_blocked", {
   expect_snapshot(bc_rows("User-agent: *", "Disallow: /")$message)
+})
+
+# --- AI companies ------------------------------------------------------------
+
+# The apps that the rows name, as "ChatGPT" and "Claude".
+ac_rows <- function(...) {
+  bc_rows(..., code = "ai_answers_blocked_training_open")
+}
+
+ac_apps <- function(...) sub(" .*$", "", ac_rows(...)$message)
+
+ac_openai <- c("User-agent: OAI-SearchBot", "User-agent: ChatGPT-User",
+               "Disallow: /", "")
+
+test_that("answers blocked and training open give one row, not the reverse", {
+  row <- ac_rows(ac_openai, "User-agent: GPTBot", "Allow: /")
+  expect_identical(nrow(row), 1L)
+  expect_identical(row$line, 3L)
+  expect_identical(row$severity, "info")
+  expect_identical(row$directive, "disallow")
+  expect_identical(ac_apps("User-agent: GPTBot", "Disallow: /", "",
+                           "User-agent: OAI-SearchBot", "Allow: /"),
+                   character())
+  # Both blocked, or both open.
+  expect_identical(ac_apps(ac_openai, "User-agent: GPTBot", "Disallow: /"),
+                   character())
+  expect_identical(ac_apps("User-agent: *", "Allow: /"), character())
+})
+
+test_that("the row says when no group names the training crawler", {
+  message <- function(...) ac_rows(ac_openai, ...)$message
+  expect_match(message("User-agent: *", "Disallow: /admin/"), paste(
+    "No group in this file names GPTBot, which collects pages for training,",
+    "so it follows `User-agent: *` (line 5)."
+  ), fixed = TRUE)
+  expect_match(message(), paste(
+    "No group in this file names GPTBot, which collects pages for training,",
+    "so it may crawl everything."
+  ), fixed = TRUE)
+  own <- message("User-agent: GPTBot", "Disallow: /admin/")
+  expect_match(own, "training, has its own group (line 5).", fixed = TRUE)
+  expect_no_match(own, "No group")
+  expect_length(message("User-agent: *", "Disallow: /"), 0L)
+})
+
+test_that("ChatGPT-User is judged by the group it obeys", {
+  train <- c("", "User-agent: GPTBot", "Allow: /")
+  # A group naming only ChatGPT-User, and `*`, do not stop it.
+  expect_identical(ac_apps("User-agent: ChatGPT-User", "Disallow: /", train),
+                   character())
+  expect_identical(ac_apps("User-agent: *", "Disallow: /", train),
+                   character())
+  expect_identical(ac_apps("User-agent: OAI-SearchBot", "Disallow: /", train),
+                   "ChatGPT")
+  expect_identical(ac_apps("User-agent: OAI-SearchBot", "Disallow: /",
+                           "Allow: /blog/", train), character())
+  expect_identical(ac_apps("User-agent: OAI-SearchBot", "Disallow: */*", train),
+                   "ChatGPT")
+})
+
+test_that("Claude-User falls back to `*`, and ClaudeBot has other names", {
+  star <- c("User-agent: *", "Disallow: /", "")
+  open <- c("User-agent: ClaudeBot", "Allow: /")
+  row <- ac_rows(star, open)
+  expect_identical(row$line, 2L)
+  expect_match(row$message, "^Claude cannot open pages on this site")
+  expect_no_match(row$message, "SearchBot", fixed = TRUE)
+  expect_identical(ac_apps("User-agent: Claude-User", "Disallow: /"), "Claude")
+  # Both companies, in the order of the lines.
+  expect_identical(
+    ac_apps("User-agent: Claude-User", "Disallow: /", "", ac_openai),
+    c("Claude", "ChatGPT")
+  )
+  both <- ac_rows("User-agent: Claude-User", ac_openai)
+  expect_identical(both$line, 4L)
+  expect_match(both$message, "ChatGPT")
+  expect_match(both$message, "Claude")
+  # ClaudeBot does not take `ClaudeBot/1.0` for its name, and may obey groups
+  # of two older names.
+  expect_identical(ac_apps(star, "User-agent: ClaudeBot/1.0", "Allow: /"),
+                   character())
+  for (old in c("anthropic-ai", "Claude-Web")) {
+    block <- c("User-agent: Claude-User", paste("User-agent:", old),
+               "Disallow: /")
+    expect_identical(ac_apps(block), character(), label = old)
+  }
+  expect_identical(ac_apps("User-agent: Claude-User", "Disallow: /",
+                           "User-agent: Claude-Web", "Disallow:"), "Claude")
+  # Claude-SearchBot is named by no evidence, so a block of it alone gives no
+  # row.
+  expect_identical(ac_apps("User-agent: Claude-SearchBot", "Disallow: /"),
+                   character())
+  # Claude-User reads a body that is not valid UTF-8 otherwise.
+  body <- c(charToRaw(bc_body(star, open)), charToRaw("# "), as.raw(c(0xe9,
+                                                                      0x0a)))
+  expect_false("ai_answers_blocked_training_open" %in%
+                 robots_validate_text(body)$diagnostics$code)
+})
+
+test_that("a training crawler that may fetch little is not called open", {
+  for (rules in list("Disallow: /*", c("Disallow: /", "Allow: /blog/"),
+                     c("Disallow: /", "Allow: /$"), "Disallow: /*/",
+                     c("Disallow: /", "Allow: /$", "Allow: /zqx"),
+                     "Disallow: /$")) {
+    expect_identical(ac_apps(ac_openai, "User-agent: GPTBot", rules),
+                     character(), label = toString(rules))
+  }
+  # An Allow that it does not need, or one that opens the whole site.
+  for (rules in list("Allow: /*/", "Allow: /zqx", c("Disallow: /", "Allow: /"),
+                     c("Disallow: /x", "Allow: /zqx"))) {
+    expect_identical(ac_apps(ac_openai, "User-agent: GPTBot", rules),
+                     "ChatGPT", label = toString(rules))
+  }
+})
+
+test_that("a company with no evidence for both crawlers gets no row", {
+  listed <- ai_vendor_tokens()
+  evidence <- ai_reader_tokens()
+  for (company in ai_answer_crawlers) {
+    at <- match(c(company$training, company$fetcher), listed$token)
+    expect_identical(listed$vendor[at], rep(company$vendor, 2L))
+    expect_identical(listed$role[at], c("training", "user-triggered"))
+    expect_identical(listed$status[at], c("current", "current"))
+    said <- evidence$behavior[match(c(company$training, company$fetcher),
+                                    evidence$token)]
+    expect_match(said, "^obeys .*observed")
+    expect_in(ascii_lower(company$fetcher), ai_fetcher_readers$key)
+  }
+  expect_identical(
+    ac_apps("User-agent: PerplexityBot", "User-agent: meta-webindexer",
+            "User-agent: Amzn-SearchBot", "User-agent: MistralAI-User",
+            "User-agent: Google-Extended", "User-agent: Googlebot",
+            "Disallow: /"), character()
+  )
+})
+
+test_that("each row is what the crawlers' evaluators answer", {
+  url <- paste0("https://example.com", c("/", "/zz", "/a/b.html"))
+  for (body in list(
+    bc_body(ac_openai, "User-agent: *", "Disallow: /admin/"),
+    bc_body("User-agent: *", "Disallow: /*", "", "User-agent: ClaudeBot",
+            "Disallow: /x")
+  )) {
+    openai <- grepl("OAI-SearchBot", body, fixed = TRUE)
+    app <- robots_evaluate_text_v1(
+      body, url, reader = if (openai) "chatgpt" else "claude"
+    )$results
+    expect_identical(unique(app$url_decision), "disallow")
+    training <- robots_evaluate_text_v1(
+      body, url, if (openai) "GPTBot" else "ClaudeBot", "google", "google"
+    )$results
+    expect_identical(unique(training$url_decision), "allow")
+    found <- robots_validate_text(body)$diagnostics
+    expect_identical(
+      found$line[found$code == "ai_answers_blocked_training_open"],
+      app$matched_line[[1L]]
+    )
+  }
+})
+
+test_that("canonical message: ai_answers_blocked_training_open", {
+  expect_snapshot({
+    ac_rows(ac_openai, "User-agent: GPTBot", "Allow: /")$message
+    ac_rows("User-agent: *", "Disallow: /", "", "User-agent: ClaudeBot",
+            "Allow: /")$message
+  })
 })

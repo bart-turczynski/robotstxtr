@@ -1,8 +1,12 @@
-# What crawlers may do, as opposed to what is wrong with a file: a note on the
-# search crawlers that a file keeps out of the whole site
-# (search_crawlers_blocked, #278).
+# What crawlers may do, as opposed to what is wrong with a file: two notes on a
+# crawler that a file keeps out of the whole site.
+# - search_crawlers_blocked (#278): Googlebot, Bingbot or YandexBot may crawl
+#   no page.
+# - ai_answers_blocked_training_open (#280): the crawler an AI company opens
+#   pages with for its users may fetch none, and its training crawler may.
 # Each crawler is judged by the rules that its own reader gives it, whatever
-# names the file holds, and only a crawler with such a reader is judged. In
+# names the file holds, and only crawlers with such a reader, or with recorded
+# evidence of the group they obey (ai_reader_tokens()), are judged at all. In
 # doubt there is no row: for a file with a NUL in a line, which readers end
 # apart, and for one of over 500,000 bytes, which some refuse or read in part.
 
@@ -145,5 +149,125 @@ search_blocked_message <- function(line, shown) {
     } else if ("Yandex" %in% engine) {
       "Yandex can still list a blocked URL in search results."
     }
+  ), collapse = " ")
+}
+
+# --- AI companies ------------------------------------------------------------
+
+# The AI companies of which the evidence says for both kinds of crawler which
+# group each obeys (ai_reader_tokens()): `vendor`, `training` and `fetcher`,
+# its names in the registry (ai_vendor_tokens()), and `product`, what its users
+# ask. The group of a fetcher is ai_fetcher_readers'. Google is not one of them:
+# Google-Extended decides for its fetcher too. `also`: names no longer in use
+# that the training crawler still obeys, says the company (the registry's
+# note).
+ai_answer_crawlers <- list(
+  list(vendor = "OpenAI", training = "GPTBot", fetcher = "ChatGPT-User",
+       product = "ChatGPT", also = character()),
+  list(vendor = "Anthropic", training = "ClaudeBot", fetcher = "Claude-User",
+       product = "Claude", also = c("anthropic-ai", "claude-web"))
+)
+
+# ai_answers_blocked_training_open: one finding for each company
+# whose fetcher the file keeps out of the whole site while its training crawler
+# may fetch pages, on the line that blocks. `claude_user`: whether Claude-User
+# reads the file as Google does (run_group_rule_checks()). NULL for none.
+ai_answers_blocked_diagnostics <- function(doc, claude_user = TRUE) {
+  rows <- lapply(ai_answer_crawlers, function(company) {
+    reads <- ai_fetcher_readers[
+      ai_fetcher_readers$key == ascii_lower(company$fetcher), ]
+    if (reads$reader == "claude" && !claude_user) {
+      return(NULL)
+    }
+    block <- whole_site_rule(
+      google_crawler_rules(doc$groups, reads$group, reads$star)
+    )
+    if (is.null(block) || !ai_training_open(doc, company)) {
+      return(NULL)
+    }
+    data.frame(line = block$line,
+               message = ai_answers_blocked_message(doc$groups, company, block))
+  })
+  found <- do.call(rbind, rows)
+  if (is.null(found)) {
+    return(NULL)
+  }
+  # The same Disallow can apply to both companies.
+  if (anyDuplicated(found$line) > 0L) {
+    return(data.frame(line = found$line[1L],
+                      message = paste(found$message, collapse = " ")))
+  }
+  found[order(found$line), , drop = FALSE]
+}
+
+# Whether the training crawler of `company` surely may fetch the home page and
+# pages that no rule singles out, asked of Google's matcher, which the evidence
+# says it reads a group as. Not sure where a line names it with more text
+# (`ClaudeBot/1.0`), which ClaudeBot does not take for its name, or where a
+# group of an older name that it may obey has a Disallow. Its narrower Allows
+# are left out: an exception for a path asked here does not show general
+# access.
+ai_training_open <- function(doc, company) {
+  agents <- doc$groups$agents
+  if (any(agents$cut & agents$key == ascii_lower(company$training))) {
+    return(FALSE)
+  }
+  for (key in company$also) {
+    rules <- google_crawler_rules(doc$groups, key, star = FALSE)
+    if (any(rules$type == "disallow" & lengths(rules$value) > 0L)) {
+      return(FALSE)
+    }
+  }
+  rules <- google_crawler_rules(doc$groups, ascii_lower(company$training))
+  wide <- rules$type == "disallow" | whole_site_value(rules$value)
+  newline <- charToRaw("\n")
+  body <- c(charToRaw("User-agent: *"), newline, unlist(Map(
+    function(type, value) c(charToRaw(paste0(type, ": ")), value, newline),
+    rules$type[wide], rules$value[wide]
+  ), use.names = FALSE))
+  read <- partial_allow_read("google", list(body), rep(1L, 3L),
+                             c("/", "/zqx", "/zqx/zqx"),
+                             rep(company$training, 3L))
+  isTRUE(all(read$allowed))
+}
+
+# The text of that row: the crawler that `block` (whole_site_rule()) keeps out,
+# the one that may come in, and by which rules each, or that no group names it,
+# as in most of these files; then the file that does the reverse, as a
+# description, since a rule to add could reach other crawlers of a group.
+ai_answers_blocked_message <- function(groups, company, block) {
+  agents <- groups$agents
+  openai <- company$vendor == "OpenAI"
+  by <- if (openai) "OAI-SearchBot" else company$fetcher
+  own <- agents$line[!agents$global &
+                       agents$key == ascii_lower(company$training)]
+  follows <- if (length(own) > 0L) {
+    sprintf(paste("%s, which collects pages for training, has its own group",
+                  "(line %d)."), company$training, own[[1L]])
+  } else {
+    paste0("No group in this file names ", company$training,
+           ", which collects pages for training, so it ",
+           if (any(agents$global)) {
+             sprintf("follows `User-agent: *` (line %d).",
+                     agents$line[agents$global][[1L]])
+           } else {
+             "may crawl everything."
+           })
+  }
+  paste(c(
+    sprintf(paste("%s cannot open pages on this site to answer questions,",
+                  "but %s can still collect them to train its models.",
+                  "%s on line %d blocks %s."), company$product, company$vendor,
+            block$shown, block$line, company$fetcher),
+    if (openai) {
+      paste("In tests, ChatGPT-User followed only the rules for",
+            "`OAI-SearchBot`. OpenAI says the site can still appear as a",
+            "link in ChatGPT search, but not as a source for answers.")
+    },
+    follows,
+    sprintf(paste("If you want it this way, nothing needs to change.",
+                  "For the reverse, `%s` would have its own group with",
+                  "`Disallow: /` as the only rule, and `%s` one that allows",
+                  "the pages you want it to open."), company$training, by)
   ), collapse = " ")
 }

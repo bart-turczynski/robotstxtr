@@ -276,7 +276,22 @@ shut_out_all <- function(file, m, code) {
   reader <- c(Googlebot = "google", Bingbot = "bing", YandexBot = "yandex"); said <- strsplit(sub(" cannot crawl any page.*$", "", m), ", | and ")[[1]]
   lapply(said, function(z) list(what = paste(code, reader[[z]], "crawls no page"), ok = all(vapply(c("/", "/zq9w", "/a/b.html", "/x?y=1", "/robots.txt-guide"), function(p) blocks(ask(file$x, p, list(token = z, reader = reader[[z]]))), NA)), who = z, message = m, more = "", code = code))
 }
+# The AI app said to open no page, and the training crawler said to fetch some.
+answers_shut <- function(file, m, code) {
+  apps <- found(m, "(ChatGPT|Claude) cannot open")
+  stopifnot(length(apps) > 0L)
+  unlist(lapply(apps, function(app) {
+    openai <- app == "ChatGPT"
+    paths <- c("/", "/zq9w", "/a/b.html", "/robots.txt-guide")
+    one <- function(what, ok, who) list(what = paste(code, who, what), ok = ok, who = who, message = m, more = "", code = code)
+    out <- if (openai) list(token = "chatgpt-user", reader = "chatgpt") else list(token = "claude-user", reader = "claude")
+    training <- list(token = if (openai) "GPTBot" else "ClaudeBot", reader = "google")
+    list(one("opens no page", all(vapply(paths, function(p) blocks(ask(file$x, p, out)), NA)), out$token),
+         one("fetches", all(vapply(c("/", "/zqx", "/zqx/zqx"), function(p) allows(ask(file$x, p, training)), NA)), training$token))
+  }), recursive = FALSE)
+}
 statements <- function(file, code, at, m) switch(code,
+  ai_answers_blocked_training_open = answers_shut(file, m, code),
   search_crawlers_blocked = shut_out_all(file, m, code),
   wildcard_group_not_obeyed = not_held(file, m, code),
   rule_end_anchor_query = , rule_query_parameter_valueless = anchor(file, m, code), rule_render_resource_blocked = render(file, m, code),

@@ -156,6 +156,7 @@ gate_locale_tests:
   - tests/testthat/test-url-preprocessing-api.R
   - tests/testthat/test-user-agent-cut.R
   - tests/testthat/test-validator-advisories.R
+  - tests/testthat/test-validator-blocked-crawlers.R
   - tests/testthat/test-validator-bulk-rows.R
   - tests/testthat/test-validator-lexical-rules.R
   - tests/testthat/test-validator-message-paths.R
