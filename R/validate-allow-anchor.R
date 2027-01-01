@@ -67,8 +67,9 @@ allow_anchor_candidates <- function(rules) {
 # (own_claims()): the Allow opens the control, and the witness is blocked.
 allow_anchor_claims <- function(rules, at, pair) {
   control <- end_anchor_controls(rules$value[at])
+  query <- paste0(control, end_anchor_fillers()$query[pair])
   rbind(own_claims(control, TRUE, rules$line[at]),
-        own_claims(paste0(control, end_anchor_fillers()$query[pair]), FALSE))
+        own_claims(query, FALSE, whole = TRUE))
 }
 
 # One row's text for the Allows `value` on lines `line`, each shown with its

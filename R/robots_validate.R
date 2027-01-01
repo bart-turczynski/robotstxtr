@@ -7290,6 +7290,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
   }
   known <- list(
     agents = agents, parsed = parsed, lines = lines, group_rules = group_rules,
+    blocks = joined_blocks(groups, views),
     bare = groups$bing_bare,
     crawler_lines = joined_crawler_lines(groups, parsed, agents, lines),
     # What each crawler follows in the engines' own parses (ROBO-krwiccrm).
@@ -8236,9 +8237,6 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
     ids_of_group = per_group(pair$id, pair$group),
     empty_lines = per_group(rules$line[flags$empty], rules$group[flags$empty]),
     root_lines = per_group(rules$line[flags$root], rules$group[flags$root]),
-    longer_in = tabulate(rules$group[rules$type == "disallow" &
-                                       !rules$empty & !flags$root],
-                         max(agents$group)) > 0L,
     # Every Disallow of every path, `/*$` too: one left in place still blocks.
     block_lines = per_group(rules$line[blocks], rules$group[blocks]),
     markers = groups$markers, marked = groups$marked
@@ -8273,7 +8271,8 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
         known,
         list(bing = all(holds$bing[is_set]), yandex = all(holds$yandex[is_set]),
              freed = names(holds$freed)[holds$freed %in% ids], alike = alike,
-             opened = any(holds$opened[is_set])),
+             opened = any(holds$opened[is_set]),
+             longer = any(holds$longer[is_set])),
         cap
       ),
       cut_agent_note(named$name[cut_at], named$line[cut_at],
@@ -8302,21 +8301,10 @@ empty_disallow_blocked_ids <- function(pair, rule_group, flags, n_groups) {
 # Allow opens some paths on Google. Then an Allow that Bing gives a token does
 # not lift its block either, unless it is one of every path.
 empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
-  gets <- function(reader, flag, as) {
-    view <- views(reader)
-    followed <- engine_followed(groups, view, as)
-    followed$of %in%
-      followed$key[followed$group %in% view$rule_group[flag]]
-  }
-  pairs <- unique(data.frame(
-    id = ifelse(groups$agents$global, "*", groups$agents$key),
-    group = groups$agents$group
-  ))
-  opened <- hit %in% pairs$id[pairs$group %in%
-                                groups$rules$group[flags$allow]]
+  opened <- !crawler_blocks(groups, views, "google", hit)$block
   blocked <- function(reader, as, opened) {
-    gets(reader, flags$root, as) & !gets(reader, flags$every, as) &
-      (opened | !gets(reader, flags$allow, as))
+    own <- crawler_blocks(groups, views, reader, as)
+    own$block | (opened & own$covers)
   }
   star <- !is.null(groups$bing_crawlers) &&
     bing_star_is_bingbot(groups$agents, groups$bing_crawlers)
@@ -8340,8 +8328,9 @@ empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
     bing[hit == "*"] <- bing[hit == "*"] &&
       blocked("bingbot", "bingbot", opened[hit == "*"])
   }
-  list(bing = bing, yandex = gets("yandex", flags$empty, hit), freed = freed,
-       opened = opened)
+  yandex <- crawler_blocks(groups, views, "yandex", hit)
+  list(bing = bing, yandex = yandex$empty, freed = freed,
+       opened = opened, longer = yandex$longer)
 }
 
 # Bing's crawlers that the full blocks on the lines `root` block by exact
@@ -8425,7 +8414,7 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   }
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
-                           on, any(known$longer_in[gs])),
+                           on),
     if (length(marked) > 0L) {
       sprintf(" Line %d is in text marked as Cloudflare's.", marked[[1L]])
     },
@@ -8471,9 +8460,8 @@ empty_disallow_reach <- function(empties, through = NULL) {
 }
 
 # How the engines read the full block `rule` and the empty `Disallow:` lines
-# `empties`. `longer`: a crawler named follows a longer Disallow too.
-empty_disallow_reading <- function(rule, crawlers, empties, reach, on,
-                                   longer) {
+# `empties`. `on$longer`: Yandex gives a crawler a longer Disallow too.
+empty_disallow_reading <- function(rule, crawlers, empties, reach, on) {
   paste0(
     sprintf(
       paste0("%s`Disallow: %s` (line %d) covers every path for %s, and the ",
@@ -8491,7 +8479,7 @@ empty_disallow_reading <- function(rule, crawlers, empties, reach, on,
               paste(bing_crawler_labels[on$freed], collapse = " or "))
     },
     if (on$yandex) {
-      paste("; Yandex reads it as", if (longer) {
+      paste("; Yandex reads it as", if (on$longer) {
         "allowing every path that no longer `Disallow` matches"
       } else {
         "allowing every path and blocks nothing"
@@ -8627,7 +8615,7 @@ joined_across_blank_message <- function(join, known) {
       if (bing_one) "Google and Bing read" else "Google reads",
     known$group_rules$text[[group]],
     if (join$plural) "all of them" else "both",
-    known$group_rules$block[[group]]
+    joined_block_text(known, group, bing_one, yandex$one)
   ), engines), collapse = " ")
 }
 
@@ -8645,7 +8633,8 @@ joined_blank_yandex <- function(join, known) {
   end <- line_before(lines$next_yandex[[from]], join$cur)
   unread <- line_before(lines$next_unread[[from]], join$cur)
   last_end <- line_before(lines$next_yandex[[join$prev]], join$cur)
-  splits <- !is.na(last_end) && joined_reach_agrees(yandex[earlier], FALSE)
+  splits <- !is.na(last_end) && joined_reach_agrees(yandex[earlier], FALSE) &&
+    join$more == 0L && !any(known$blocks$yandex_rules[earlier])
   text <- if (is.na(end) && !is.na(unread)) {
     sprintf("Yandex's reading of line %d is untested.", unread)
   } else if (splits) {
@@ -8737,8 +8726,8 @@ joined_across_directive_message <- function(join, known) {
     if (between$count == 1L) "does" else "do",
     known$group_rules$text[[group]],
     joined_and(joined_agent_crawlers(agents, join$earlier), join$more),
-    joined_agent_crawlers(agents, join$i), known$group_rules$block[[group]],
-    engines
+    joined_agent_crawlers(agents, join$i),
+    joined_block_text(known, group), engines
   )
 }
 
