@@ -237,6 +237,58 @@ test_that("several rules' lines are not promised for one either", {
   )
 })
 
+test_that("rules written as full URLs have each site parsed once (#295)", {
+  # One site under another spelling, other sites, no site at all, and long ones.
+  sites <- c(
+    "https://e.test", "HTTPS://e.test", "https://E.test", "https://e.test.",
+    "https://e.test:443", "https://e.test:8443", "http://e.test",
+    "https://u:p@e.test", "https://\u00fc.test", "https://\u00dc.test",
+    "https://xn--tda.test", "https://a b.test", "https://", "https://e.test:x",
+    "https://[::1", paste0("https://", strrep("u", 600L), "@", c("e", "f"),
+                           ".test")
+  )
+  rows <- function(values, robots_url) {
+    body <- charToRaw(enc2utf8(paste0(
+      "User-agent: *\n", paste0("Disallow: ", values, "\n", collapse = "")
+    )))
+    d <- validate_document_bytes(body, "a", "supplied", robots_url = robots_url,
+                                 per_line = TRUE)$diagnostics
+    d[d$code == "rule_missing_leading_slash", c("line", "message")]
+  }
+  served <- "https://e.test/robots.txt"
+  values <- paste0(rep(sites, 3L), "/p", rep(1:3, each = length(sites)))
+  alone <- lapply(values, rows, robots_url = served)
+  supplied <- lapply(values, rows, robots_url = NA_character_)
+
+  seen <- new.env()
+  seen$read <- character()
+  parse <- destination_origin
+  local_mocked_bindings(destination_origin = function(url) {
+    seen$read <- c(seen$read, url)
+    parse(url)
+  })
+  all <- rows(values, served)
+  for (i in seq_along(values)) {
+    expect_identical(all$message[all$line == i + 1L], alone[[i]]$message,
+                     info = values[[i]])
+  }
+  # Each site once, then the address of the robots.txt.
+  expect_identical(anyDuplicated(seen$read), 0L)
+  expect_true(all(
+    c(served, "https://e.test/", "HTTPS://e.test/") %in% seen$read
+  ))
+  expect_lte(length(seen$read), length(sites) + 1L)
+
+  # The next file starts afresh: here the robots.txt has no address.
+  again <- rows(values, NA_character_)
+  for (i in seq_along(values)) {
+    expect_identical(again$message[again$line == i + 1L],
+                     supplied[[i]]$message, info = values[[i]])
+  }
+  again_read <- seen$read[!is.na(seen$read)]
+  expect_identical(sum(again_read == "https://e.test/"), 2L)
+})
+
 test_that("a path written without its first slash is suggested as a guess", {
   said <- function(value, type = "Disallow") {
     vu_check(sprintf("User-agent: *\n%s: %s\n", type, value),

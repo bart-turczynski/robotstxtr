@@ -17035,25 +17035,18 @@ rule_written_value <- function(line_bytes, first_line, missing_colon) {
 # ROBO-jdnluzbb: the rule_missing_leading_slash message for a value written
 # as a full http(s) URL, naming the path and query to write instead, or NULL
 # when the value is no such URL. `written` is rule_written_value()'s bytes;
-# `robots_url` is the robots.txt requested, NA for supplied text. `cut` is
-# TRUE when a NUL or a glued `#` cut the value: what the author wrote is
-# then unknown, so the plain message stays. The path loses its dot
-# segments, as an RFC 3986 client's request does; its case, its escapes
-# and the query stay as written.
-rule_full_url_message <- function(written, robots_url = NA_character_,
-                                  cut = FALSE) {
+# `served` is destination_origin() of the robots.txt requested, NA for
+# supplied text. `cut` is TRUE when a NUL or a glued `#` cut the value: what
+# the author wrote is then unknown, so the plain message stays. `cache` is
+# rule_full_url_site()'s. The path loses its dot segments, as an RFC 3986
+# client's request does; its case, its escapes and the query stay as written.
+rule_full_url_message <- function(written, served, cut, cache) {
   url <- if (cut) NULL else rule_full_url_bytes(written)
   if (is.null(url)) {
     return(NULL)
   }
-  # The origin is read on the scheme and authority alone: rurl's parse cost
-  # grows faster than the path's length, and the path is checked above. It
-  # is normalized as destination_origin() does, so a root dot is no other
-  # origin. Marked as the UTF-8 it is, so that no session reads it otherwise.
   split <- url_split_rfc3986_v1(url)
-  origin <- destination_origin(string_with_mark_v1(c(
-    split$scheme, charToRaw("//"), split$authority, charToRaw("/")
-  ), "UTF-8"))
+  origin <- rule_full_url_site(split$scheme, split$authority, cache)
   if (is.na(origin)) {
     return(NULL)
   }
@@ -17078,8 +17071,29 @@ rule_full_url_message <- function(written, robots_url = NA_character_,
     },
     if (wide) " Non-ASCII bytes written as upper-case %XX escapes.",
     rule_full_url_scope(suggestion),
-    rule_full_url_origin(origin, robots_url)
+    rule_full_url_origin(origin, served)
   )
+}
+
+# The origin of a rule written as a full URL, NA when it has none. It is read
+# on the scheme and authority alone: rurl's parse cost grows faster than the
+# path's length, and rule_full_url_bytes() checked the path. It is normalized
+# as destination_origin() does, so a root dot is no other origin. Marked as
+# the UTF-8 it is, so that no session reads it otherwise. `cache` keeps each
+# scheme and authority as written (`site`) and its `origin`, so that one the
+# file repeats is parsed once. They are vectors, not entries named by the
+# site: R keeps the name of an entry for the whole session.
+rule_full_url_site <- function(scheme, authority, cache) {
+  site <- string_with_mark_v1(
+    c(scheme, charToRaw("//"), authority, charToRaw("/")), "UTF-8"
+  )
+  at <- match(site, cache$site)
+  if (is.na(at)) {
+    at <- length(cache$site) + 1L
+    cache$origin[[at]] <- destination_origin(site)
+    cache$site[[at]] <- site
+  }
+  cache$origin[[at]]
 }
 
 # The path to suggest, `/` when empty, and whether dot segments were removed
@@ -17162,14 +17176,13 @@ rule_full_url_scope <- function(suggestion) {
 }
 
 # A sentence when the value's origin (scheme, host, effective port) is not
-# the robots.txt's; `origin` is destination_origin() of the value. Both drop
+# the robots.txt's, `served`; both are destination_origin()'s. Both drop
 # a trailing root dot from the host, and both fold a non-ASCII host the same
 # way (ROBO-lpsmbnmp), so a host written in another case or spelling is the
 # same origin, and a different one is named by its A-label, as the served
 # origin is, with a note that the host appears in punycode. Userinfo is not
 # part of the origin: it neither makes nor hides a difference.
-rule_full_url_origin <- function(origin, robots_url) {
-  served <- destination_origin(robots_url)
+rule_full_url_origin <- function(origin, served) {
   if (is.na(served) || identical(served, origin)) {
     return(NULL)
   }
