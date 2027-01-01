@@ -1733,7 +1733,8 @@ test_that("every check says how it knows for whom its rows hold", {
     "allow_opens_for_some", "allow_index_opens_folder",
     "rule_wildcard_length_split", "empty_disallow_with_full_block",
     "user_agent_joined_across_directive", "user_agent_joined_across_blank",
-    "user_agent_groups_same_rules", "rule_regular_expression"
+    "user_agent_groups_same_rules", "rule_regular_expression",
+    "search_crawlers_blocked"
   )
   # About the text of the file, or a test of one crawler.
   none <- c(

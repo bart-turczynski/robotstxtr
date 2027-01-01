@@ -271,7 +271,13 @@ not_held <- function(file, m, code) {
   unlist(lapply(found(m, "does not hold for (.*?): (?:that|each)"), function(h) { said <- strsplit(h, ", | and ")[[1]]
     lapply(said, function(z) list(what = paste(code, "names a crawler that fetches"), ok = allows(ask(file$x, "/zq9w", list(token = z, reader = if (z %in% names(reader)) reader[[z]] else "google"))), who = z, message = m, more = "", code = code)) }), recursive = FALSE)
 }
+# The crawlers said to be kept out of every page.
+shut_out_all <- function(file, m, code) {
+  reader <- c(Googlebot = "google", Bingbot = "bing", YandexBot = "yandex"); said <- strsplit(sub(" cannot crawl any page.*$", "", m), ", | and ")[[1]]
+  lapply(said, function(z) list(what = paste(code, reader[[z]], "crawls no page"), ok = all(vapply(c("/", "/zq9w", "/a/b.html", "/x?y=1", "/robots.txt-guide"), function(p) blocks(ask(file$x, p, list(token = z, reader = reader[[z]]))), NA)), who = z, message = m, more = "", code = code))
+}
 statements <- function(file, code, at, m) switch(code,
+  search_crawlers_blocked = shut_out_all(file, m, code),
   wildcard_group_not_obeyed = not_held(file, m, code),
   rule_end_anchor_query = , rule_query_parameter_valueless = anchor(file, m, code), rule_render_resource_blocked = render(file, m, code),
   allow_end_anchor_query = shut_out(file, m, code), allow_reopens_through_query = reopen(file, m, code), rule_slash_split = c(split_rows(file, m, code, at), claude_slash(file, m, code)), rule_prefix_sibling = prefix(file, m, code),

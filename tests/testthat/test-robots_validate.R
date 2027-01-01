@@ -118,6 +118,9 @@ inventory <- rbind(inventory, data.frame(
   code = "allow_index_opens_folder", severity = "info|warning",
   owner = "validator-index-allow", stringsAsFactors = FALSE
 ), data.frame(
+  code = "search_crawlers_blocked", severity = "info",
+  owner = "validator-blocked-crawlers", stringsAsFactors = FALSE
+), data.frame(
   code = "file_over_size_limit", severity = "warning",
   owner = "validator-size-limits", stringsAsFactors = FALSE
 ), data.frame(
