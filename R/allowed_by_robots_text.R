@@ -41,11 +41,13 @@
 #' (an Internet-Draft, draft-kelley-aipref-training-preference-signal-00).
 #'
 #' A `user_agent` that is not an RFC 9309 `identifier` (ASCII
-#' letters, `_` and `-`), such as `"Googlebot/2.1"` or a full HTTP
-#' `User-Agent` string, is matched as given and can never equal a file's
+#' letters, `_` and `-`), such as `"Googlebot/2.1"`, `"MJ12bot"` or a full
+#' HTTP `User-Agent` string, is matched as given and can never equal a file's
 #' cut `User-agent` value, so it silently reads `User-agent: *`;
 #' [robots_evaluate_text_v1()] and [robots_evaluate_url_v1()] refuse such a
-#' token on every backend instead.
+#' token on every backend instead. A digit in a plain name is enough: Google's
+#' parser reads the line `User-agent: MJ12bot` as `MJ`, so `"MJ12bot"` doesn't
+#' find that group and gets the `*` rules.
 #'
 #' `Disallow: /*` beats `Allow: /` here, because Google's open-source matcher
 #' counts the trailing `*` in the length of the rule. Google's page on

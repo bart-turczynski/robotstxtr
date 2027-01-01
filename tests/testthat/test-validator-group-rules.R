@@ -1844,6 +1844,15 @@ test_that("a rule some reader still needs is not said to have no effect", {
     expect_match(vg_text(vg_split(file), "disallow_tied_by_allow"),
                  "Disallow never takes effect: the Allow on line [67] has")
   }
+  # A service's text above the site's own file: its Allow cancels the full block
+  # for `*`, also with another group between them.
+  for (between in c("", " User-agent: GPTBot | Disallow: / |")) {
+    lines <- vg_split(paste0("User-agent: * | Allow: / |", between,
+                             " User-agent: * | Disallow: /"))
+    expect_match(vg_text(lines, "disallow_tied_by_allow"),
+                 paste("^Disallow never takes effect: the Allow on line 2 has",
+                       ".* With Allow: / this Disallow: / blocks nothing[.]$"))
+  }
   # A crawler its engine selects itself, named after another one.
   lines <- vg_split(paste(
     "User-agent: a | Disallow: /x | User-agent: a | User-agent: YandexBot |",
