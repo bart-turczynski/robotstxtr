@@ -98,10 +98,10 @@ not `OAI-SearchBot`.
 | C1 | blocks / not named (`User-agent: OAI-SearchBot`, `Disallow: /p`, with no other group, with `User-agent: *`, `Allow: /`, or with `User-agent: *`, `Disallow: /`) | refused; `OAI-SearchBot`; observed | observed: an `OAI-SearchBot` group binds, 43/43 (`chatgpt / group_binding`; AGEN-anxylhbt, ROBO-kmhnnvuf) | X1 (new, proposed): warning with the allowing `*` group, info with no other group or a `*` group refusing `/p` |
 | C2 | blocks / allows, separate groups (`User-agent: OAI-SearchBot`, `Disallow: /p`; `User-agent: ChatGPT-User`, `Allow: /p`) | refused; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | observed: the `ChatGPT-User` group's `Allow` does not lift the block (rl133, API 3/3 and chat 1/1; AGEN-ypakknxh, 2026-12-07, ROBO-ljqhrlgx). On the strict reading, which drops the 8 API refusals of unconfirmed wording, the refusal rests on the one chat ask, which supports but does not decide it | R1, and X1 (O4); how the two read together is below |
 | C3 | blocks / blocks, one group naming both | refused; `OAI-SearchBot`; observed | observed: a group naming both binds (`chatgpt / group_binding`) | none: consistent |
-| C4 | blocks / blocks, separate groups | refused; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | this layout was not served. The deciding case was (rl130 to rl133, AGEN-ypakknxh), and the answer agrees under every reading the probe separated: only the `OAI-SearchBot` group's rules apply. The reader reports the deciding case's tier, `observed` (maintainer's option (a), ROBO-ljqhrlgx); ROBO-djfbrpkq, parked, would serve it | R1. X1 does not fire: the `ChatGPT-User` group refuses `/p` too |
+| C4 | blocks / blocks, separate groups | refused; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | this layout was not served. The deciding case was (rl130 to rl133, AGEN-ypakknxh), and the answer agrees under every reading the probe separated: only the `OAI-SearchBot` group's rules apply. The reader reports the deciding case's tier, `observed` (maintainer's option (a), ROBO-ljqhrlgx); ROBO-djfbrpkq, parked, would serve it | R1, as an info where both hold the same rules (§8, #267), else a warning. X1 does not fire: the `ChatGPT-User` group refuses `/p` too |
 | C5 | allows / blocks, separate groups (`User-agent: OAI-SearchBot`, `Allow: /`; `User-agent: ChatGPT-User`, `Disallow: /p`) | allowed; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | observed: the `ChatGPT-User` group adds no block (rl132 `/u/`, and rl130 and rl131 `/u/` beside a refusing `OAI-SearchBot` group; AGEN-ypakknxh, 2026-12-07). These fetched cells stand on the strict reading too, which drops the 8 API refusals of unconfirmed wording; the refusals on rl130 and rl131 `/s/` then rest on one chat ask each, which supports but does not decide them | R1 |
 | C6 | not named / blocks (`User-agent: ChatGPT-User`, `Disallow: /p`, with or without `User-agent: *`, `Disallow: /p`) | allowed; `NA`; observed | observed: a `ChatGPT-User` group (26/26) and `*` (49/49) never bind (`chatgpt / group_binding`) | R1; with the restricting `*` group, R2 too |
-| C7 | allows / allows, separate groups | allowed; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | this layout was not served; as C4, the reader reports the observed deciding case (AGEN-ypakknxh; option (a), ROBO-ljqhrlgx; ROBO-djfbrpkq, parked) | R1, though the answer matches the file's intent (O4) |
+| C7 | allows / allows, separate groups | allowed; `OAI-SearchBot`; observed (`inferred` until 2026-12-07) | this layout was not served; as C4, the reader reports the observed deciding case (AGEN-ypakknxh; option (a), ROBO-ljqhrlgx; ROBO-djfbrpkq, parked) | R1, as an info: the answer matches the file's intent (§8, #267) |
 | C8 | allows / not named (`User-agent: OAI-SearchBot`, `Allow: /`, with or without `User-agent: *`, `Disallow: /p`) | allowed; `OAI-SearchBot`; observed | observed (`chatgpt / group_binding`) | `agent_family_partial` only (§8). R2 does not fire, since a group names `OAI-SearchBot`, and X1 does not, since that group disallows nothing |
 | C9 | not named / allows (`User-agent: ChatGPT-User`, `Allow: /`, with or without `User-agent: *`, `Disallow: /p`) | allowed; `NA`; observed | observed (`chatgpt / group_binding`) | R1 and `agent_family_partial` (§8); with the restricting `*` group, R2 too |
 | C10 | not named / not named: only `*`, or no group at all | allowed; `NA`; observed | observed: `*` never binds (49/49). Beside a group naming another crawler (`User-agent: Googlebot`) the answer is inferred (note N8) | R2 when `*` restricts |
@@ -238,12 +238,11 @@ this run, so the change is sequenced after it, or handed to it.
   non-empty `Disallow` path of the `OAI-SearchBot` group that the groups
   naming `ChatGPT-User` do not refuse, by matching; whether X1 drops its
   second sentence when R1 fires on the same file (C2); and R1's added
-  sentence. Also R1's shape, left as the 2026-12-02 decision has it: it has
-  no `Disallow` condition, so R1 fires as a warning on C4, C7 and C9, where
-  ChatGPT-User's answer matches what the `ChatGPT-User` group says (C4
-  refuses, C7 and C9 allow). Whether R1 should narrow to a `ChatGPT-User`
-  group whose rules differ from ChatGPT-User's answer, or keep firing on the
-  group alone, is the owner's call; this unit does not change it. X1's unit
+  sentence. R1's shape has no `Disallow` condition, so R1 fires on C4, C7
+  and C9 too, where ChatGPT-User's answer matches what the `ChatGPT-User`
+  group says (C4 refuses, C7 and C9 allow). Since #267 it is an info on C4
+  and C7 where the groups hold the same rules (§8); C9 keeps the warning, as
+  no group binds ChatGPT-User there. X1's unit
   waits for these decisions and for R1's and R2's units, so the sentences
   are written together.
 
@@ -342,7 +341,12 @@ whatever its measured frequency.
 - **O1: new codes.** R1, R2, R6 and R7 get narrow codes named for the shape
   of the risk, never for a vendor; the vendor is in the message, so new
   evidence adds rows to the evidence, not codes.
-  - R1, `named_group_not_obeyed`: warning.
+  - R1, `named_group_not_obeyed`: warning. Info since #267 where the groups
+    naming `OAI-SearchBot` hold the same rules as those naming `ChatGPT-User`
+    (C4, C7): by the principle above nothing goes wrong then, as no access is
+    open that the file tries to close, and none refused that it allows. Where
+    the `OAI-SearchBot` groups refuse more, the second half of the principle
+    keeps the warning.
   - R2, `wildcard_group_not_obeyed`: warning when the `*` group has
     `Disallow: /`; info when `*` restricts only some paths. Since #235 it
     also names the other crawlers that never follow `*`, for `Disallow: /`.

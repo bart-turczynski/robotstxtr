@@ -88,7 +88,10 @@ lowered to it.}
 }
 \value{
 An S3 object of class \code{robots_fetches}: a named list with two
-components, \code{map} (one row per input URL, in input order) and \code{robots} (one
+components, \code{map} (one row per input URL, in input order: \code{input_id},
+\code{url}, \code{robots_url}, \code{source_id}, \code{http_status}, \code{fetch_outcome}, and
+\code{error_stage}, \code{error_class} and
+\code{error_message} for an invalid URL or a failed fetch) and \code{robots} (one
 row per fetched source, with the fetched body stored once as a raw vector
 in \code{robots$body}, and the final response's \code{Retry-After} as the character
 \code{retry_after} and the double \code{retry_after_seconds}, its \code{Content-Type} as
@@ -137,13 +140,14 @@ as RFC 3986 §3.2.2 requires an IDNA transform before lookup. Case, width
 and compatibility variants of a name therefore share one robots.txt origin
 (\code{BÜCHER.example} and \code{bücher.example} both give \code{xn--bcher-kva.example}),
 and ideographic full stops separate labels. The deviation characters \code{ß}
-and \code{ς} are kept, as IDNA2008 keeps them, rather than mapped as IDNA2003
-(RFC 3490) did. ZWJ and ZWNJ are kept only where UTS #46's \code{CONTEXTJ} rules
-allow them; anywhere else the host is invalid input. A host UTS #46
-rejects is invalid input, and so,
+and the Greek final sigma (U+03C2) are kept, as IDNA2008 keeps them, rather
+than mapped as IDNA2003 (RFC 3490) did. ZWJ and ZWNJ are kept only where
+UTS #46's \code{CONTEXTJ} rules allow them; anywhere else the host is
+invalid input. A host UTS #46 rejects is invalid input, and so,
 as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
 mapped host holding a URL delimiter, space or control character (a
-fullwidth \verb{／}, \verb{＠} or \verb{：} does not split the host). ASCII hosts are only
+fullwidth slash, U+FF0F, at sign, U+FF20, or colon, U+FF1A, does not split
+the host). ASCII hosts are only
 lower-cased. The URL itself is read as the WHATWG URL Standard reads it:
 a short or numeric IPv4 host such as \code{127.1} is the address it names
 (\verb{127.0.0.1}). A URL that reading and the raw string split apart is
@@ -395,10 +399,10 @@ destination component.
 # is never fetched.
 robots_fetch(c("http://127.0.0.1/", "http://127.0.0.1/private", "not-a-url"))
 
-\dontrun{
-# robots_fetch() performs live HTTP. Both URLs share one fetch-origin, so
-# https://example.com/robots.txt is fetched once.
-robots_fetch(c("https://example.com/", "https://example.com/private"))
+if (interactive()) {
+  # robots_fetch() performs live HTTP. Both URLs share one fetch-origin, so
+  # https://example.com/robots.txt is fetched once.
+  robots_fetch(c("https://example.com/", "https://example.com/private"))
 }
 
 }

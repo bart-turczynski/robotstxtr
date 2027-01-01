@@ -644,9 +644,9 @@ change.
 ### 4.2 The source strings
 
 `group_selection_source` takes exactly one of these strings. Each is in
-one of four forms: a URL, an agent-view-research path in the house form
+one of three forms: a URL, an agent-view-research path in the house form
 `agent-view-research:<path>` (as `agent_preset_behaviors_v1()` writes it),
-an issue id, or a `design/engine-profiles.md#anchor`.
+or a `design/engine-profiles.md#anchor`.
 
 | Id | Row class (2.4) | `group_selection_source` |
 | --- | --- | --- |
@@ -659,8 +659,8 @@ an issue id, or a `design/engine-profiles.md#anchor`.
 | S8 | claude × Claude-User | `agent-view-research:access-and-blocklists/claude-blocklist.md` |
 | S9 | claude × ClaudeBot | `agent-view-research:access-and-blocklists/claude-blocklist.md` |
 | S10 | chatgpt or claude, an unrecorded token | `design/engine-profiles.md#agent-presets` |
-| S11 | bing, an unrecorded token | `BING-qbleilcu` |
-| S12 | yandex, an unrecorded token | `YDX-vmsxfcsc` |
+| S11 | bing, an unrecorded token | `design/engine-profiles.md#group-selection-bing` |
+| S12 | yandex, an unrecorded token | `design/engine-profiles.md#group-selection-yandex` |
 | S14 | gemini × GoogleAgent-URLContext (ROBO-vawdllds) | `agent-view-research:rendering/google.md` |
 
 S10 also serves `gemini`'s unrecorded tokens, and S13 is the rfc9309
@@ -694,14 +694,14 @@ filled as given.
 
 | Id | Set on | Text (the exact R string) |
 | --- | --- | --- |
-| N1 | `chatgpt`, token ChatGPT-User | ``"ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, agent-view-research:converters/openai.md, 2026-11-13 to 16 and 2026-12-02)"`` |
-| N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as `Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this reader applies Claude-User's parser to it (assumed)"`` |
+| N1 | `chatgpt`, token ChatGPT-User | ``"ChatGPT-User obeys the OAI-SearchBot group, never its own or `*` (observed, 2026-11-13 to 16 and 2026-12-02)"`` |
+| N2 | `claude`, token ClaudeBot | ``"ClaudeBot's own crawl left Google's parser on three recorded classes: a `Crawl-delay` line ending stacked `User-agent` lines, a group named `ClaudeBot/1.0` and `DisallowAITraining` not read as `Disallow` (observed 2026-11-22), and this reader applies Claude-User's parser to it (assumed)"`` |
 | N3 | the yandex backend, an unrecorded token that starts with `yandex` (ASCII case-insensitive), N13's left out since 2026-12-26 (#147) | ``"Yandex documents a `Yandex` group between a Yandex robot's own group and `*`, which this mode does not model"`` |
-| N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted (robotstxtr backend-evidence-inventory row nc-msnbot), so this row reads msnbot as any other token"`` |
+| N4 | the bing backend, token msnbot | ``"msnbot is not a recorded Bing token: the 2012 tier in which bingbot falls back to a `msnbot` group is contradicted, so this row reads msnbot as any other token"`` |
 | N5 | `chatgpt` or `claude` (never `gemini`, below), a token other than the reader's measured one | `sprintf("The %s reader's URL steps and status and size cells were measured on %s and are assumed for this token", reader, measured_token)`, with `reader` `"chatgpt"` or `"claude"` and `measured_token` `"ChatGPT-User"` or `"Claude-User"` |
 | N6 | the bing or yandex backend, an unrecorded token, until U4 (section 8) | `sprintf("The %s core's generic token mode is vendored but not yet bound (ROBO-bqfdoimn), and until then it refuses this token", backend)`, with `backend` `"bing"` or `"yandex"` |
 | N7 | `claude`, token Claude-User, an `inferred` row (section 10) | ``"Claude-User was observed obeying its own group, also over a `*` group (2026-10-31, 2026-11-08, 2026-12-02 and 2026-12-07), and `*` in a file naming no other crawler (2026-11-16), and not obeying a group naming only Claude-SearchBot, ClaudeBot, anthropic-ai, claude-web, Claude, Anthropic, Claude- or OAI-SearchBot in a file with no `*` group (2026-12-02 and 2026-12-07), and was not observed with a group naming another crawler, nor with one of those beside a `*` group: that such a group does not bind it is Google's rule, inferred"`` (reworded 2026-12-07, ROBO-gcurzngy) |
-| N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu, 2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"`` (reworded 2026-12-07, ROBO-ljqhrlgx) |
+| N8 | `chatgpt`, token ChatGPT-User, an `inferred` row (section 10) | ``"ChatGPT-User was observed with groups naming OAI-SearchBot, ChatGPT-User, GPTBot and `*` (2026-11-13 to 16, and 2026-12-07) and ChatGPT, OpenAI and OAI (2026-12-07, counting API refusals of unconfirmed wording, without which one chat ask about 80 min after the read supports it), not with a group naming another crawler: that such a group does not bind it is inferred"`` (reworded 2026-12-07, ROBO-ljqhrlgx) |
 | N9 | `gemini`, token GoogleAgent-URLContext, an `inferred` row (section 10) | ``"GoogleAgent-URLContext was observed obeying a `Google-Extended` group (in any case, and beside a group naming itself) and `*` in a file naming no other crawler, and not obeying a group naming only OAI-SearchBot and Claude-User, or a lone GoogleAgent-URLContext, Google-Agent or Google group (the Gemini API only), in a file with no `*` group (2026-11-20 and 2026-12-08 to 2026-12-10), and was not observed with a group naming another crawler, nor with one of those or a `Google-Extended` group beside a `*` group: that such a group does not bind it, and that a `Google-Extended` group binds it over a `*` group, are inferred"`` (ROBO-vawdllds) |
 | N10 | the google backend, no agent reader, a token whose operator says it ignores robots.txt, always or generally | ``paste0(says, ": this row is how Google's matcher reads the file for the token, not what the crawler does")``, with `says` the token's in `crawler_token_statements()`: ``"Google says APIs-Google ignores robots.txt"`` |
 | N11 | the same, a token that may ignore it (Amzn-User, ChatGPT-User, Storebot-Google, DuplexWeb-Google) | the token's `says`: ``"OpenAI says robots.txt rules may not apply to ChatGPT-User"`` |

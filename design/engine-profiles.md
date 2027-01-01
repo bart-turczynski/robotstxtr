@@ -344,7 +344,7 @@ under the google ruleset cites this section.
   that tier is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`) and is
   historical guidance at most, so `msnbot` is not a recorded profile and a `msnbot` group never binds
   bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
-  which the backend refuses.
+  which decides it since schema revision `2026-12-07.1`.
 
 What the crawlers themselves fetched from files with malformed lines agrees with the profiles above `[observed]`
 (December 2026, read last on 2026-12-31,
@@ -1187,6 +1187,27 @@ As of 2026-11-21, no crawler operator below documents reading RSL or a robots.tx
 
 Re-read these pages when RSL or a vendor page changes; a crawler that documents reading `License`
 makes the message wrong. Pinned by `tests/testthat/test-ai-and-license-signals.R`.
+
+### 7c. Crawl-delay, Clean-param and Host lines (#267; pages read 2027-01-01)
+
+Validator only. `unsupported_directive` is an info where a crawler follows such a line, or could, and
+where the line can do no harm; none of the three blocks a URL.
+
+- **Crawl-delay**: an info in a group that names a crawler whose operator says that it follows the
+  directive, or one on which nothing is recorded here (Shopify's standard file has a group for
+  `Pinterest`, where the operator writes `Pinterestbot`). A warning under `User-agent: *`, before any
+  User-agent line, for a value that is no number, and in a group that names only crawlers known to
+  ignore it: Google's, and Yandex's since 2018-02-22
+  (https://yandex.com/support/webmaster/en/robot-workings/crawl-delay). The crawlers recorded as
+  following it, by their operators' pages: Bingbot, for a whole number from 1 to 20 (§10), AhrefsBot and
+  AhrefsSiteAudit (https://ahrefs.com/robot), MJ12bot (https://mj12bot.com/), Pinterestbot
+  (https://help.pinterest.com/en/business/article/pinterest-crawler), SemrushBot
+  (https://www.semrush.com/bot/) and ClaudeBot
+  (https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler).
+- **Clean-param**: an info anywhere. Yandex reads it wherever it stands in the file
+  (https://yandex.com/support/webmaster/en/robot-workings/clean-param).
+- **Host**: an info anywhere. Only Yandex read it, and redirects took its place on 2018-03-20
+  (https://webmaster.yandex.ru/blog/301-y-redirekt-polnostyu-zamenil-direktivu-host).
 
 ## 8. Future-validator reference (NOT executed this release)
 

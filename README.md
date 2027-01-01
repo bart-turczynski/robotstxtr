@@ -21,7 +21,6 @@ experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](h
 [![Project Status:
 Active](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23018995.svg)](https://doi.org/10.5281/zenodo.23018995)
-[![Zenodo](https://img.shields.io/badge/Zenodo-all_software-1682D4?logo=zenodo&logoColor=white)](https://zenodo.org/search?q=metadata.creators.person_or_org.identifiers.identifier:0000-0002-8788-7980)
 [![OpenSSF Best
 Practices](https://www.bestpractices.dev/projects/15192/badge)](https://www.bestpractices.dev/projects/15192)
 [![License](https://img.shields.io/gitlab/license/bart-turczynski%2Frobotstxtr)](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/LICENSE.md)
@@ -35,17 +34,20 @@ by Google’s own matcher.
 
 `robotstxtr` evaluates whether a URL may be crawled according to a
 site’s `robots.txt` rules. It wraps a vendored, upstream-test-validated
-snapshot of Google’s open-source C++ `robots.txt` parser and matcher, so
-allow and disallow decisions match Googlebot’s behavior — including the
-quirky parts (longest-match wins, `Allow`-beats-`Disallow` ties, `*`/`$`
-wildcards, case-sensitive paths, percent-escape canonicalization). It
-can also fetch `robots.txt` for you under a deterministic, conservative
-policy, through the `ssrfr` guard against server-side request forgery,
-construct fetch origins with `rurl`, and return richly typed, vectorized
-decisions with per-rule match metadata.
+snapshot of Google’s open-source C++ `robots.txt` parser and matcher. By
+default, decisions are those of Google’s open-source matcher, including
+the quirky parts (longest-match wins, `Allow`-beats-`Disallow` ties,
+`*`/`$` wildcards, case-sensitive paths, percent-escape
+canonicalization). Googlebot itself can differ.
 
-This is a faithful, upstream-test-validated replica of the pinned
-matcher, not a claim of universal behavioral identity with Googlebot.
+The package can also fetch `robots.txt` for you under a deterministic,
+conservative policy, through the `ssrfr` guard against server-side
+request forgery, construct fetch origins with `rurl`, and return richly
+typed, vectorized decisions with per-rule match metadata.
+
+robotstxtr is an independent project. It is not affiliated with,
+endorsed by or sponsored by Google, Microsoft, Yandex, OpenAI, Anthropic
+or any other company whose crawlers or software it names.
 
 ## Installation
 
@@ -55,7 +57,8 @@ Install the released version from CRAN:
 install.packages("robotstxtr")
 ```
 
-Or the development version from r-universe:
+To try a fix or a feature before its release, install the development
+version from r-universe:
 
 ``` r
 install.packages(
@@ -148,10 +151,52 @@ explicit evidence.
 
 The profile is deliberately named `google-parser-compatible`. It
 describes the pinned parser plus conservative structural checks, not
-universal crawler or RFC 9309 validity. Validation reports file syntax
-and structure only: it does not answer whether a particular URL is
-allowed, infer whether rules match the webmaster’s intent, or fetch and
-check remote sitemap resources.
+universal crawler or RFC 9309 validity. Validation reports faults in the
+file, and rules that a crawler reads in another way than they seem to
+say: it does not answer whether a particular URL is allowed, infer
+whether rules match the webmaster’s intent, or fetch and check remote
+sitemap resources.
+
+## What a file says, and what changed
+
+`robots_parse_text()` lists the groups, rules, `Sitemap` lines and
+`Crawl-delay` values of a file you hold, with line numbers, as Google,
+Bing or Yandex reads it:
+
+``` r
+robots_parse_text(robots)$rules
+robots_parse_text(robots, reader = "bing")$rules
+```
+
+`robots_ai_crawlers_v1()` (experimental) reports what the file says to
+each name on a list of AI crawlers: whether it names the crawler, which
+group applies, and whether the crawler may fetch the paths you give:
+
+``` r
+report <- robots_ai_crawlers_v1(robots, c("/", "/private/report"))
+report$coverage[c("vendor", "token", "path", "named", "url_decision")]
+```
+
+`robots_compare_documents()` compares files: by their bytes, by their
+rules, and by what each reader decides for a crawler.
+
+``` r
+changes <- robots_compare_documents(
+  data.frame(
+    document_id = c("before", "after"),
+    order = 1:2,
+    text = c(robots, "user-agent: *\ndisallow: /\n")
+  ),
+  tokens = "mybot",
+  urls = "/private/public",
+  derive_probes = FALSE
+)
+changes$rule_changes[c("to_reader", "change", "type")]
+changes$decision_changes[c("to_reader", "from_url_decision", "to_url_decision")]
+```
+
+`robots_compare_fetches()` compares what a site answers to different
+addresses and HTTP user agents.
 
 ## Engine-aware contract
 

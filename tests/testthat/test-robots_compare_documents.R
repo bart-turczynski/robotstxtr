@@ -622,6 +622,35 @@ test_that("A, B, C, A returns as a body, and one rule returns alone", {
   }
 })
 
+test_that("a rule's return is told for each version that has a row", {
+  local_no_fetch()
+  rule <- function(x) paste0("User-agent: *\n", paste0("Disallow: /", x, "\n",
+                                                       collapse = ""))
+  docs <- data.frame(
+    document_id = sprintf("v%d", 1:6), order = 1:6,
+    text = c(rule(c("r", "s")), rule("b"), rule(c("r", "c")), rule("d"),
+             rule("s"), rule("r")),
+    capture_state = c(rep("complete", 3L), "incomplete", rep("complete", 2L)),
+    stringsAsFactors = FALSE
+  )
+  # Two pairs end at the third version: both rows have its verdict.
+  pairs <- data.frame(
+    from_document_id = c("v2", "v1", "v3", "v5"),
+    to_document_id = c("v3", "v3", "v5", "v6")
+  )
+  cmp <- robots_compare_documents(
+    docs, tokens = "ExampleBot", readers = "google", pairs = pairs
+  )
+  rc <- cmp$rule_changes
+  rc <- rc[rc$change == "added", ]
+  expect_identical(
+    paste(rc$from_document_id, rc$to_document_id, as_text(rc$value_raw),
+          rc$returning),
+    c("v2 v3 /r TRUE", "v2 v3 /c FALSE", "v1 v3 /c FALSE",
+      "v3 v5 /s uncertain", "v5 v6 /r TRUE")
+  )
+})
+
 test_that("derived probes show slash-boundary and relocation changes", {
   local_no_fetch()
   readers <- c("google", "bing", "yandex")

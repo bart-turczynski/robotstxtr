@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2026-12-31.3`
+- Schema revision: `2027-01-01.1`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -160,6 +160,11 @@ Schema revision `2026-12-31.3` (#245) adds two readings to `variant_points`,
 readings of `tie` where three rules or more tie (`rfc9309-matcher.md` sections
 4.2, 4.4 and 4.6). `rfc9309_basis` is weaker on some rows. No decision, column,
 type or order changed.
+
+Schema revision `2027-01-01.1` (#265, #268) takes tickets, test hosts and internal
+documents out of the published texts: the reader notes and their sources, the preset
+behaviors, the capability notes and a `claude` tier's evidence. No column that repeats
+an input carries its names. No decision, column, type or order changed.
 
 ## Redirect limit and connect timeout
 

@@ -7,7 +7,10 @@
 # returns the make_source_result() shape the rest of the package reads. It
 # owns four things:
 #
-# 1. The policy: one ssrf_policy() per origin, built by acquire_policy().
+# 1. The policy: one ssrf_policy() for every origin of a call, built by
+#    acquire_policy(). It is a plain value that depends on the call's settings
+#    alone. What belongs to one chain (its clock, its hop count) is in the
+#    chain's own bindings.
 # 2. The hop loop: prepare, fetch, then robotstxtr's own redirect rules (a
 #    missing Location, the loop check, the redirect budget, a Location
 #    with an empty authority) and classify_status() on the final response.
@@ -109,8 +112,10 @@ acquire_total_timeout <- function(timeout) {
 acquire_max_header_bytes <- 65536L
 acquire_max_header_fields <- 256L
 
-# The policy for one origin's chain, from the fetch settings
-# (R/fetch-settings.R).
+# The policy for the chains of one call, from its fetch settings
+# (R/fetch-settings.R), checked to be complete first. ssrfr checks each of the
+# 65,535 ports one by one, which takes far longer than the rest of a fetch on
+# this side, so a caller with several origins builds it once (#269).
 #
 # - `max_redirects` is the budget plus one, so the first 3xx past the budget
 #   (the sixth by default) comes back as a response and robotstxtr records it
@@ -140,6 +145,7 @@ acquire_max_header_fields <- 256L
 #   it (ADR 0001 section 3, ROBO-lwdxzdhw). Every other ssrfr check still
 #   applies. Under "strict" the downgrade stays refused.
 acquire_policy <- function(settings) {
+  check_fetch_settings(settings)
   args <- list(
     allow_ports = 1:65535,
     # A double sum: `redirect_limit` may be the largest integer.
@@ -440,9 +446,11 @@ acquire_loop_result <- function(location, status, redirect_count,
 # not on where the redirects lead. `settings` is the call's fetch settings
 # (R/fetch-settings.R), checked to be complete before anything else happens.
 # `budget` is NULL (no request budget) or the environment
-# acquire_fetch_budgeted() reads.
+# acquire_fetch_budgeted() reads. `policy` is acquire_policy()'s for these
+# same `settings`, from a caller that fetches more than one URL under them.
 acquire_robots <- function(robots_url, settings, budget = NULL,
-                           capture = NULL, source_id = NULL) {
+                           capture = NULL, source_id = NULL,
+                           policy = acquire_policy(settings)) {
   check_fetch_settings(settings)
   if (!is.null(capture)) {
     capture_write(capture, {
@@ -451,7 +459,6 @@ acquire_robots <- function(robots_url, settings, budget = NULL,
       capture$remaining <- budget$remaining
     })
   }
-  policy <- acquire_policy(settings)
   result <- acquire_chain(
     robots_url, policy, settings[["max_bytes"]], budget, capture,
     settings[["redirect_limit"]]

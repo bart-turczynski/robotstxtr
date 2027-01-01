@@ -597,7 +597,7 @@ cpp11::writable::list robotstxtr_rfc9309_match_(
     out_work[i] = spent;
   }
 
-  using cpp11::literals::operator"" _nm;
+  using cpp11::literals::operator""_nm;
   return cpp11::writable::list(
       {"row"_nm = out_row, "rule"_nm = out_rule,
        "literal"_nm = out_count[0], "consumed"_nm = out_count[1],

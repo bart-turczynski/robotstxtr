@@ -28,7 +28,8 @@ robots_compare_documents(
 (unique, no \code{NA}) and exactly one source of \code{file} (a path), \code{body} (a
 list column of raw vectors), \code{text} (character) or \code{url} (fetched
 through \code{\link[=robots_compare_fetches]{robots_compare_fetches()}} only when \code{max_requests > 0}).
-Optional: \code{comparison_set} (documents are paired only within a set),
+Optional: \code{comparison_set} (documents are paired only within a set,
+unless \code{pairs} says otherwise),
 \code{order} (numeric or \code{POSIXct}, the version order within a set and
 scope), \code{observed_at}, \code{scheme}, \code{host}, \code{port} (the scope),
 \code{capture_state} (\code{complete}, \code{truncated}, \code{unknown}; a \code{file} row
@@ -58,7 +59,11 @@ never capped.}
 \code{to_document_id}, with optional \code{from_reader} and \code{to_reader} (requested
 readers or \code{NA}). \code{NULL} pairs each document with the next by \code{order}
 within its comparison set and scope, under each reader against itself;
-a missing or tied \code{order} there aborts.}
+a missing or tied \code{order} there aborts. Pairs you give may also cross
+sets and scopes. Use plain id columns with one value per row, never
+lists or matrices. Match \code{document_id} exactly, numbers with numbers
+(integer or double) and text with text. Factors and dates count as text.
+For \code{integer64} ids, load \code{bit64} and use \code{integer64} in all three columns.}
 
 \item{derive_probes}{A single \code{TRUE} or \code{FALSE}: derive probes from every
 rule value in the Google views, and in \code{claude}'s decoded views, on
@@ -129,7 +134,7 @@ filled on fetched \code{url} rows: \code{robots_url}, \code{http_user_agent},
 \item \code{readers}, one row per reader: \code{reader}, \code{backend}, \code{revision},
 \code{availability}, the capabilities \code{decisions}, \code{selected_group},
 \code{rules}, \code{groups}, \code{other_lines} and \code{diagnostics} (each
-\code{"available"}, \code{"limited"} or \code{"not_available: <ticket>"}), \code{note}
+\code{"available"}, \code{"limited"} or \code{"not_available: <reason>"}), \code{note}
 (why a capability is limited) and \code{fidelity_note} (known gaps
 against the live engine).
 \item \code{pairs}, one row per document pair: \code{pair_id}, \code{from_document_id},
@@ -275,11 +280,11 @@ over 512,000 bytes, a 206 reads the partial-response policy, a stored
 as a 200.
 
 \strong{Cell columns.} \code{reader_status} is \code{"available"} where the reader
-decided the cell, \code{"not_available: <ticket>"} where it cannot (an
+decided the cell, \code{"not_available: <reason>"} where it cannot (an
 unregistered matcher) and \code{"not_evaluated"} where the evidence left it
 undecided (\code{reason} says why). \code{bing} and \code{yandex} decide every token
 in RFC 9309's identifier grammar: their recorded profile tokens as
-observed, any other by the core's generic mode, labeled
+observed, any other by a generic mode, labeled
 \code{project_behavior} in \code{group_selection_provenance}.
 \code{matched_rule_value_raw} holds the matched rule's bytes as the
 \code{bing}, \code{yandex} and \code{rfc9309} matchers return them; for \code{google},
@@ -291,8 +296,8 @@ every inventory group whose \code{group_key} holds the ASCII-lowercased
 \code{group_token} (own, parent or \code{*}), merged in line order, empty
 without a group (a status cell, a \code{claude} cell refused for its size);
 for \code{bing} and \code{yandex}, the lines of every group of their parse
-inventories that the core's selection used for the token (as
-\code{Policy::EvaluateToken} reports it, never re-derived from \code{group_key}),
+inventories that the matcher's selection used for the token (as the
+matcher reports it, never derived again from \code{group_key}),
 merged in line order, empty without a group; and
 \code{"not_available: reserved"} for \code{rfc9309}. A cell either
 side cannot supply is never compared, and never filled from the other
@@ -314,7 +319,7 @@ bytes, and a derived probe from it has \code{source_reader_view}
 view of a document only where its cells are evaluated: where they read
 \code{"not_evaluated"} (a cut short of the window, a stored 206) the
 document is declined, with no row and no rules comparison. The \code{bing}
-reader reads its core's own parse inventory, over the complete lines of
+reader reads its matcher's own parse inventory, over the complete lines of
 the first 512,000 bytes and grouped by Bing's rules, not Google's: a rule
 before the first group is listed with \code{group_id} and \code{group_key} \code{NA},
 and \code{value_matched} is the value with
@@ -333,8 +338,8 @@ It too has a view only where its cells are evaluated, so every
 fetched response, or text given with an \code{http_status}, is declined (Bing
 documents no status policy), as is a body its parser refuses at a parse
 limit. The \code{yandex} reader
-reads its core's own parse inventory (\code{reader_view} \code{"yandex"},
-\code{Policy::parsed()}), grouped by Yandex's rules, not Google's, with
+reads its matcher's own parse inventory (\code{reader_view} \code{"yandex"}),
+grouped by Yandex's rules, not Google's, with
 \code{value_matched} holding the exact bytes matched; it too has a view only
 where its cells are evaluated, so not for a fetched 203 or 206. A
 reader with no inventory (\code{rfc9309},
@@ -439,7 +444,7 @@ the source repository, \url{https://gitlab.com/bart-turczynski/robotstxtr}.
 \details{
 Readers are this package's backends, not the live engines: the \code{readers}
 table's \code{fidelity_note} names each one's known gaps, and a column a
-reader cannot supply reads \code{"not_available: <ticket>"}, never
+reader cannot supply reads \code{"not_available: <reason>"}, never
 another reader's value. Today every \code{rfc9309} column but its decisions
 reads \code{"not_available: reserved"}.
 

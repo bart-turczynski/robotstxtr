@@ -100,12 +100,13 @@
 robots_inspect_user_agents <- function(robots_txt, backend = "google",
                                        source_id = "supplied",
                                        extra_crawlers = NULL) {
-  validate_source_id(source_id)
+  source_id <- validate_source_id(source_id)
   if (!is_one_string(backend) ||
         !backend %in% c("google", "bing", "yandex", "rfc9309")) {
     robots_abort("`backend` must be google, bing, yandex, or rfc9309.",
                  "robotstxtr_invalid_matcher_backend")
   }
+  backend <- bare_strings(backend)
   extra <- validate_extra_crawlers(extra_crawlers)
   body <- validation_body_bytes(robots_txt)
   reading <- google_body_reading(body, all = TRUE)

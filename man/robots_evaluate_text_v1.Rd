@@ -52,7 +52,7 @@ other ruleset, is not a prediction of the named crawler. The
 \code{"yandex"} and \code{"bing"} backends decide their recorded profiles,
 published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles}, as recorded, and any
-other token by the cores' generic token mode, labeled
+other token by a generic mode, labeled
 \code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
 up front. Under
 \code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out, and
@@ -84,8 +84,7 @@ engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
 Responses API \code{web_search}), \code{"claude"} (Claude-User, Claude API
 \code{web_fetch}) or \code{"gemini"} (GoogleAgent-URLContext, Gemini API
 \code{url_context}), which also fix the URL steps and the status and size
-cells. It replaces the unreleased \code{preset}. See
-\link{robots_evaluation_details}.}
+cells. See \link{robots_evaluation_details}.}
 
 \item{url_steps}{Experimental. \code{NULL} (the default) for the reader's own
 URL steps, or a character vector of step names from
@@ -137,12 +136,26 @@ on, and where that is written down.
 \item \code{http_user_agent}, \code{acquisition_timeout_seconds},
 \code{acquisition_connect_timeout_seconds} and \code{acquisition_max_bytes}: the
 header and the limits of the fetch, \code{NA} for a supplied body.
-\item \code{https_downgrade_guard}: whether the fetch refused a redirect from
-\code{https} to \code{http}.
+\item \code{https_downgrade_guard}: whether a redirect from \code{https} to \code{http} was to
+be refused, not whether one was met.
 }
 
-\code{evidence} has one row per source, with these columns among others:
+\code{evidence} has one row per source. Besides the settings above, it holds:
 \itemize{
+\item \code{source_id}, \code{source_kind}: the source that \code{results} names, and
+\code{"fetched"} or \code{"supplied"}.
+\item \code{effective_url}, \code{final_http_status}, \code{redirect_count}, \code{redirect_hops},
+\code{terminal_redirect_reason}: where the fetch ended, after which redirects,
+and why it followed no more.
+\item \code{evidence_status}: what kind of evidence the fetch gave, which the ruleset
+turns into a policy.
+\item \code{transport_error_kind}, \code{safety_block_reason}: the connection's failure,
+and why the guard refused an address.
+\item \code{termination_reason}, \code{body_truncated}: \code{"ceiling"} where the body was cut
+at \code{max_bytes}, and whether it was cut.
+\item \code{redirect_limit}, \code{safety_level}, \code{fetch_allow_ranges}: the settings used.
+\item \code{error_stage}, \code{error_class}, \code{error_message}: an error, as in \code{results}.
+\item \code{body}: the bytes, as a raw vector.
 \item \code{requested_url} and \code{location_header}: the URL asked for, and the
 \code{Location} of a redirect at which the fetch ended.
 \item \code{body_present}, \code{observed_bytes} and \code{stored_bytes}: whether a body was
@@ -163,8 +176,8 @@ repository, \url{https://gitlab.com/bart-turczynski/robotstxtr}.
 \section{A crawler that no group names}{
 
 The catch-all group of a robots.txt file is \verb{User-agent: *}.
-\code{catch_all = TRUE} (since schema revision \code{2026-12-25.2}) asks what a
-crawler may do when no group in the file names it. The \code{*} groups decide,
+\code{catch_all = TRUE} asks what a crawler may do when no group in the file names
+it. The \code{*} groups decide,
 and without one the file's rules allow everything. The engine's size limit
 and its answer to a failed fetch still apply. Leave
 \code{robots_product_token} out, or \code{NULL}. A group that the engine reads as
@@ -239,8 +252,8 @@ outside the identifier rule, which is refused as input before it gets there
 
 \section{Experimental URL steps}{
 
-\code{url_steps} (since schema revision \code{2026-12-03.1},
-\code{design/adr/0003-url-readings-and-step-layer.md}) is a research tool for
+\code{url_steps} (\code{design/adr/0003-url-readings-and-step-layer.md}) is a
+research tool for
 learning how crawlers read URLs, not a measured reader surface, and may
 change. It replaces the URL steps of any reader, or of the call without
 one, with steps named from one catalog, published in catalog order as

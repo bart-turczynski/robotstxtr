@@ -13,9 +13,8 @@ package, the faithful Google robots.txt matcher:
   src/reporting_robots.h
 
   Immediate source: https://gitlab.com/bart-turczynski/robotstxt-cpp
-                    (private repository; the pinned commit is the durable
-                    identifier)
-  Pinned commit:    1cb8b047d81dfa0e9c1a1549b269fb5f196756c9
+                    (the pinned commit is the durable identifier)
+  Pinned commit:    be1f9678e2f6054d2fe55020cf50431fdc5684e5
 
   Upstream baseline: https://github.com/google/robotstxt
   Pinned commit:     22b355ff855419e6a3ff8ff09c0ad7fdb17116f9

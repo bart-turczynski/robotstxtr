@@ -86,7 +86,18 @@ both was not tested, and there the package infers Google-Extended. So
 its groups are those of Google-Extended. `named` stays literal: it says whether
 the file holds this name. `agent_family_partial` never asks for it.
 
+## ChatGPT-User
+
+It followed only a group naming OAI-SearchBot, and neither a group naming
+itself nor `*` ([ai-reader-validation-rules.md](ai-reader-validation-rules.md)).
+So `robots_ai_crawlers_v1()` takes its decisions from the `chatgpt` reader, and
+its groups are those of OAI-SearchBot, or none.
+
 ## Not modeled
+
+`Claude-User` obeys its own group, else `*`, so the report reads it as it reads
+the other names. What else the `claude` reader knows of it, its size limit and
+its changes to a URL, is not in the report; the help page points to that reader.
 
 Three companies document a fallback before `*` when a file does not name the
 crawler: Applebot follows Googlebot's instructions, Amzn-SearchBot the rules

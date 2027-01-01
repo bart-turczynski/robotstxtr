@@ -158,12 +158,12 @@
 #'   "my-bot"
 #' )
 #'
-#' \dontrun{
-#' # A live fetch of https://example.com/robots.txt, then matching.
-#' allowed_by_robots_url(
-#'   c("https://example.com/page", "https://example.com/private"),
-#'   "my-bot"
-#' )
+#' if (interactive()) {
+#'   # A live fetch of https://example.com/robots.txt, then matching.
+#'   allowed_by_robots_url(
+#'     c("https://example.com/page", "https://example.com/private"),
+#'     "my-bot"
+#'   )
 #' }
 #'
 #' @seealso [allowed_by_robots_text()] to match a supplied body without HTTP,
@@ -211,7 +211,7 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   fetched <- fetch_sources(origin, eligible, settings)
   robots <- fetched$robots
   followed <- if (destination_robots) {
-    destination_follow_ups(robots, fetched$results, settings)
+    destination_follow_ups(robots, fetched$results, settings, fetched$policy)
   }
   columns <- fetched$columns
 
