@@ -501,8 +501,10 @@ test_that("rows on what crawlers may do stand beside the text's own row", {
     "User-agent: OAI-SearchBot", "Disallow: /", "",
     "User-agent: GPTBot", "Allow: /", "Disallow: /[0-9]+/"
   ))
-  one <- function(code) rows[rows$code == code, ]
-  expect_identical(anyDuplicated(rows$code), 0L)
+  one <- function(code) {
+    expect_identical(sum(rows$code == code), 1L, info = code)
+    rows[rows$code == code, ]
+  }
   expect_identical(one("cloudflare_managed_text")$line, 1L)
   expect_match(one("search_crawlers_blocked")$message, "^Googlebot cannot ")
   # The marked group blocks GPTBot, and the site's own group lets it in.
@@ -514,4 +516,20 @@ test_that("rows on what crawlers may do stand beside the text's own row", {
   expect_identical(one("user_agent_repeated_group")$line, site)
   expect_identical(one("disallow_tied_by_allow")$line, marked + 1L)
   expect_identical(one("rule_regular_expression")$line, site + 2L)
+})
+
+test_that("no row says all is well beside a tie among the site's own rules", {
+  calm <- "Nothing needs to change here"
+  site <- c("User-agent: *", "Disallow: /a", "Disallow: /b")
+  other <- c("", "User-agent: CCBot", "Disallow: /q", "Allow: /q")
+  rows <- cf_rows(c(cf_block, site, "Allow: /a"))
+  expect_true("disallow_tied_by_allow" %in% rows$code)
+  expect_match(rows$message[rows$code == "user_agent_repeated_group"],
+               "merge the two groups.", fixed = TRUE)
+  expect_no_match(rows$message, calm, fixed = TRUE)
+  # A tie in another group, or an Allow that ties nothing, is no reason.
+  for (more in list(character(), "Allow: /a/b", other)) {
+    rows <- cf_rows(c(cf_block, site, more), "user_agent_repeated_group")
+    expect_match(rows$message[[1L]], calm, fixed = TRUE)
+  }
 })

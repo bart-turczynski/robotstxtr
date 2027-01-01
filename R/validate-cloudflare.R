@@ -122,6 +122,12 @@ cloudflare_pair <- function(marked, own) {
         marked$line, blocked[[1L]]
       ))
     }
+    # An Allow of the site's own that ties one of these rules has a row that
+    # says the Disallow never applies. Don't say beside it that all is well.
+    if (any(own$value[own$type == "disallow"] %in%
+              own$value[own$type == "allow"])) {
+      return(NULL)
+    }
     return(sprintf(paste(
       "Nothing needs to change here: `Allow: /` on line %d cancels none of the",
       "site's own rules."
