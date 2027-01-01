@@ -351,14 +351,15 @@ test_that("a Location refused by curl remains a transport failure", {
 })
 
 test_that("an interim Location that differs is passed over or refused", {
-  # Up to 8.16, libcurl hands over both header blocks, and the final Location
-  # is followed. From 8.17.0 it refuses that one as a second Location. ssrfr
+  # libcurl hands over both header blocks, and the final Location is followed.
+  # From 8.17.0 until 8.24.0 it refuses that one as a second Location. ssrfr
   # reports that as a transport check: its "location" is for two in one header.
   both <- move_to("/next")
   both$head <- c(charToRaw("HTTP/1.1 103 Early\r\nLocation: /early\r\n\r\n"),
                  both$head)
   linked <- sub("[^0-9.].*$", "", curl::curl_version()$version)
-  refused <- package_version(linked) >= "8.17.0"
+  linked <- package_version(linked)
+  refused <- linked >= "8.17.0" && linked < "8.24.0"
   n <- if (refused) 1L else 2L
   x <- paired(list(both, exchange())[seq_len(n)], prepares = n, fetches = n)
   expect_identical(x$result$robots$fetch_outcome,
