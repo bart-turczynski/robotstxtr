@@ -22,6 +22,7 @@
 #' Document validation: [robots_validate_text()], [robots_validate_url()],
 #' [robots_validate_full()].
 #' Result inspection: [robots_body()], [as_legacy_robots_decisions_v1()].
+#' AI crawler report: [robots_ai_crawlers_v1()].
 #'
 #' @examples
 #' # A short offline tour; no call below performs a network request.

@@ -151,10 +151,52 @@ explicit evidence.
 
 The profile is deliberately named `google-parser-compatible`. It
 describes the pinned parser plus conservative structural checks, not
-universal crawler or RFC 9309 validity. Validation reports file syntax
-and structure only: it does not answer whether a particular URL is
-allowed, infer whether rules match the webmaster’s intent, or fetch and
-check remote sitemap resources.
+universal crawler or RFC 9309 validity. Validation reports faults in the
+file, and rules that a crawler reads in another way than they seem to
+say: it does not answer whether a particular URL is allowed, infer
+whether rules match the webmaster’s intent, or fetch and check remote
+sitemap resources.
+
+## What a file says, and what changed
+
+`robots_parse_text()` lists the groups, rules, `Sitemap` lines and
+`Crawl-delay` values of a file you hold, with line numbers, as Google,
+Bing or Yandex reads it:
+
+``` r
+robots_parse_text(robots)$rules
+robots_parse_text(robots, reader = "bing")$rules
+```
+
+`robots_ai_crawlers_v1()` (experimental) reports what the file says to
+each name on a list of AI crawlers: whether it names the crawler, which
+group applies, and whether the crawler may fetch the paths you give:
+
+``` r
+report <- robots_ai_crawlers_v1(robots, c("/", "/private/report"))
+report$coverage[c("vendor", "token", "path", "named", "url_decision")]
+```
+
+`robots_compare_documents()` compares files: by their bytes, by their
+rules, and by what each reader decides for a crawler.
+
+``` r
+changes <- robots_compare_documents(
+  data.frame(
+    document_id = c("before", "after"),
+    order = 1:2,
+    text = c(robots, "user-agent: *\ndisallow: /\n")
+  ),
+  tokens = "mybot",
+  urls = "/private/public",
+  derive_probes = FALSE
+)
+changes$rule_changes[c("to_reader", "change", "type")]
+changes$decision_changes[c("to_reader", "from_url_decision", "to_url_decision")]
+```
+
+`robots_compare_fetches()` compares what a site answers to different
+addresses and HTTP user agents.
 
 ## Engine-aware contract
 

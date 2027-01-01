@@ -67,6 +67,7 @@ Document comparison: \code{\link[=robots_compare_documents]{robots_compare_docum
 Document validation: \code{\link[=robots_validate_text]{robots_validate_text()}}, \code{\link[=robots_validate_url]{robots_validate_url()}},
 \code{\link[=robots_validate_full]{robots_validate_full()}}.
 Result inspection: \code{\link[=robots_body]{robots_body()}}, \code{\link[=as_legacy_robots_decisions_v1]{as_legacy_robots_decisions_v1()}}.
+AI crawler report: \code{\link[=robots_ai_crawlers_v1]{robots_ai_crawlers_v1()}}.
 }
 \author{
 \strong{Maintainer}: Bart Turczynski \email{bartek@turczynski.pl} (\href{https://orcid.org/0000-0002-8788-7980}{ORCID}) [copyright holder]
