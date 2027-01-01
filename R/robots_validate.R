@@ -598,7 +598,9 @@ NULL
 #'     A \code{$} before a pattern's end; it matches a literal \code{$}. \cr
 #'   \code{rule_inner_whitespace} \tab warning \tab
 #'     A pattern holds a space, tab, vertical tab or form feed; crawlers
-#'     request URLs with it percent-encoded, so the rule never matches. \cr
+#'     request URLs with it percent-encoded, so the rule never matches. Of a
+#'     rule that lists paths (\code{/a/, /b/}), the row says to write one line
+#'     for each. \cr
 #'   \code{rule_dot_segment} \tab warning \tab
 #'     A pattern holds a \code{.} or \code{..} path segment, after a
 #'     \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
@@ -16193,6 +16195,49 @@ rule_value_diagnostics <- function(value, written = charToRaw(value)) {
     found[[length(found) + 1L]] <- dot_segment
   }
   found
+}
+
+# The paths a rule `value` lists, apart by white space (`/a/, /b/`, `/a/ /b/`;
+# #267), each without a `,` or `;` at its start or end; none where it may hold
+# something else, as a part that does not start with `/` or `*` shows
+# (`/my folder/`).
+rule_several_paths <- function(value) {
+  parts <- strsplit(value, "[\t\v\f ]+", useBytes = TRUE)[[1L]]
+  parts <- sub("^[,;]+", "", parts, useBytes = TRUE)
+  parts <- sub("[,;]+$", "", parts, useBytes = TRUE)
+  parts <- unique(parts[nzchar(parts)])
+  lists <- length(parts) > 1L && all(grepl("^[/*]", parts, useBytes = TRUE))
+  if (lists) parts else character()
+}
+
+# Whether a `,` or `;` in the rule `value` may as well be part of a path: one
+# before a `/` with no space between (`/a,/b /c`), or one in a query.
+rule_paths_unclear <- function(value) {
+  grepl("[,;]/|[?][^\t\v\f ]*[,;]", value, useBytes = TRUE)
+}
+
+# The rule_inner_whitespace message of a rule that lists `paths`: one line for
+# each. The lines are written out where each path is one a crawler can send and
+# not the whole site, which a slip of a space can name (`/ /b/`), and with
+# `write`: where it is clear how to split the value, and the file has room.
+rule_several_paths_message <- function(type, paths, write) {
+  key <- if (type == "allow") "Allow: " else "Disallow: "
+  whole <- grepl("^[/*]+[$]?$", paths, useBytes = TRUE)
+  lines <- if (write && !any(whole) &&
+                 all(vapply(paths, rule_value_sendable, NA))) {
+    paste0(" in its place: ", several_shown(paste0(key, paths)))
+  } else {
+    " you mean"
+  }
+  sprintf(paste0("One rule holds one path. This one lists several, apart by ",
+                 "white space, so it matches no URL that crawlers send. ",
+                 "Write one line for each path%s."), lines)
+}
+
+# `x` in backticks, all of it up to a limit no list of paths comes near.
+several_shown <- function(x, cap = 25L) {
+  joined_and(sprintf("`%s`", x[seq_len(min(cap, length(x)))]),
+             max(0L, length(x) - cap))
 }
 
 # The rule_missing_leading_slash message, naming an invisible character the

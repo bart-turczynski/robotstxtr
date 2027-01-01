@@ -290,3 +290,50 @@ test_that("a value that may be no path gets no path to write", {
     expect_no_match(row$message, "If you meant", fixed = TRUE, info = value)
   }
 })
+
+test_that("a rule that lists paths says to write one line for each (#267)", {
+  code <- "rule_inner_whitespace"
+  said <- function(rule) {
+    vu_check(paste0("User-agent: *\n", rule, "\n"), code, 2L)$message
+  }
+  for (by in c(", ", " ", "\t", "; ", " , ")) {
+    rule <- sprintf("Disallow: /cgi-bin/%s/images/", by)
+    expect_identical(said(rule), paste(
+      "One rule holds one path. This one lists several, apart by white",
+      "space, so it matches no URL that crawlers send. Write one line for each",
+      "path in its place: `Disallow: /cgi-bin/` and `Disallow: /images/`."
+    ), info = rule)
+    adv_none(c("User-agent: *", rule, "Disallow: /tmp/"), code)
+  }
+  expect_match(said("Allow: /a/, /b.html, /*.pdf$"),
+               "`Allow: /a/`, `Allow: /b.html` and `Allow: /*.pdf$`.",
+               fixed = TRUE)
+  adv_none(c("User-agent: *", "Disallow: /", "Allow: /a/ /b/"), code)
+
+  # No line that closes the site, nor one that never matches, nor a guess at a
+  # comma that may be part of a path.
+  for (rule in c("Disallow: / /tmp/", "Disallow: /tmp/ *",
+                 "Disallow: /a|b /c", "Disallow: /a/, /b/,/c/",
+                 "Allow: /compare?items=/a,/private /public",
+                 "Allow: /compare?items=a, /public")) {
+    expect_match(said(rule), "Write one line for each path you mean.",
+                 fixed = TRUE, info = rule)
+  }
+  # A space in a name is no list.
+  for (rule in c("Disallow: /my folder/", "Disallow: /my folder/ /b/",
+                 "Disallow: /a /a")) {
+    expect_match(said(rule), "a space is %20", fixed = TRUE, info = rule)
+  }
+})
+
+test_that("lines for listed paths are written only where they fit (#267)", {
+  file <- "User-agent: *\nDisallow: /x *.js$\n"
+  said <- function(size) {
+    body <- paste0(file, "#", strrep("x", size - nchar(file) - 1L))
+    vu_check(body, "rule_inner_whitespace", 2L)$message
+  }
+  expect_match(said(499000L), "`Disallow: /x` and `Disallow: *.js$`.",
+               fixed = TRUE)
+  expect_match(said(499995L), "Write one line for each path you mean.",
+               fixed = TRUE)
+})

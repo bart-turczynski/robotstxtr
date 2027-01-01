@@ -571,6 +571,14 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
+  # Whether the file has room for the lines the rules that list paths ask for.
+  later("several_fit", {
+    rules <- parsed$value[parsed$type %in% c("allow", "disallow")]
+    paths <- lapply(grep("[\t\v\f ]/", rules, value = TRUE, useBytes = TRUE),
+                    rule_several_paths)
+    lines_fit_size_limits(length(doc$stored_bytes), bytes = 10 +
+                            nchar(as.character(unlist(paths)), "bytes"))
+  })
   later("ordinary_rule", validation_ordinary_rules(doc))
   loop
 }
@@ -995,7 +1003,8 @@ report_rule_value <- function(loop, at) {
 # unless it says otherwise, as the sitemap_cross_site note does
 # (ROBO-xhoqzawz). `full_url`: the message for a rule written as a full URL,
 # in place of the plain one. `missing_slash`: what the plain one adds
-# (rule_missing_slash_advice()).
+# (rule_missing_slash_advice()). A rule that lists paths, such as `/a/, /b/`,
+# has a message of its own (rule_several_paths()).
 report_value_findings <- function(loop, at, findings, full_url = NULL,
                                   missing_slash = NULL) {
   for (found in findings) {
@@ -1003,6 +1012,14 @@ report_value_findings <- function(loop, at, findings, full_url = NULL,
     if (identical(found$code, "rule_missing_leading_slash")) {
       message <- if (is.null(full_url)) paste0(message, missing_slash) else
         full_url
+    }
+    if (identical(found$code, "rule_inner_whitespace")) {
+      several <- rule_several_paths(at$value)
+      if (length(several) > 0L) {
+        message <- rule_several_paths_message(
+          at$type, several, loop$several_fit && !rule_paths_unclear(at$value)
+        )
+      }
     }
     if (found$code %in% rule_index_allow_codes) {
       message <- paste0(message, rule_index_allow_note(at$type, at$value))
