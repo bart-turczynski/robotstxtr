@@ -46,6 +46,8 @@
 
 * The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
 
+* Results take no row names from a named `url`: `results["home", "allowed"]` is now `NA`. Select a row by `input_id`, the position of its URL (#143).
+
 * Take columns by name, not by number: `body` in `$robots` moved from 14 to 32, and `matched_rule_value_raw` in v1 results from 34 to 47.
 
 * `rbind()` of a `$robots` table saved by 0.3.1 with a new one fails, since the new one has 18 more columns.
