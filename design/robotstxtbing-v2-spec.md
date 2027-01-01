@@ -1,33 +1,34 @@
 # robotstxtbing compatibility contract v2
 
-> **robotstxtr copy, pinned to robotstxt-cpp-bing commit `c924510`**
-> (`c9245103e4daf6604ab6c2752435112a3905c1c7`, the target of tag `0.5.0`).
+> **robotstxtr copy, pinned to robotstxt-cpp-bing commit `a873cbc`**
+> (`a873cbc5d80fd3f39c1cc162e5d6889c279760de`, the target of tag `0.6.0`).
 > Apart from this note, the file is byte-identical to
 > `design/robotstxtbing-v2-spec.md` at that commit (ROBO-wlhiavfz; resynced by
-> ROBO-jtsmzesl, ROBO-tteivedo, #86 and #129). The draft revision and evidence cutoff
-> below are upstream's; for the vendored payload,
+> ROBO-jtsmzesl, ROBO-tteivedo, #86, #129 and #203). The draft revision and evidence
+> cutoff below are upstream's; for the vendored payload,
 > `inst/vendor/robotstxtbing/MANIFEST.dcf`
-> (`SiblingSpecRevision: 2026-12-26.1`, `SiblingEvidenceCutoff: 2026-11-26`)
+> (`SiblingSpecRevision: 2027-01-01.1`, `SiblingEvidenceCutoff: 2026-11-26`)
 > is the release authority.
 >
-> robotstxtr vendors `robotstxtbing` 0.5.0 (tag object `14bcfdfa`, commit
-> `c924510`, the manifest's `PayloadCommit`), so the payload is the release
+> robotstxtr vendors `robotstxtbing` 0.6.0 (tag object `6d3c40f1`, commit
+> `a873cbc`, the manifest's `PayloadCommit`), so the payload is the release
 > this revision describes. The robotstxtr integration contract for it is
-> `design/robotstxtbing-integration-v6-spec.md`.
+> `design/robotstxtbing-integration-v7-spec.md`.
 
 - Status: **architecture approved; compatibility semantics remain
   evidence-gated**
 - Contract ID: `robotstxtbing.compatibility/v2`
-- Draft revision: `2026-12-26.1`
+- Draft revision: `2027-01-01.1`
 - Evidence cutoff: 2026-11-26
 - Supersedes: `robotstxtbing-v1-spec.md` from the pre-migration project history
 - Product-boundary decision: FP `BING-rvnkadzd`
 - Specification review and owner approval: FP `BING-jeeycsyh`
 - Standalone migration source: robotstxtr commit `e1a8b4edca67b769490e199275401c37b188a69c`
 - Migrated source SHA-256: `7878546ad241733240865b62130121957e865855ad1750acbacdbdfd09dc9130`
-- Releases (note dated 2026-12-26): `robotstxtbing` 0.1.0 shipped spec
+- Releases (note dated 2027-01-01): `robotstxtbing` 0.1.0 shipped spec
   revision `2026-07-23.1`; 0.2.0 shipped `2026-12-05.1`; 0.3.0 shipped
-  `2026-12-13.1`; 0.4.0 shipped `2026-12-24.1`; 0.5.0 ships `2026-12-26.1`
+  `2026-12-13.1`; 0.4.0 shipped `2026-12-24.1`; 0.5.0 shipped `2026-12-26.1`;
+  0.6.0 ships `2027-01-01.1`
 
 This document replaces the v1 draft as the approved architecture contract.
 V1 correctly protected the evidence boundary, but left engineering
@@ -303,6 +304,9 @@ class Policy {
   TokenEvaluationResult EvaluateToken(std::string_view product_token,
                                       std::string_view request_target) const;
 
+  // Added 2026-12-30 (robotstxtr#149); see that day's amendment below.
+  TokenEvaluator PrepareToken(std::string_view product_token) const;
+
   const std::vector<SitemapEntry>& sitemaps() const noexcept;
   const std::vector<CrawlDelayEntry>& crawl_delays() const noexcept;
 
@@ -353,6 +357,12 @@ assigned.
 > of the profile that decided, `TokenSelection::profile`; `inventory()` has no
 > rule row for a misspelled or colon-less access record. For a body with no
 > additional form a profile obeys (§9.2.4), both calls return the same object.
+> Since the amendments of 2026-12-30 (§9.2.4 and §9.3) the `bingbot` reading also
+> differs for an `AllowAITraining` line and for a bare `User-agent:` line that
+> ends a `*` group: the rules below such a line are orphans in it. Both calls may
+> return different objects with equal content when a bare `User-agent:` line ends
+> nothing. Since the amendment of 2027-01-01 (§9.2.4) a line such as
+> `Disallow /a:/b` is a rule with the value `/b` in both profile readings.
 
 > **Amendment 2026-12-04 (BING-wkcgovqr): the parse inventory.**
 > `Policy::inventory()` returns this library's own parse of the body, read off
@@ -451,6 +461,33 @@ assigned.
 > change: a `bingbot2` group keeps the key `bingbot2`. And section 10's
 > amendment of the same day gives the status `inert_member` to values holding
 > U+0110, U+2019 or U+20AC.
+
+> **Amendment 2026-12-30 (`robotstxtr#149`), released in 0.6.0: one token, many targets.**
+> `Policy::PrepareToken` picks the token's groups and compiles their rules once
+> and returns them as a value:
+>
+> ```cpp
+> class TokenEvaluator {
+>  public:
+>   // copy, move, assignment and destruction as for Policy, moves
+>   // value-preserving
+>   EvaluationResult Evaluate(std::string_view request_target) const;
+>   const TokenSelection* selection() const noexcept;
+> };
+> ```
+>
+> For every token and target, `Evaluate(target)` MUST equal the status and the
+> decision of `EvaluateToken(token, target)`, with section 13's precedence and a
+> work budget of its own per call (section 7). `selection()` MUST equal the
+> selection `EvaluateToken` reports for an evaluated target; it does not depend on
+> the target. It is null iff the token is outside RFC 9309's grammar, and every
+> `Evaluate` then returns `unsupported_profile`. The evaluator retains no caller
+> view, shares the policy's storage and may outlive the policy. `Evaluate` changes
+> no state, so concurrent calls are data-race free and a caller may stop between
+> any two. An evaluator needs memory of `O(sum of its pattern bytes + rule count +
+> selected User-agent lines)`. The addition is `project_behavior` and changes no
+> result of the older functions. It is a new public function, so under section 5
+> the next release carries a new contract revision; this amendment makes no bump.
 
 ### 6.3 Evaluation result
 
@@ -626,9 +663,11 @@ plus one, summed before any rule was evaluated, is withdrawn, and with it the
 claim that the public outcome is invariant under safe matcher optimizations.
 
 The budget counts byte comparisons only. Pattern compilation, the length
-checks made before a comparison, and rules made only of `*` and a terminal `$`
-are not charged. That uncharged work is bounded by the parse limits instead, at
-`O(sum of candidate pattern bytes + candidate rule count)` per evaluation.
+checks made before a comparison, rules made only of `*` and a terminal `$`, and
+the comparison for the second value of an index `Allow` (section 10, amendment
+of 2026-12-31) are not charged. That uncharged work is bounded by the parse limits instead, at
+`O(sum of candidate pattern bytes + candidate rule count)` per evaluation. A
+`TokenEvaluator` compiles once, when it is made, under the same bound.
 
 Candidate membership is determined by the selected frozen semantic-profile
 revision: group selection, record eligibility, and active pattern primitives
@@ -864,11 +903,13 @@ effect of its own.
 `bingbot` and `adidxbot` profiles also obey the exact forms listed in
 §9.2.4, each only on the profile the tester was seen to obey it on. Everything
 above stands for every other name, for every other capitalization of those
-names, and for the generic token mode. Prefix and suffix matching stay out.
+names, and for the generic token mode. Prefix and suffix matching stay out, but for
+the one form of the amendment of 2027-01-01 in §9.2.4: an access name with a path
+after it, before the first colon.
 
 This project grammar deliberately does not accept arbitrary Unicode space,
-vertical whitespace, prefix/suffix field-name matching, multiple fields per
-line, or backslash escapes.
+vertical whitespace, prefix/suffix field-name matching (but for the form of the
+amendment just above), multiple fields per line, or backslash escapes.
 
 #### 9.2.1 Field-name tolerance in the Bing tester — evidenced lower bound
 
@@ -1130,6 +1171,47 @@ The exact line `User-agent Other` opens or joins a group. This does not
 introduce a general whitespace grammar. Bare and slashless cases stay
 unadopted. The five canonical colon-delimited names keep ASCII case folding.
 
+**Amendment 2026-12-30 (owner ruling of the same day; `robotstxtr#173`), released in
+0.6.0.** The
+`bingbot` profile also reads the exact name `AllowAITraining` as `Allow`. Only
+this capitalization counts. The `adidxbot` profile and the generic token mode
+still read an unknown field. Evidence: `allow-training` and
+`allow-training-outside` of `bingbot-directive-forms-v1`, the same on two dates
+(2026-12-28 and 2026-12-29). Under `Disallow: /`, the line `AllowAITraining: /t/`
+opens `/t/`, and `/outside` stays disallowed citing line 2. AdIdxBot and other
+capitalizations have not been asked.
+
+**Amendment 2027-01-01 (owner ruling of 2026-12-31; `robotstxtr#175`), released in
+0.6.0: a colon inside the path.** In `Disallow /ignored:/target` the first colon stands inside the path. By
+§9.2 the name is then `Disallow /ignored` and the value `/target`. Both named profiles
+now read such a line as an access rule with that value. The condition is that the name
+begins with one of these, directly followed by a space or a slash:
+
+- `Allow` or `Disallow`, in any capitalization;
+- a name the table above or the amendment of 2026-12-30 reads as `Allow` or
+  `Disallow`, in the spelling and for the profile given there.
+
+Nothing else of the name counts: not what follows the space or slash, and not how long
+it is. The value is that of any `Name: value` line, and everything that holds for a
+value holds for this one, its length in §10 included.
+
+| line | URL | result |
+| --- | --- | --- |
+| `Disallow /ignored:/target` | `/target` | disallow |
+| `Disallow /ignored:/target` | `/ignored:/target` | allow |
+| `Disallow /a:/b:/c` | `/b:/c` | disallow |
+| `Disallow /wiki/Special:Search` | `/wiki/Special:Search`, `/Search` | allow |
+| `Foobar /ignored:/target` | `/target` | allow |
+
+| what | label |
+| --- | --- |
+| the 34 units of `{bingbot,adidxbot}-colon-path-v1`: `*` groups and one unit in a group that names Bingbot, asked of Bingbot, and groups that name AdIdxBot | observed, Tester, two dates (2026-12-31 and 2027-01-01) |
+| a unit asked in one kind of group, in the others; every other value, such as an empty one, one with a wildcard (also as its first byte, which matches as §9.3 says), or an index page (§10); every other text before the colon, such as one without a leading slash or with a non-ASCII byte; other names and capitalizations than `Disallow`, `Allow` and `Disalow`; more than one space; that the line ends a run of stacked `User-agent` lines, and all else that grouping (§9.3) does with a rule | inferred |
+| a tab directly after the word; `User-agent`, `Sitemap` and `Crawl-delay` lines of this shape | not asked; an unknown field, as before |
+
+The Tester cites no line for an allow, so the reading of `Allow` rests on a contrast.
+The generic token mode still reads an unknown field.
+
 See the 2026-12-14 through 2026-12-16 entries in docs/DECISIONS.md.
 The Allow readings rest on contrasts with controls. Attribution of a
 winning Allow to its source line is library behavior. No release expectation
@@ -1161,7 +1243,8 @@ bump.
 Grouping starts, merges, and splits access groups on recognized User-agent,
 Allow, and Disallow records. Blank and comment-only records never affect
 grouping, and malformed records affect it only through the colon-less case of
-rule 2a. Recognized Sitemap and Crawl-delay records and unknown fields
+rule 2a and, as any other line does, by standing between a rule and the bare
+`User-agent:` line of rule 3a. Recognized Sitemap and Crawl-delay records and unknown fields
 cannot start, merge, or split a group, and cannot end a group that already holds
 a retained access record — but a Sitemap, Crawl-delay, or unknown record
 appearing between stacked User-agent records (after a User-agent, before this
@@ -1173,7 +1256,8 @@ cross-engine by Yandex. Blank and comment lines stay grouping-transparent (rule
 5). Of the malformed lines, only a colon-less one with a second token, led by
 `Crawl-delay` or by no directive name, ends the run (rule 2a, `BING-kjkthrqi`
 and `robotstxtr#76`, owner rulings 2026-12-03 and 2026-12-25); every other
-malformed line stays transparent.
+malformed line stays transparent, except between a rule and a bare `User-agent:`
+line (rule 3a).
 
 The state machine is:
 
@@ -1201,6 +1285,14 @@ The state machine is:
    non-ASCII token or a BOM has an unrecognized first token and ends the run.
 3. Once a retained Allow or Disallow record has occurred, the next recognized
    User-agent starts a new group.
+3a. In the `bingbot` profile only: a bare `User-agent:` line ends the open group
+   when it stands directly below an access record of that group that has a value,
+   and every name of the group is `*`. Blank and comment-only lines between the two
+   do not count (rule 5); any other line does. No group is open after it, so the access records below it are orphan data
+   (rule 4) until the next nonempty User-agent record. Bare means that nothing
+   follows the colon, not even a space or a comment. In every other position, in
+   a group with any other name, for the `adidxbot` profile and in the generic
+   token mode, a User-agent record without a value has no effect on grouping.
 4. A recognized access record with no open nonempty User-agent group is orphan
    data: it is retained for diagnostics but never a matching candidate.
 5. Blank lines and comments have no grouping effect.
@@ -1287,11 +1379,39 @@ takes the space for a missing colon, so that `Foobar baz` and `Crawl-delay 5` ar
 records and `Foobar` is none, would fit all five lines. It is a guess, and
 nothing in the library depends on it.
 
-An access value beginning with `/` is canonical. Empty values and nonempty
-values without leading `/` are retained as classified records so evidence can
-define their exact profile effect. Until accepted, they are inert
-project-behavior records and generate diagnostics. Missing-colon and unknown
-records are not eligible for later semantic reinterpretation in 0.1.
+**Amendment 2026-12-30 (`robotstxtr#174`, owner ruling of the same day), released in
+0.6.0: a bare
+`User-agent:` line.** Rule 3a follows `empty-agent-a` and `empty-agent-b` of
+`bingbot-directive-forms-v1`, the same on two dates (2026-12-28 and 2026-12-29):
+
+```text
+User-agent: *
+Disallow: /a
+User-agent:
+Disallow: /b
+```
+
+`/a` is disallowed citing line 2, and `/b` is allowed. What is observed is this
+one body. Inferred within the rule: another `Allow` or `Disallow` with a value as
+the rule above the line, a form of §9.2.4 included; blank and comment-only lines
+between the two; more than one `*` name; and the field name in another
+capitalization or with OWS around it, which §9.2 reads as the same name. Not asked,
+and so without effect as before: a bare line between two names or before the first
+rule; one below a rule without a value, or with a `Crawl-delay` or any other line
+between it and the rule; a space or a comment after the colon; `Useragent:` and `User agent:`; a group that names
+the crawler or holds another name beside `*`; and AdIdxBot. The line keeps its
+`empty_user_agent` diagnostic, and it gives the rules below it no
+`orphan_access_rule`: the diagnostics, `sitemaps()` and `crawl_delays()` with their group agents follow
+the canonical reading (§9.2.4).
+
+An access value beginning with `/` is canonical. An empty value is inert (§10).
+A nonempty value without a leading `/` is a match candidate, unless it holds a
+member of the inert set (§10): it is compared as written, with no `/` implied, so `Disallow: *.pdf$` blocks `/x.pdf` and
+`Disallow: x` blocks nothing, because every request target begins with `/`. Both
+kinds are retained as classified records and generate diagnostics (corrected
+2026-12-30, `robotstxtr#163`: this paragraph called both inert; no result
+changes). Missing-colon and unknown records are not eligible for later semantic
+reinterpretation in 0.1.
 
 ## 10. Pattern matching, winners, and attribution
 
@@ -1321,7 +1441,8 @@ rules of an evaluation, caps them at `kMaxMatcherWorkUnits`, and defines
 does not charge (compilation, pre-comparison length checks, rules made only of
 `*` and a terminal `$`) is bounded by the parse limits, as section 7 states.
 No compiled pattern is stored in the policy: each evaluation compiles each
-candidate rule's pattern into `O(pattern_bytes)` transient memory, and the
+candidate rule's pattern into `O(pattern_bytes)` transient memory (a
+`TokenEvaluator`, section 6.2, compiles them once and keeps them), and the
 matching step itself uses `O(1)` scratch space per rule apart from the owning
 returned result. Adversarial cases with many stars, long near-matches, and a
 late failing literal MUST gate the budget bound: each terminates
@@ -1421,6 +1542,45 @@ with `Ā` matched `A`, a rule with `A` matched `Ā`, and a rule with `é` matche
 changes, nor what other characters it covers. The library answers them
 differently, and `paper/tables/e05-fidelity-exceptions.csv` lists them. A plan of
 their own comes first.
+
+**Amendment 2026-12-31 (owner ruling of the same day; `robotstxtr#81`), released in
+0.6.0: an index
+`Allow` opens its directory.** In the `bingbot` and `adidxbot` profiles, when the
+part of an `Allow` value from its last `/` on starts with the bytes `/index.htm`,
+the line also counts as a second `Allow`. The value of that one is everything up to
+and including that `/`, followed by a terminal `$`, and its specificity is its own
+length. So `Allow: /d/index.html` is also `Allow: /d/$`, of 4 bytes, and
+`Allow: /index.html` is also `Allow: /$`, of 2.
+
+- The comparison is bytewise: no case folding, no percent-decoding. A `?`, `*` or
+  `$` before that `/` is a byte like any other, and the second value is compiled as
+  every value is, so a `*` in it is a wildcard and a `$` before its end a literal.
+- The line's own value keeps its reading and its rank. A `Disallow` has no second
+  value, and an inert line gives none.
+- The line is matched once. When its own value does not match, that also tells whether
+  the second one does; when it does match, it is the longer of the two and the second
+  does not matter. The one comparison this adds, of the bytes up to that `/`, is not charged to the work
+  budget; for all lines together it reads no more bytes than the body has. So no
+  evaluation reaches `work_limit_exceeded` because of a second value, and a
+  `TokenEvaluator` keeps one pattern for the line.
+- The limit on access rules (§7) counts lines, so the line is one rule there, and one
+  in the inventory that lists it as a rule (§6.2). No diagnostic is added.
+- `matched_rule` names the line, its value as written, whichever of the two values
+  decides. Ties are resolved as for any two rules: an `Allow` beats a `Disallow` of
+  the same length, and of two `Allow` values of the same length the earlier line is
+  named.
+- The generic token mode reads the line as written only. No name but the two
+  crawlers' was asked.
+
+| Form | Label |
+| --- | --- |
+| the 77 units of `{bingbot,adidxbot}-index-form-v1` and `{bingbot,adidxbot}-index-rule-v1`, in groups that name Bingbot, `*` groups asked of Bingbot and groups that name AdIdxBot | observed, Tester, two dates each (2026-12-28 and 2026-12-29; 2026-12-30 and 2026-12-31) |
+| every other value of that shape; a unit asked in one kind of group, in the others; `AllowAITraining` (§9.2.4) as the `Allow` | inferred |
+
+The Tester cites no line for an allow, so the second value is inferred from which
+URLs are allowed, and which rival rules win. `docs/DECISIONS.md` lists what was not
+asked. This changes `Policy::Evaluate`'s results, so under §5 the next release
+carries new `bingbot` and `adidxbot` profile revisions; this amendment makes no bump.
 
 After semantic comparison identifies multiple completely equivalent winners
 with the same rule type, parsed value, specificity, and access outcome, the
@@ -1627,13 +1787,15 @@ performs no lazy mutation after `Parse` returns.
 
 All size arithmetic is checked. Scanner, parser, pattern compiler, and matcher
 must be safe for every byte value and every input up to the public limits.
-The memory and time of `Parse` grow in step with the size of the body.
+The memory and time of `Parse` grow in step with the size of the body. A blank or
+comment-only line leaves no record, so it costs its own bytes and nothing more
+(`robotstxtr#153`).
 The matcher satisfies the section 10 bounds:
 `O(pattern_bytes x request_target_bytes)` worst-case time per rule; byte
 comparisons capped at `kMaxMatcherWorkUnits` per evaluation, with
 `work_limit_exceeded` beyond the cap and the uncharged work bounded by the
-parse limits; `O(pattern_bytes)` transient memory to compile each candidate
-pattern; and `O(1)` matching scratch space per rule. Fuzzing and sanitizers
+parse limits; `O(pattern_bytes)` memory to compile each candidate pattern,
+transient except in a `TokenEvaluator` (section 6.2); and `O(1)` matching scratch space per rule. Fuzzing and sanitizers
 supplement deterministic corpus and adversarial complexity tests but do not
 replace them. No diagnostic includes caller data beyond the relevant parsed
 field unless the caller explicitly formats the returned owning value.

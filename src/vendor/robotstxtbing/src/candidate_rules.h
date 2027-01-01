@@ -55,11 +55,22 @@ namespace robotstxtbing::detail {
 // One matchable candidate rule: the type, the verbatim value bytes (a view into
 // the owning AccessGroupingIr's record value), and the 1-based physical source
 // line. U4 consumes a vector of these in document order.
+//
+// `directory_bytes` is 0 for a line read as written only. For an index Allow (spec
+// §10 amendment of 2026-12-31) it is the length of the directory the line opens too:
+// the line has a second value, the first `directory_bytes` bytes of `value` and then
+// a terminal `$`.
 struct MatchableRule {
   RuleType type;
   std::string_view value;
   std::size_t line;
+  std::size_t directory_bytes = 0;
 };
+
+// Whether an index Allow, one whose value has `/index.htm` at its last slash, also
+// opens the directory itself: `Allow: /d/index.html` counts as `Allow: /d/$` too.
+// Bingbot and AdIdxBot: yes. The generic token mode: no.
+enum class IndexAllow { as_written, opens_directory };
 
 // Whether a selected access record is INERT (contributes no candidate rule).
 // True iff its value bytes are empty (AccessValueStatus::empty) or contain the
@@ -71,10 +82,11 @@ bool is_inert_access_record(const ClassifiedRecord& record) noexcept;
 // selection. For each selected record index (already grouped/non-orphan and an
 // allow/disallow access record), skip it if inert; otherwise emit
 // a MatchableRule carrying its RuleType, verbatim value view, and source line, in
-// document order.
+// document order. With `opens_directory`, an index Allow gets its directory_bytes.
 std::vector<MatchableRule> build_matchable_rules(
     const AccessGroupingIr& ir,
-    const std::vector<std::size_t>& selected_record_indices);
+    const std::vector<std::size_t>& selected_record_indices,
+    IndexAllow index_allow);
 
 }  // namespace robotstxtbing::detail
 

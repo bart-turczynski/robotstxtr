@@ -38,7 +38,11 @@ namespace robotstxtbing {
 // Policy::inventory() obeys none: such a line is an `unknown` other line in it.
 // Policy::inventory(SelectionProfile) is the body as that profile reads it: a
 // `Disalow: /x` line it obeys is a Disallow rule, and a `User agent: x` line it
-// obeys is a group's User-agent line.
+// obeys is a group's User-agent line. A `Disallow /a:/b` line is a Disallow rule with
+// the value `/b`. For bingbot, an `AllowAITraining: /x` line
+// is an Allow rule, and a bare `User-agent:` line directly below a rule with a
+// value ends a group whose names are all `*`: the rules below it are orphans
+// until the next name (spec 9.3 rule 3a).
 
 // One User-agent line of a group.
 struct InventoryAgent {
@@ -101,7 +105,7 @@ enum class InventoryRuleStatus {
 // empty and inert rules are all listed.
 //
 // `group_id` is the InventoryGroup::id it belongs to, absent iff `orphan`
-// (a rule before the first group).
+// (a rule before the first group, or below a line that ended one).
 // `value_raw` equals RuleMatch::value when the evaluator reports this rule, so
 // (line, type, value_raw) joins a matched rule to its row in the inventory of
 // the profile that decided (TokenSelection::profile). Policy::inventory() has
@@ -122,7 +126,8 @@ struct InventoryRule {
 
 // The field name of a non-access line.
 enum class OtherLineKind {
-  user_agent,   // an empty-valued User-agent line, which starts no group
+  user_agent,   // an empty-valued User-agent line, which starts no group (it may
+                // end one for bingbot: spec 9.3 rule 3a)
   sitemap,      // also in Policy::sitemaps()
   crawl_delay,  // also in Policy::crawl_delays()
   unknown,      // any other line: an unrecognized field name (Host,

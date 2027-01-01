@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <iterator>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -44,6 +43,16 @@ bool is_colon_less_run_end(const ClassifiedRecord& record) noexcept {
   return first == DirectiveName::unknown || first == DirectiveName::crawl_delay;
 }
 
+// A `User-agent` line with nothing at all after its colon, not even a space or
+// a comment: the one form of an empty name the Tester was asked about
+// (spec 9.3 rule 3a). The field name is a canonical one, in any capitalization.
+bool is_bare_user_agent(const ClassifiedRecord& record) noexcept {
+  return is_recognized(record, DirectiveName::user_agent) &&
+         record.observed.directive == DirectiveName::none &&
+         record.comment.empty() && record.syntax.back() == ':' &&
+         record.value.empty();
+}
+
 AccessValueStatus access_value_status(
     const ClassifiedRecord& record) noexcept {
   if (record.value.empty()) {
@@ -58,10 +67,14 @@ AccessValueStatus access_value_status(
 }  // namespace
 
 AccessGroupingIr build_access_grouping_ir(
-    std::vector<ClassifiedRecord> records) {
+    std::vector<ClassifiedRecord> records, bool bare_agent_ends_star_group) {
   AccessGroupingIr result{std::move(records), {}, {}, {}, 0};
   std::optional<std::size_t> open_group;
   bool open_group_has_access = false;
+  bool open_group_names_only_star = false;
+  // Whether the last record is a rule of the open group and has a value. Blank
+  // and comment-only lines don't count (rule 5).
+  bool below_rule = false;
   // §9.3 rule 2a: a recognized Sitemap or Crawl-delay record, an unknown
   // field, or a colon-less line that is_colon_less_run_end() accepts,
   // appearing between stacked User-agent records (after a User-agent, before
@@ -72,12 +85,21 @@ AccessGroupingIr build_access_grouping_ir(
   for (std::size_t record_index = 0; record_index < result.records.size();
        ++record_index) {
     const ClassifiedRecord& record = result.records[record_index];
-    if (record.status != LexicalStatus::blank) {
-      ++result.classified_record_count;
+    if (record.status == LexicalStatus::blank) {
+      continue;
     }
+    ++result.classified_record_count;
+    const bool directly_below_rule = below_rule;
+    below_rule = false;
 
     if (is_recognized(record, DirectiveName::user_agent)) {
       if (record.value.empty()) {
+        // §9.3 rule 3a.
+        if (bare_agent_ends_star_group && directly_below_rule &&
+            open_group_names_only_star && is_bare_user_agent(record)) {
+          open_group.reset();
+          open_group_has_access = false;
+        }
         continue;
       }
 
@@ -87,8 +109,11 @@ AccessGroupingIr build_access_grouping_ir(
         result.groups.push_back({group_index, {}, {}});
         open_group = group_index;
         open_group_has_access = false;
+        open_group_names_only_star = true;
         stacked_run_sealed = false;
       }
+      open_group_names_only_star =
+          open_group_names_only_star && record.value == "*";
       result.groups[*open_group].agent_record_indices.push_back(record_index);
       continue;
     }
@@ -102,6 +127,7 @@ AccessGroupingIr build_access_grouping_ir(
       if (open_group.has_value()) {
         result.groups[*open_group].access_record_indices.push_back(record_index);
         open_group_has_access = true;
+        below_rule = !record.value.empty();
       }
       continue;
     }
@@ -144,22 +170,18 @@ AccessGroupingIr build_access_grouping_ir(
 }
 
 std::optional<AccessGroupingIr> build_profile_ir(
-    const AccessGroupingIr& ir, bool ObservedName::*accepted) {
+    const AccessGroupingIr& ir, const ProfileReadingRules& rules) {
   if (std::none_of(ir.records.begin(), ir.records.end(),
-                   [accepted](const ClassifiedRecord& record) {
-                     return record.observed.*accepted;
+                   [&rules](const ClassifiedRecord& record) {
+                     return record.observed.*rules.accepted ||
+                            (rules.bare_agent_ends_star_group &&
+                             is_bare_user_agent(record));
                    })) {
     return std::nullopt;
   }
-  // A blank line has no part in a reading, so the copy leaves it out.
-  std::vector<ClassifiedRecord> records;
-  records.reserve(ir.classified_record_count);
-  std::copy_if(ir.records.begin(), ir.records.end(),
-               std::back_inserter(records), [](const ClassifiedRecord& record) {
-                 return record.status != LexicalStatus::blank;
-               });
+  std::vector<ClassifiedRecord> records = ir.records;
   for (ClassifiedRecord& record : records) {
-    if (record.observed.*accepted) {
+    if (record.observed.*rules.accepted) {
       if (record.status == LexicalStatus::missing_colon) {
         const auto end = record.name.find_first_of(" \t");
         const auto start = record.name.find_first_not_of(" \t", end);
@@ -174,7 +196,8 @@ std::optional<AccessGroupingIr> build_profile_ir(
       record.directive = record.observed.directive;
     }
   }
-  return build_access_grouping_ir(std::move(records));
+  return build_access_grouping_ir(std::move(records),
+                                  rules.bare_agent_ends_star_group);
 }
 
 }  // namespace robotstxtbing::detail

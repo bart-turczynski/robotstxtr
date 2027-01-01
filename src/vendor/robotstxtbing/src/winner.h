@@ -27,6 +27,8 @@ namespace robotstxtbing::detail {
 //     NO weighting of `*` / `$` / path segments. Every candidate rule is run
 //     against the target with the general §10 matcher (compile_pattern +
 //     match_pattern); the winner is chosen among the MATCHING rules.
+//     The second value of an index Allow (MatchableRule::directory_bytes; spec §10
+//     amendment of 2026-12-31) has its own length: the directory and its `$`.
 //   * At the maximum matching value byte length, an Allow beats a Disallow
 //     (tie-allow-wins cell — Allow wins at equal length, in either source order).
 //   * Among rules with equal (length, type), attribution picks the FIRST in
@@ -69,8 +71,23 @@ struct WinnerOutcome {
 };
 
 // Decide the winner among `rules` (in document order) for `target`, charging all
-// match work against `budget`. See the algorithm above.
+// match work against `budget`. See the algorithm above. Each pattern is compiled
+// when its turn comes and then dropped.
 WinnerOutcome decide_winner(const std::vector<MatchableRule>& rules,
+                            std::string_view target, WorkBudget& budget);
+
+// A candidate rule with its compiled pattern, for callers that match many
+// targets against the same rules.
+struct CompiledRule {
+  MatchableRule rule;
+  CompiledPattern pattern;
+};
+
+std::vector<CompiledRule> compile_rules(const std::vector<MatchableRule>& rules);
+
+// The same decision from rules compiled before. Compiling is never charged to
+// the budget, so the outcome, work_limit_exceeded included, is the same too.
+WinnerOutcome decide_winner(const std::vector<CompiledRule>& rules,
                             std::string_view target, WorkBudget& budget);
 
 }  // namespace robotstxtbing::detail

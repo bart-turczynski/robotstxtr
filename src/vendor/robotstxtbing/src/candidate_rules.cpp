@@ -60,6 +60,19 @@ bool contains_inert_member(std::string_view value) noexcept {
   return false;
 }
 
+// The length of the directory an index Allow opens, its last slash included, or 0
+// when `value` is no index value. Bytes as written: no case folding, no decoding,
+// and a `?` or `*` before the slash is a byte like any other.
+std::size_t index_directory_bytes(std::string_view value) noexcept {
+  constexpr std::string_view kIndex = "/index.htm";
+  const std::size_t slash = value.rfind('/');
+  if (slash == std::string_view::npos ||
+      value.substr(slash, kIndex.size()) != kIndex) {
+    return 0;
+  }
+  return slash + 1;
+}
+
 }  // namespace
 
 bool is_inert_access_record(const ClassifiedRecord& record) noexcept {
@@ -73,7 +86,8 @@ bool is_inert_access_record(const ClassifiedRecord& record) noexcept {
 
 std::vector<MatchableRule> build_matchable_rules(
     const AccessGroupingIr& ir,
-    const std::vector<std::size_t>& selected_record_indices) {
+    const std::vector<std::size_t>& selected_record_indices,
+    IndexAllow index_allow) {
   std::vector<MatchableRule> rules;
   rules.reserve(selected_record_indices.size());
   for (const std::size_t record_index : selected_record_indices) {
@@ -81,8 +95,12 @@ std::vector<MatchableRule> build_matchable_rules(
     if (is_inert_access_record(record)) {
       continue;  // inert => contributes no candidate rule.
     }
-    rules.push_back(MatchableRule{rule_type_of(record.directive), record.value,
-                                  record.source.line});
+    const RuleType type = rule_type_of(record.directive);
+    const bool opens_directory = index_allow == IndexAllow::opens_directory &&
+                                 type == RuleType::allow;
+    rules.push_back(MatchableRule{
+        type, record.value, record.source.line,
+        opens_directory ? index_directory_bytes(record.value) : 0});
   }
   return rules;
 }

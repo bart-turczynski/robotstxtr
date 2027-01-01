@@ -2,6 +2,7 @@
 #define ROBOTSTXTBING_SRC_MATCHER_H_
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,44 +13,43 @@ namespace robotstxtbing::detail {
 
 // Byte-oriented, NONRECURSIVE matcher core for Bing access-rule values.
 //
-// This unit (BING-mcwoupdm, IMPL U2) implements ORDINARY plain-value matching
-// only: a rule value matches a request-target when the value is a byte-wise
-// PREFIX of the target. There is NO `*`/`$`/percent handling, NO URL parsing,
-// NO Unicode, NO normalization, NO backtracking, NO recursion — just raw byte
-// comparison. The representation below leaves a clean seam (the primitive-kind
-// enum) for U3 to add special primitives; U2 emits only `literal`.
+// An ordinary plain value matches a request-target when the value is a byte-wise
+// PREFIX of the target (BING-mcwoupdm, IMPL U2); `*`, a terminal `$` and `%HH`
+// have the §10 effects given at `compile_pattern` (BING-lkzrahxu, IMPL U3). One
+// compiler and one matcher serve both. NO URL parsing, NO Unicode, NO
+// percent-decoding, NO backtracking, NO recursion.
 
-// Kind of a compiled-pattern primitive. `compile_ordinary_pattern` (U2) emits
-// only `literal`. `compile_pattern` (U3, BING-lkzrahxu) also emits `wildcard`
-// (a `*`, absorbing any byte run including the empty run and `/`) and
-// `end_anchor` (a terminal `$`, requiring the target to be fully consumed).
+// Kind of a compiled-pattern primitive: `literal` bytes, a `wildcard` (a `*`,
+// absorbing any byte run including the empty run and `/`), or an `end_anchor` (a
+// terminal `$`, requiring the target to be fully consumed).
 enum class PatternPrimitiveKind {
   literal,
   wildcard,
   end_anchor,
 };
 
-// A single primitive of a compiled pattern. For `literal`, `bytes` holds the
-// verbatim rule-value bytes to be matched with no transformation whatsoever.
+// A single primitive of a compiled pattern. A `literal` is `length` bytes of the
+// pattern's `literals` from `offset`; both are 0 for the other kinds. 12 bytes,
+// because a TokenEvaluator keeps the patterns of all its rules and a value can
+// hold a primitive per byte. Offsets fit: a value is no longer than a physical
+// line (limits.h).
 struct PatternPrimitive {
   PatternPrimitiveKind kind;
-  std::string bytes;
+  std::uint32_t offset;
+  std::uint32_t length;
 };
 
-// A compiled representation of one access-rule value. For an ordinary plain
-// value this is exactly one `literal` primitive carrying the whole value. Keeping
-// it a vector is the seam: U3 compiles a value with metacharacters into several
-// primitives (literal / wildcard / anchor) in source order.
+// A compiled representation of one access-rule value: its primitives in source
+// order. A nonempty ordinary plain value is exactly one `literal` primitive
+// carrying the whole value; an empty value has no primitives.
 struct CompiledPattern {
+  std::string literals;  // the bytes of all literal primitives, in source order
   std::vector<PatternPrimitive> primitives;
-};
 
-// Compile an ordinary plain rule value into a CompiledPattern. Byte-transparent:
-// the value bytes are copied verbatim into a single `literal` primitive with no
-// decode/normalization. An empty value compiles to a single empty literal (the
-// empty prefix); the *semantics* of an empty value being inert are wired later
-// (U5), not decided here.
-CompiledPattern compile_ordinary_pattern(std::string_view value);
+  std::string_view bytes(const PatternPrimitive& primitive) const noexcept {
+    return {literals.data() + primitive.offset, primitive.length};
+  }
+};
 
 // Compile a rule value that MAY carry the §10 special primitives into a
 // CompiledPattern (BING-lkzrahxu, IMPL U3). Byte-oriented, no URL/Unicode/
@@ -82,13 +82,14 @@ enum class MatchStatus {
 struct MatchOutcome {
   MatchStatus status;
   bool matched;
+  // Whether the pattern's directory matched (see match_pattern).
+  bool directory_matched = false;
 };
 
 // A monotone work-unit budget shared across all match attempts of one
 // evaluation. One unit is charged per byte comparison the matcher performs, so
 // the total effort of matching every rule against a target is bounded by the
-// budget the caller seeds (see kMaxMatcherWorkUnits in limits.h). This is the
-// accounting seam U7 will stress; U2 wires the accounting only.
+// budget the caller seeds (see kMaxMatcherWorkUnits in limits.h).
 class WorkBudget {
  public:
   explicit WorkBudget(std::size_t max_units) noexcept : remaining_(max_units) {}
@@ -114,28 +115,29 @@ class WorkBudget {
   bool exceeded_ = false;
 };
 
-// The core ordinary match primitive. Returns whether `pattern` is a byte-wise
-// prefix of `target`, charging one work unit per byte compared against `budget`.
-// NONRECURSIVE and single-pass: it scans forward once, stops at the first
-// mismatch or when the target is exhausted, and never backtracks. If the budget
-// is exhausted mid-scan the outcome is `work_limit_exceeded`.
-MatchOutcome match_ordinary(const CompiledPattern& pattern,
-                            std::string_view target, WorkBudget& budget) noexcept;
-
-// The general special-primitive match (U3). START-ANCHORED like the ordinary
-// path: the pattern must align from target byte 0. Literal segments are
-// separated by `*` wildcards; the first segment (before any `*`) must match at
-// position 0, and each later segment matches at its LEFTMOST occurrence at or
+// The match (U3). START-ANCHORED: the pattern must align from target byte 0.
+// Literal segments are separated by `*` wildcards; the first segment (before any
+// `*`) must match at position 0, and each later segment matches at its LEFTMOST occurrence at or
 // after the current position (greedy, NONRECURSIVE, NO backtracking — a `*`
 // absorbs the run between segments). A terminal `end_anchor` requires the whole
 // target to be consumed: a `*$` tail matches to end (the `*` absorbs the rest),
 // and an anchored final literal segment must land exactly at the target end
 // (matched as a suffix, not leftmost). With no terminal anchor the semantics are
-// PREFIX, identical to `match_ordinary` on a pure-literal pattern. One work unit
-// is charged per byte comparison, so a pathological pattern exhausts the budget
-// (returning `work_limit_exceeded`) instead of hanging.
+// PREFIX: a pure-literal pattern matches when its bytes start the target. One
+// work unit is charged per byte comparison, so a pathological pattern exhausts
+// the budget (returning `work_limit_exceeded`) instead of hanging. A literal
+// longer than what is left of the target is no match and charges nothing.
+//
+// `directory_bytes`, unless 0, is the length of the start of the value the pattern
+// was compiled from, up to and including a slash (spec §10 amendment of
+// 2026-12-31). `directory_matched` then tells whether that start and a terminal `$`
+// match the target. It is meaningful iff the status is `ok` and `matched` is false.
+// It takes one more comparison, of the literal bytes up to that slash with as many
+// of the target. That is not charged, so the outcome of the pattern itself is the
+// same with and without `directory_bytes`.
 MatchOutcome match_pattern(const CompiledPattern& pattern,
-                           std::string_view target, WorkBudget& budget) noexcept;
+                           std::string_view target, WorkBudget& budget,
+                           std::size_t directory_bytes = 0) noexcept;
 
 // RuleMatch population scaffolding, consumable by the winner/Evaluate units
 // (U4/U6). Builds the public RuleMatch describing which rule was matched. `value`

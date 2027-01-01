@@ -17,11 +17,6 @@
 namespace robotstxtbing::detail {
 namespace {
 
-struct GroupingState {
-  bool has_open_group = false;
-  bool open_group_has_access = false;
-};
-
 bool is_recognized(const ClassifiedRecord& record,
                    DirectiveName directive) noexcept {
   return record.status == LexicalStatus::directive &&
@@ -34,7 +29,7 @@ bool is_access_record(const ClassifiedRecord& record) noexcept {
 }
 
 // Whether the record uses up one access rule of the limit. An observed
-// misspelling of an access name counts whichever profile accepts it, so no
+// form of an access rule counts whichever profile accepts it, so no
 // profile's reading of the body can exceed the limit (BING-rmlmuqxr).
 bool counts_as_access_rule(const ClassifiedRecord& record) noexcept {
   return is_access_record(record) ||
@@ -42,8 +37,23 @@ bool counts_as_access_rule(const ClassifiedRecord& record) noexcept {
          record.observed.directive == DirectiveName::disallow;
 }
 
-bool is_classified_record(const ClassifiedRecord& record) noexcept {
-  return record.status != LexicalStatus::blank;
+// The number of records parse_to_ir makes of the body, so that it takes their
+// memory once. A blank or comment-only line has no part in a reading and leaves
+// none: a record is about 200 bytes, and an empty line is one.
+// Every record carries its own line number.
+std::size_t count_records(std::string_view body) noexcept {
+  PhysicalLineReader lines(body);
+  std::size_t count = 0;
+  while (count < kMaxClassifiedRecords) {
+    const std::optional<PhysicalLine> line = lines.next();
+    if (!line.has_value()) {
+      break;
+    }
+    if (!is_blank_line(*line)) {
+      ++count;
+    }
+  }
+  return count;
 }
 
 ByteSpan zero_length_span(BytePosition position) noexcept {
@@ -75,8 +85,7 @@ void add_crawl_delay_seed(const ClassifiedRecord& record,
   }
 }
 
-void add_record_seeds(const ClassifiedRecord& record,
-                      const GroupingState& grouping,
+void add_record_seeds(const ClassifiedRecord& record, bool has_open_group,
                       std::vector<DiagnosticSeed>& diagnostics) {
   switch (record.status) {
     case LexicalStatus::blank:
@@ -112,7 +121,7 @@ void add_record_seeds(const ClassifiedRecord& record,
       return;
     case DirectiveName::allow:
     case DirectiveName::disallow:
-      if (!grouping.has_open_group) {
+      if (!has_open_group) {
         add_seed(diagnostics, DiagnosticSeedCode::orphan_access_rule,
                  record.name_span);
       }
@@ -137,24 +146,6 @@ void add_record_seeds(const ClassifiedRecord& record,
   }
 }
 
-void commit_grouping(const ClassifiedRecord& record,
-                     GroupingState& grouping) noexcept {
-  if (is_recognized(record, DirectiveName::user_agent)) {
-    if (record.value.empty()) {
-      return;
-    }
-    if (!grouping.has_open_group || grouping.open_group_has_access) {
-      grouping.has_open_group = true;
-      grouping.open_group_has_access = false;
-    }
-    return;
-  }
-
-  if (is_access_record(record) && grouping.has_open_group) {
-    grouping.open_group_has_access = true;
-  }
-}
-
 ParserResult limit_failure(ParserStatus status,
                            DiagnosticSeedCode diagnostic_code,
                            ByteSpan diagnostic_span,
@@ -166,28 +157,32 @@ ParserResult limit_failure(ParserStatus status,
 }  // namespace
 
 ParserResult parse_to_ir(std::string_view body) {
-  const ScanResult scanned = scan_physical_lines(body);
-  if (scanned.status == ScanStatus::body_limit_exceeded) {
+  PhysicalLineReader lines(body);
+  if (lines.status() == ScanStatus::body_limit_exceeded) {
     return limit_failure(
         ParserStatus::body_limit_exceeded,
         DiagnosticSeedCode::body_limit_exceeded,
-        zero_length_span(scanned.limit_position), {});
+        zero_length_span(lines.limit_position()), {});
   }
 
   std::vector<ClassifiedRecord> records;
-  records.reserve(scanned.lines.size());
+  records.reserve(count_records(body));
   std::vector<DiagnosticSeed> diagnostics;
-  GroupingState grouping;
-  std::size_t classified_record_count = 0;
+  // Whether a User-agent line with a value came before. The diagnostics follow the
+  // canonical reading, in which nothing closes a group, so the first such line
+  // decides which access rules are orphans. Bingbot's own reading can have more
+  // orphans (spec §9.3 rule 3a, build_profile_ir).
+  bool has_open_group = false;
   std::size_t access_rule_count = 0;
 
-  for (const PhysicalLine& line : scanned.lines) {
-    const ClassifiedRecord record = classify_directive(line);
-    const bool counts_as_record = is_classified_record(record);
+  while (const std::optional<PhysicalLine> line = lines.next()) {
+    if (is_blank_line(*line)) {
+      continue;
+    }
+    const ClassifiedRecord record = classify_directive(*line);
     const bool counts_as_rule = counts_as_access_rule(record);
 
-    if (counts_as_record &&
-        classified_record_count == kMaxClassifiedRecords) {
+    if (records.size() == kMaxClassifiedRecords) {
       return limit_failure(ParserStatus::record_limit_exceeded,
                            DiagnosticSeedCode::record_limit_exceeded,
                            record.name_span, std::move(diagnostics));
@@ -198,22 +193,22 @@ ParserResult parse_to_ir(std::string_view body) {
                            record.name_span, std::move(diagnostics));
     }
 
-    add_record_seeds(record, grouping, diagnostics);
-    commit_grouping(record, grouping);
-    records.push_back(record);
-    if (counts_as_record) {
-      ++classified_record_count;
+    add_record_seeds(record, has_open_group, diagnostics);
+    if (is_recognized(record, DirectiveName::user_agent) &&
+        !record.value.empty()) {
+      has_open_group = true;
     }
+    records.push_back(record);
     if (counts_as_rule) {
       ++access_rule_count;
     }
   }
 
-  if (scanned.status == ScanStatus::line_length_limit_exceeded) {
+  if (lines.status() == ScanStatus::line_length_limit_exceeded) {
     return limit_failure(
         ParserStatus::line_length_limit_exceeded,
         DiagnosticSeedCode::line_length_limit_exceeded,
-        zero_length_span(scanned.limit_position), std::move(diagnostics));
+        zero_length_span(lines.limit_position()), std::move(diagnostics));
   }
 
   return {ParserStatus::parsed,

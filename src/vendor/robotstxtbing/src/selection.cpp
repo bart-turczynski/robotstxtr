@@ -154,9 +154,4 @@ CandidateSelection select_candidate_group(const GroupSelectionProfile& profile,
   return selection;
 }
 
-std::vector<std::size_t> select_candidate_access_records(
-    const GroupSelectionProfile& profile, const AccessGroupingIr& ir) {
-  return select_candidate_group(profile, ir).records;
-}
-
 }  // namespace robotstxtbing::detail

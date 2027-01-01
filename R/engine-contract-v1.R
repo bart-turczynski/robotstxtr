@@ -3680,35 +3680,35 @@ yandex_matcher_revision_v1 <- function() {
   )
 }
 
-# The frozen identity of the vendored robotstxtbing 0.5.0 payload (BI-V2-PIN /
-# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v6-spec.md).
+# The frozen identity of the vendored robotstxtbing 0.6.0 payload (BI-V2-PIN /
+# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v7-spec.md).
 # These eight fields single-source the Bing matcher revision and the separately
 # inspectable identity metadata published on the contract accessor. They MUST
 # byte-equal the corresponding inst/vendor/robotstxtbing/MANIFEST.dcf fields;
 # the seven contract_info() fields reconcile against the compiled ground truth
 # bing_native_contract_info(), and the composed MatcherRevision below
 # byte-equals the manifest's MatcherRevision. `payload_commit` is the
-# owner-approved pin: the annotated tag object for tag 0.5.0 (the value the
+# owner-approved pin: the annotated tag object for tag 0.6.0 (the value the
 # manifest's MatcherRevision embeds), not its target commit.
 bing_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.5.0",
-    payload_commit = "14bcfdfa3306371481d3c5cf88047ce3bc85b4b8",
+    library_version = "0.6.0",
+    payload_commit = "6d3c40f11257231bc2e3048283d767226c22f7cb",
     contract_id = "robotstxtbing-v2",
-    contract_revision = "0.5.0",
-    parser_revision = "0.5.0",
-    bingbot_profile_revision = "bingbot-2026-12-26.1",
-    adidxbot_profile_revision = "adidxbot-2026-12-26.1",
+    contract_revision = "0.6.0",
+    parser_revision = "0.6.0",
+    bingbot_profile_revision = "bingbot-2027-01-01.1",
+    adidxbot_profile_revision = "adidxbot-2027-01-01.1",
     release_manifest_sha256 = paste0(
-      "c5e278e730fc9e16860deb36a23d84cc",
-      "5b4ec88e8c0a7765e859edd342033d07"
+      "c97a4c84a0d1ac39271adfdbd2b04fc8",
+      "3757f816b06a8406d7d3bc424fd3a4ff"
     )
   )
 }
 
 # Compose the frozen Bing identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtbing-integration-v2-spec.md SS14 (kept
-# by design/robotstxtbing-integration-v6-spec.md) and MUST byte-equal the
+# by design/robotstxtbing-integration-v7-spec.md) and MUST byte-equal the
 # MatcherRevision field in inst/vendor/robotstxtbing/MANIFEST.dcf.
 bing_matcher_revision_v1 <- function() {
   id <- bing_matcher_identity_v1()
