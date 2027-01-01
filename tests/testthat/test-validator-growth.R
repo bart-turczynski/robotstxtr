@@ -346,3 +346,24 @@ test_that("inheritance needs both a named crawler and a global group", {
     ), 0L)
   }
 })
+
+test_that("a row left out still owns its line without a second advice pass", {
+  bytes <- charToRaw(paste0(
+    "User-agent: *\nDisallow: /closed\nAllow: /open\n",
+    "User-agent: Claude-User\nDisallow: /other\n",
+    "User-agent: ExampleBot\nDisallow: /more\n"
+  ))
+  doc <- validation_document(bytes, bytes, FALSE)
+  read <- wildcard_disallow_rows
+  calls <- 0L
+  local_mocked_bindings(wildcard_disallow_rows = function(...) {
+    calls <<- calls + 1L # nolint: undesirable_operator_linter.
+    read(...)
+  })
+  rows <- wildcard_inheritance_diagnostics(
+    doc$groups, claude_user = FALSE, who = doc$own$named$who, views = doc$views
+  )
+  expect_setequal(wildcard_inheritance_owned(rows), c(4L, 6L))
+  expect_false(any(vapply(rows, `[[`, 0L, "line") == 4L))
+  expect_identical(calls, 1L)
+})
