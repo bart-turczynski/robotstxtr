@@ -910,8 +910,9 @@ NULL
 #'     crawler: the Allow wins, and the message says for whom. Where one of
 #'     the groups stands in text marked as Cloudflare's (between its lines
 #'     \code{# BEGIN Cloudflare Managed content} and
-#'     \code{# END Cloudflare Managed Content}), the message says so and does
-#'     not say to put the groups together. A name on
+#'     \code{# END Cloudflare Managed Content}), the message says so
+#'     first, then what the groups do together and what to change, if anything,
+#'     in the site's own lines. A name on
 #'     line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 #'     read that line as User-agent.}
 #'   \item{\code{user_agent_duplicate_in_group} (info)}{
@@ -7383,14 +7384,15 @@ joined_run_ends_before <- function(line, lines) {
 # the row names a Bing crawler, and an AI fetcher gets no row. `ties`: a
 # function of the rows, the lines that name a crawler for each engine and the
 # names, giving repeated_tie_sentences(). Where one of the groups stands between
-# the markers `marked` (cloudflare_block()), the row says so and doesn't say to
-# put the groups together (#279).
+# the markers `marked` (cloudflare_block()), the row has a text of its own
+# (cloudflare_group_message(), #279), with what `effect` says of the rules
+# (cloudflare_effect()).
 repeated_group_diagnostics <- function(groups, skip = integer(),
                                        owned = integer(), cap = 5L,
                                        claude_user = TRUE, has_bom = FALSE,
                                        bing_follows = NULL, views = NULL,
                                        own = NULL, ties = NULL,
-                                       marked = NULL) {
+                                       marked = NULL, effect = NULL) {
   agents <- groups$agents
   if (has_bom) {
     agents <- agents[agents$line != 1L, , drop = FALSE]
@@ -7493,16 +7495,19 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
     i <- later[[k]]
     n <- rank[[i]] - 1L
     bing <- bing_apart[[k]]
+    of <- by_id[[id[[i]]]]
+    crawler <- if (!global[[i]]) ai_training_name(written[[id[[i]]]][[1L]])
+    beside <- isTRUE(rank[[i]] >= marked_from[[id[[i]]]])
     repeated_group_message(
-      if (global[[i]]) "*" else token[[i]], line[[i]],
-      if (!global[[i]]) ai_training_name(written[[id[[i]]]][[1L]]),
-      line[by_id[[id[[i]]]][seq_len(min(cap, n))]], n, splits[[k]],
+      if (global[[i]]) "*" else token[[i]], line[[i]], crawler,
+      line[of[seq_len(min(cap, n))]], n, splits[[k]],
       if (!is.null(bing)) bing_crawler_labels[[bing]],
       claude_user,
       isTRUE(rank[[i]] >= others_from[[id[[i]]]]),
       said[[k]],
-      if (isTRUE(rank[[i]] >= marked_from[[id[[i]]]])) {
-        line[[by_id[[id[[i]]]][[marked_from[[id[[i]]]]]]]]
+      if (beside) line[[of[[marked_from[[id[[i]]]]]]]],
+      if (beside && !any(splits[[k]]) && is.null(bing) && claude_user) {
+        effect(unique(group[of]), crawler)
       }
     )
   }, "")
@@ -7528,10 +7533,15 @@ bing_crawler_of_ids <- function(groups, agents, id) {
 # whether it does not merge these groups. `bing_apart`: the Bing crawler that
 # does not follow every one of them, or NULL. `tie`: repeated_tie_sentences(),
 # or "". `marked`: the first of these lines in text marked as Cloudflare's, or
-# NULL.
+# NULL; `effect`: cloudflare_effect() of them, or NULL.
 repeated_group_message <- function(token, at, crawler, shown, n, splits,
                                    bing_apart, claude_user, shared,
-                                   tie = "", marked = NULL) {
+                                   tie = "", marked = NULL, effect = NULL) {
+  if (!is.null(marked)) {
+    return(cloudflare_group_message(ai_training_name(token), at, crawler,
+                                    shown, n, splits, bing_apart, claude_user,
+                                    tie, marked, effect))
+  }
   several <- n > 1L
   limited <- any(splits)
   merge <- if (limited) {
@@ -7541,9 +7551,7 @@ repeated_group_message <- function(token, at, crawler, shown, n, splits,
     paste("Google, Bing and Yandex merge every group that names the same",
           "crawler")
   }
-  advice <- if (!is.null(marked)) {
-    cloudflare_group_note(marked)
-  } else if (limited) {
+  advice <- if (limited) {
     engine_groups_note
   } else if (shared) {
     # One group can change the rules of the others (#135).

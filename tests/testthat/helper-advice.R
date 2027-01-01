@@ -543,6 +543,37 @@ adv_block_again <- function(message, file) {
   }))
 }
 
+# "To let GPTBot in, add `Allow: /` to the group at line 32" or "change line 33
+# to `Allow: /`", and "To block GPTBot, change line 33 to `Disallow: /`", beside
+# text marked as Cloudflare's. Only the crawlers of that group may notice.
+adv_beside_marked <- function(message, file) {
+  way <- function(what, pattern, edits, open) {
+    said <- adv_capture(pattern, message)
+    if (is.null(said)) {
+      return(list())
+    }
+    at <- as.integer(said[[1L]])
+    list(adv_case(what, edits(at), function(crawlers, before, after) {
+      groups <- adv_groups(before)
+      own <- adv_group_of(groups, at)
+      who <- adv_named_any(
+        before, groups$agents$line[groups$agents$group %in% own], crawlers
+      )
+      adv_goal(open = if (open) who, shut = if (!open) who, must = list(
+        list(who = who, path = "/advneutral", allowed = open)
+      ))
+    }))
+  }
+  c(way("let in", "To let [^,]* in, change line ([0-9]+) to `Allow: /`[.]",
+        function(at) adv_replace(at, "Allow: /"), TRUE),
+    way("let in", "in, add `Allow: /` to the group at line ([0-9]+)[.]",
+        function(at) {
+          adv_add_after(file, max(adv_group_rules(file, at)), "Allow: /")
+        }, TRUE),
+    way("block", "To block [^,]*, change line ([0-9]+) to `Disallow: /`[.]",
+        function(at) adv_replace(at, "Disallow: /"), FALSE))
+}
+
 # "Repeat these Disallows and the Allow on line 3 in it", or "in the group at
 # line 4": the `*` rules on those lines, after the group's last rule.
 adv_repeat_star <- function(message, line, file) {
@@ -840,7 +871,8 @@ adv_cases <- list(
   },
   user_agent_groups_same_rules = adv_one_group,
   user_agent_repeated_group = function(message, line, file) {
-    c(adv_merge_groups(message, line, file), adv_block_again(message, file))
+    c(adv_merge_groups(message, line, file), adv_block_again(message, file),
+      adv_beside_marked(message, file))
   },
   user_agent_joined_across_blank = adv_joined,
   user_agent_joined_across_directive = adv_joined,

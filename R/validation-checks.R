@@ -485,9 +485,10 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
                                    readings = function() {
                                      rule_readings(bytes, groups, views)
                                    }, truncated = body_truncated || over_window,
-                                   again = cloudflare_block_again(doc)
+                                   again = cloudflare_block_again(doc, TRUE)
                                  )
-                               }, marked = doc$marked)
+                               }, marked = doc$marked,
+                               effect = cloudflare_effect(doc))
   ))
   # A name repeated within one group (ROBO-wnuttuit).
   run_check("user_agent_duplicate_in_group", check_frame(

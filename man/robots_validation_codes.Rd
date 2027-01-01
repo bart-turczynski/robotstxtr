@@ -790,8 +790,9 @@ Disallow with the same pattern, and the Disallow still binds another
 crawler: the Allow wins, and the message says for whom. Where one of
 the groups stands in text marked as Cloudflare's (between its lines
 \code{# BEGIN Cloudflare Managed content} and
-\code{# END Cloudflare Managed Content}), the message says so and does
-not say to put the groups together. A name on
+\code{# END Cloudflare Managed Content}), the message says so
+first, then what the groups do together and what to change, if anything,
+in the site's own lines. A name on
 line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 read that line as User-agent.}
 \item{\code{user_agent_duplicate_in_group} (info)}{

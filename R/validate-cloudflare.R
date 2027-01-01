@@ -42,10 +42,139 @@ cloudflare_setting <- paste(
   "under \"AI Crawler and Agent access policies\"."
 )
 
-# The sentence for a later group of a crawler that one on `line`, in the marked
-# text, names too. It takes the place of advice to put the groups together.
-cloudflare_group_note <- function(line) {
-  sprintf("Line %d is in text marked as Cloudflare's.", line)
+# The user_agent_repeated_group message (repeated_group_message(), whose
+# arguments these are) where one of the groups stands in the marked text: whose
+# it is, what the groups do together, and what that asks of the site's own
+# lines. `marked`: the first line there that names the crawler. `effect`: the
+# sentences on it (cloudflare_effect()), or NULL.
+cloudflare_group_message <- function(token, at, crawler, shown, n, splits,
+                                     bing_apart, claude_user, tie, marked,
+                                     effect) {
+  text <- "text marked as Cloudflare's"
+  merging <- c("Google", names(splits)[!splits])
+  paste(c(
+    sprintf(
+      "`User-agent: %s` (line %d)%s names %s as %s%s %s%s.", token, at,
+      if (marked == at) paste0(", in ", text, ",") else "",
+      if (is.null(crawler)) {
+        paste0("the same crawlers", if (!claude_user) ", except Claude-User,")
+      } else {
+        paste0(crawler, ",")
+      },
+      if (is.null(crawler)) "" else if (n > 1L) "do " else "does ",
+      if (n > 1L) "lines" else "line",
+      joined_and(as.character(shown), n - length(shown)),
+      if (marked == at) "" else if (n > 1L) {
+        sprintf("; line %d is in %s", marked, text)
+      } else {
+        paste0(", which is in ", text)
+      }
+    ),
+    sprintf("%s %s %s.", joined_and(merging, 0L),
+            if (length(merging) > 1L) "merge" else "merges",
+            if (n > 1L) "these groups" else "the two groups"),
+    if (!is.null(bing_apart)) {
+      sprintf("On Bing, %s does not follow every one of them.", bing_apart)
+    },
+    if (nzchar(tie)) tie else effect
+  ), collapse = " ")
+}
+
+# A function of the groups `of` a crawler, with its name or NULL for a `*`
+# line: what the one rule for every path in the marked text does to the site's
+# own rules, and what to change. NULL where that isn't sure, as in a file with
+# lines nobody read. Only for groups that every engine merges.
+cloudflare_effect <- function(doc) {
+  rules <- doc$groups$rules
+  agents <- doc$groups$agents
+  there <- cloudflare_holds(doc$marked, rules$line)
+  again <- cloudflare_block_again(doc, brief = TRUE)
+  # What is left of a pattern where `*` and a final `$` don't count. One of two
+  # bytes or more is longer than `/` in every matcher.
+  long <- nchar(gsub("*", "", sub("[$]$", "", rules$value), fixed = TRUE),
+                "bytes") > 1L
+  sure <- !doc$body_truncated && !doc$over_window && !any(agents$hidden)
+  function(of, crawler) {
+    mine <- which(rules$group %in% of & !there)
+    theirs <- which(rules$group %in% of & there)
+    if (!sure || length(theirs) != 1L || rules$value[[theirs]] != "/") {
+      return(NULL)
+    }
+    who <- if (is.null(crawler)) "these crawlers" else crawler
+    line <- rules$line[[theirs]]
+    short <- mine[!long[mine] & !rules$empty[mine]]
+    if (rules$type[[theirs]] == "allow") {
+      return(cloudflare_allow_effect(
+        rules[short[rules$type[short] == "disallow"], ], line, who, again
+      ))
+    }
+    if (!all(rules$value[short] == "/")) {
+      return(NULL)
+    }
+    group <- setdiff(of, doc$groups$marked)
+    alone <- length(group) == 1L && sum(agents$group %in% group) == 1L
+    cloudflare_block_effect(rules[mine, ], line, who,
+                            if (alone) agents$line[agents$group %in% group])
+  }
+}
+
+# cloudflare_effect() of an `Allow: /` on `line`. `short`: the site's own
+# Disallows that it can beat in some matcher.
+cloudflare_allow_effect <- function(short, line, who, again) {
+  if (nrow(short) == 0L) {
+    return(sprintf(paste(
+      "Nothing needs to change here: `Allow: /` on line %d cancels none of the",
+      "site's own rules."
+    ), line))
+  }
+  root <- short$line[short$value == "/"]
+  longer <- short$line[short$value == "/*"]
+  if (length(root) + length(longer) < nrow(short)) {
+    return(NULL)
+  }
+  if (length(longer) > 0L) {
+    return(sprintf(paste(
+      "Nothing needs to change here for Google and Bing: `Disallow: /*` on",
+      "line %d wins over `Allow: /` on line %d. In the package's Yandex",
+      "matcher it does not."
+    ), longer[[1L]], line))
+  }
+  c(sprintf(
+    "`Allow: /` on line %d cancels the site's own `Disallow: /` on line %d.",
+    line, root[[1L]]
+  ), again(line, root[[1L]], "/", who))
+}
+
+# cloudflare_effect() of a `Disallow: /` on `line`. `mine`: the site's own rules
+# for the crawler `who`. `alone`: the User-agent line of its own group, NULL
+# where that group has other crawlers too, or there are several.
+cloudflare_block_effect <- function(mine, line, who, alone) {
+  root <- mine$value == "/"
+  opens <- mine$line[root & mine$type == "allow"]
+  empty <- mine$line[mine$empty]
+  if (length(opens) > 0L) {
+    return(c(sprintf(paste(
+      "`Allow: /` on line %d wins over `Disallow: /` on line %d. If %s should",
+      "be let in, nothing needs to change."
+    ), opens[[1L]], line, who), if (!is.null(alone) && length(opens) == 1L) {
+      sprintf("To block %s, change line %d to `Disallow: /`.", who, opens)
+    }))
+  }
+  if (length(empty) > 0L) {
+    return(if (!is.null(alone) && nrow(mine) == 1L) sprintf(paste(
+      "The empty Disallow on line %d does not cancel `Disallow: /` on line %d",
+      "for Google and Bing. To let %s in, change line %d to `Allow: /`."
+    ), empty, line, who, empty))
+  }
+  if (any(root)) {
+    return("Both have `Disallow: /`, so nothing needs to change here.")
+  }
+  c(sprintf(paste(
+    "`Disallow: /` on line %d blocks %s from every path that the site's own",
+    "rules do not allow. If that is meant, nothing needs to change."
+  ), line, who), if (!is.null(alone)) {
+    sprintf("To let %s in, add `Allow: /` to the group at line %d.", who, alone)
+  })
 }
 
 # A function of an Allow and a Disallow, by line, with the pattern `value`, and
@@ -53,8 +182,9 @@ cloudflare_group_note <- function(line) {
 # marked text, wins the tie. NULL where that isn't known. `/*` is longer than
 # `/` for Google and Bing. The package's Yandex and RFC 9309 matchers omit
 # the `*`. A longer Allow of every path would tie it, and one can follow what
-# was read of the file.
-cloudflare_block_again <- function(doc) {
+# was read of the file. `brief`: without the reason and the setting, for the row
+# on the groups; the row on the Disallow has them.
+cloudflare_block_again <- function(doc, brief = FALSE) {
   rules <- doc$groups$rules
   exceptions <- rules$value[rules$type == "allow" &
                               nchar(rules$value, "bytes") > 1L]
@@ -67,12 +197,13 @@ cloudflare_block_again <- function(doc) {
       return(NULL)
     }
     sprintf(paste(
-      "To block %s, write `Disallow: /*` on line %d: it is longer than",
-      "`Allow: /`, so it wins in the package's Google and Bing matchers, but",
-      "not in its Yandex matcher.%s %s"
-    ), who, disallow, if (length(exceptions) > 0L) {
+      "To block %s, write `Disallow: /*` on line %d: %s in the package's",
+      "Google and Bing matchers, but not in its Yandex matcher.%s%s"
+    ), who, disallow, if (brief) "it wins" else {
+      "it is longer than `Allow: /`, so it wins"
+    }, if (length(exceptions) > 0L) {
       " Other Allow rules can still open paths."
-    } else "", cloudflare_setting)
+    } else "", if (brief) "" else paste0(" ", cloudflare_setting))
   }
 }
 

@@ -33,6 +33,14 @@ cf_ask <- function(lines, token, reader, path = "/") {
   paste(got$url_decision, got$matched_line)
 }
 
+# Whether each of `path` may be fetched.
+cf_ask_all <- function(lines, token, reader, path) {
+  robots_evaluate_text_v1(
+    paste0(lines, "\n", collapse = ""), paste0("https://example.com", path),
+    token, reader = reader
+  )$results$url_decision == "allow"
+}
+
 test_that("the markers are found once each, in order, and byte for byte", {
   block <- function(...) cloudflare_block(lapply(c(...), charToRaw))
   expect_identical(block("a", cf_first, "b", cf_last),
@@ -68,11 +76,13 @@ test_that("a tie says that the Allow is Cloudflare's, and how to block again", {
     "access policies\"."
   ), fixed = TRUE)
   group <- cf_rows(lines, "user_agent_repeated_group")
-  expect_match(group$message, paste(
-    "the rules of both groups together. Line 3 is in text marked as",
-    "Cloudflare's."
-  ), fixed = TRUE)
-  expect_no_match(group$message, "in one group", fixed = TRUE)
+  expect_identical(group$message, paste(
+    "`User-agent: *` (line 32) names the same crawlers as line 3, which is in",
+    "text marked as Cloudflare's. Google, Bing and Yandex merge the two",
+    "groups. `Allow: /` on line 5 cancels the site's own `Disallow: /` on line",
+    "33. To block these crawlers, write `Disallow: /*` on line 33: it wins in",
+    "the package's Google and Bing matchers, but not in its Yandex matcher."
+  ))
   # What the row promises of each matcher.
   fixed <- replace(lines, 33L, "Disallow: /*")
   for (reader in c("google", "bing", "yandex", "rfc9309")) {
@@ -130,11 +140,119 @@ test_that("a group that other crawlers share gets the advice in its own row", {
   row <- cf_rows(lines, "user_agent_repeated_group")
   expect_identical(row$severity, "warning")
   expect_match(row$message, paste(
-    "so that Disallow does not block those crawlers. It still blocks Foo. To",
-    "block those crawlers, write `Disallow: /[*]` on line 34: .* Line 3 is in",
-    "text marked as Cloudflare's"
+    "^`User-agent: [*]` [(]line 32[)] names the same crawlers as line 3, which",
+    "is in text marked as Cloudflare's[.] .* so that Disallow does not block",
+    "those crawlers[.] It still blocks Foo[.] To block those crawlers, write",
+    "`Disallow: /[*]` on line 34:"
   ))
   adv_none(lines)
+})
+
+test_that("the row on two groups says what to change, if anything", {
+  said <- function(...) {
+    lines <- c(cf_block, ...)
+    adv_none(lines)
+    row <- cf_rows(lines, "user_agent_repeated_group")
+    expect_length(row$message, 1L)
+    sub("^.* merge the two groups[.] ?", "", row$message)
+  }
+  expect_identical(
+    said("User-agent: *", "Disallow: /tmp/", "Allow: /tmp/a"),
+    paste("Nothing needs to change here: `Allow: /` on line 5 cancels none of",
+          "the site's own rules.")
+  )
+  expect_identical(said("User-agent: *", "Disallow: /*"), paste(
+    "Nothing needs to change here for Google and Bing: `Disallow: /*` on line",
+    "33 wins over `Allow: /` on line 5. In the package's Yandex matcher it",
+    "does not."
+  ))
+  expect_identical(said("User-agent: *", "Disallow: *"), "")
+  gptbot <- "User-agent: GPTBot"
+  expect_identical(said(gptbot, "Allow: /"), paste(
+    "`Allow: /` on line 33 wins over `Disallow: /` on line 26. If GPTBot",
+    "should be let in, nothing needs to change. To block GPTBot, change line",
+    "33 to `Disallow: /`."
+  ))
+  expect_identical(said(gptbot, "Disallow:"), paste(
+    "The empty Disallow on line 33 does not cancel `Disallow: /` on line 26",
+    "for Google and Bing. To let GPTBot in, change line 33 to `Allow: /`."
+  ))
+  expect_identical(said(gptbot, "Disallow: /"),
+                   "Both have `Disallow: /`, so nothing needs to change here.")
+  part <- paste(
+    "`Disallow: /` on line 26 blocks GPTBot from every path that the site's",
+    "own rules do not allow. If that is meant, nothing needs to change."
+  )
+  expect_identical(said(gptbot, "Disallow: /tmp/"), paste(
+    part, "To let GPTBot in, add `Allow: /` to the group at line 32."
+  ))
+  # Another crawler would notice.
+  expect_identical(said(gptbot, "User-agent: Foo", "Disallow: /tmp/"), part)
+  # The site's group first, and two of them.
+  first <- cf_rows(c("User-agent: *", "Disallow: /a", "", cf_block),
+                   "user_agent_repeated_group")
+  expect_match(first$message, paste(
+    "^`User-agent: [*]` [(]line 6[)], in text marked as Cloudflare's, names",
+    "the same crawlers as line 1[.]"
+  ))
+  two <- cf_rows(c(cf_block, "User-agent: *", "Disallow: /a", "",
+                   "User-agent: *", "Disallow: /"), "user_agent_repeated_group")
+  expect_match(two$message[[2L]], paste(
+    "as lines 3 and 32; line 3 is in text marked as Cloudflare's. Google, Bing",
+    "and Yandex merge these groups. `Allow: /` on line 5 cancels"
+  ), fixed = TRUE)
+  # Lines that nobody read can hold other rules.
+  body <- charToRaw(paste(c(cf_block, "User-agent: *", "Disallow: /a", "#"),
+                          collapse = "\n"))
+  cut <- validate_document_bytes(body, "s", "network", body_truncated = TRUE,
+                                 max_bytes = length(body))$diagnostics
+  expect_no_match(cut$message[cut$code == "user_agent_repeated_group"],
+                  "Nothing needs to change", fixed = TRUE)
+})
+
+test_that("what the row says of the site's rules holds in every matcher", {
+  pool <- c("Disallow: /", "Disallow: /*", "Disallow: /a", "Allow: /a/b",
+            "Allow: /", "Allow: /*", "Disallow:", "Disallow: *", "Disallow: /$")
+  sets <- c(as.list(pool), utils::combn(pool, 2L, simplify = FALSE))
+  path <- c("/", "/a", "/a/b", "/z")
+  asked <- function(lines, token) {
+    vapply(c("google", "bing", "yandex", "rfc9309"), function(reader) {
+      cf_ask_all(lines, token, reader, path)
+    }, logical(length(path)))
+  }
+  texts <- character()
+  for (token in c("*", "GPTBot")) {
+    for (own in sets) {
+      lines <- c(cf_block, paste("User-agent:", token), own)
+      name <- if (token == "*") "QuxBot" else token
+      text <- cf_rows(lines, "user_agent_repeated_group")$message
+      texts <- c(texts, sub("^.* groups[.] ?", "", text))
+      got <- asked(lines, name)
+      label <- paste(c(token, own), collapse = " | ")
+      without <- asked(replace(lines, if (token == "*") 5L else 26L,
+                               "Allow: /none"), name)
+      has <- function(x) {
+        grepl(x, text, fixed = TRUE)
+      }
+      if (has("cancels none")) expect_identical(got, without, label = label)
+      if (has("for Google and Bing: `Disallow: /*`")) {
+        expect_identical(got[, 1:2], without[, 1:2], label = label)
+      }
+      if (has("cancels the site's own") || has("wins over `Disallow: /`")) {
+        expect_true(all(got[4L, ]), label = label)
+      }
+      if (has("does not cancel")) {
+        expect_false(any(got[4L, 1:2]), label = label)
+      }
+      if (has("Both have")) expect_false(any(got[4L, ]), label = label)
+      if (has("from every path")) {
+        expect_false(any(got[c(1L, 2L, 4L), ]), label = label)
+        expect_identical(all(got[3L, ]), "Allow: /a/b" %in% own, label = label)
+      }
+    }
+  }
+  # Every kind of text came up, and the empty one.
+  expect_length(unique(gsub("line [0-9]+", "line", texts)), 10L)
 })
 
 test_that("no advice is given that would not block", {
