@@ -52,6 +52,51 @@ test_that("a Sitemap host that is a number is the IPv4 address it means", {
   }
 })
 
+test_that("a Sitemap URL with its scheme twice says so", {
+  said <- function(values) {
+    vapply(values, function(value) {
+      row <- sm_rows(paste0("User-agent: *\nAllow: /\nSitemap: ", value, "\n"),
+                     "sitemap_internal_host")
+      expect_identical(row$severity, "warning")
+      expect_identical(sitemap_value_diagnostic(value)$message, row$message)
+      row$message
+    }, "", USE.NAMES = FALSE)
+  }
+  rest <- "www.example.com:8443/a/s.xml?b=1"
+  for (start in c("https://https://", "http://https://", "https://http://",
+                  "http://http://", "https://https//", "http://http//",
+                  "HTTPS://Https://")) {
+    second <- sub("^.*//(.+?):?//$", "\\1", start, perl = TRUE)
+    expect_identical(said(paste0(start, rest)), sprintf(paste(
+      "Sitemap URL starts with its scheme twice ('%s'), so '%s' is read as",
+      "its host. It was probably meant to be '%s://%s'."
+    ), start, ascii_lower(second), second, rest))
+  }
+  # An address that a row can't show whole.
+  for (address in c(sprintf("example.com/%0200d", 0L),
+                    "example.com/caf\u00e9.xml", "exampl\u00e9.fr/s.xml")) {
+    expect_match(said(paste0("https://https://", address)),
+                 "host[.] It probably has to start with 'https://' alone[.]$")
+  }
+  for (address in c("example.com./s.xml", "example.com:65535/s.xml",
+                    "[2606:4700::1]/s.xml", "example.com/a%20b.xml")) {
+    expect_match(said(paste0("http://https://", address)),
+                 sprintf("meant to be 'https://%s'.", address), fixed = TRUE)
+  }
+  # Any other single-label host keeps its message, and so does a second address
+  # that is invalid or on an internal host.
+  for (value in c("https://https/s.xml", "https://intranet/s.xml",
+                  "https://https:8080/s.xml", "https://https://intranet/s.xml",
+                  "https://https://127.0.0.1/s.xml", "https://https:///s.xml",
+                  "https://https://a.localhost/s.xml",
+                  "https://https://A.LocalHost./s.xml",
+                  "https://https://example.com:65536/s.xml",
+                  "https://https://a..b%/s.xml",
+                  "https://https://https://example.com/s.xml")) {
+    expect_match(said(value), "is a single-label host", fixed = TRUE)
+  }
+})
+
 test_that("internal/private Sitemap hosts and cross-site sitemaps fire", {
   for (host in c("http://127.0.0.1/s.xml", "http://localhost/s.xml",
                  "http://10.0.0.1/s.xml")) {
