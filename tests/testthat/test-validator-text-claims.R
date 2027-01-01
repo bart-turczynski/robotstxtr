@@ -25,6 +25,11 @@ test_that("the ChatGPT-User row says what naming OAI-SearchBot changes", {
   expect_no_match(claims(own, code), paste0(merged, "|", star))
   expect_match(claims(c(own, "Allow: /"), code),
                "so if they block the whole site, it drops out of", fixed = TRUE)
+  # In a group that is for `*` too, OAI-SearchBot keeps its rules (#267).
+  within <- append(own, "User-agent: *", 1L)
+  expect_no_match(claims(within, code), star, fixed = TRUE)
+  adv_none(within, code)
+  expect_match(claims(c(within, "", under[1:2]), code), star, fixed = TRUE)
 })
 
 test_that("rules go into one group only where the groups name the same", {

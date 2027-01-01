@@ -5805,7 +5805,8 @@ ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
   found <- c(
     list(ai_training_rows(),
          chatgpt_user_group_row(
-           agents, search_groups, any(all_agents$global), function(n) {
+           agents, search_groups, all_agents$group[all_agents$global],
+           function(n) {
              chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
                                  line_bytes)
            }
@@ -5827,8 +5828,9 @@ ai_reader_group_row <- function(line, severity, code, message) {
 
 # named_group_not_obeyed: the ChatGPT-User groups, by the first line of each,
 # beside no OAI-SearchBot line (`search_groups` names one). NULL for none.
-# `fits`, given the number of these groups: may the row say to add lines?
-chatgpt_user_group_row <- function(agents, search_groups, has_star, fits) {
+# `star_groups`: the group of each `User-agent: *` line. `fits`, given the number
+# of these groups: may the row say to add lines?
+chatgpt_user_group_row <- function(agents, search_groups, star_groups, fits) {
   chatgpt <- which(agents$key == "chatgpt-user")
   chatgpt <- chatgpt[!duplicated(agents$group[chatgpt]) &
                        !agents$group[chatgpt] %in% search_groups]
@@ -5868,7 +5870,7 @@ chatgpt_user_group_row <- function(agents, search_groups, has_star, fits) {
     paste0(
       "to OAI-SearchBot's search crawling, so if they block the whole site, ",
       "it drops out of ChatGPT search.",
-      if (has_star) {
+      if (any(star_groups != agents$group[[chatgpt[[1L]]]])) {
         paste0(" OAI-SearchBot then no longer follows the `User-agent: *` ",
                "group, so repeat here the rules of that group it should keep.")
       }
