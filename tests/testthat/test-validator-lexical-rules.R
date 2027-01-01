@@ -537,6 +537,30 @@ test_that("no row points to a directive_in_value row that is not there", {
   expect_length(row(window + 1L, "User-agent: Foo/1.0"), 0L)
 })
 
+test_that("directives are read in a file without a User-agent line (#267)", {
+  delay <- "Crawl-delay: 3"
+  files <- list(
+    delay, c(delay, delay), c("Crawl-delay:", delay), c("# a", "", delay),
+    c("Sitemap: https://a.example/s.xml", delay), c("Disallow: /a", delay),
+    c("Host: a.example", "Clean-param: ref /a", delay),
+    c("\u043f: 1", delay)
+  )
+  for (file in files) {
+    for (end in c("\n", "\r\n", "")) {
+      body <- paste0(paste(file, collapse = paste0(end, if (end == "") "\n")),
+                     end)
+      d <- robots_validate_text(body)$diagnostics
+      d <- d[d$code == "unsupported_directive" & d$line == length(file), ]
+      expect_identical(d$severity, "warning", info = body)
+      expect_match(d$message, "so it is for no crawler.", fixed = TRUE,
+                   info = body)
+    }
+  }
+  # A line without a name opens a group all the same.
+  d <- robots_validate_text("User-agent:\nCrawl-delay: 3\n")$diagnostics
+  expect_identical(d$severity[d$code == "unsupported_directive"], "warning")
+})
+
 test_that("a directive another crawler reads is an info that says so (#267)", {
   row <- function(...) {
     d <- robots_validate_text(paste0(c(...), "\n", collapse = ""))$diagnostics

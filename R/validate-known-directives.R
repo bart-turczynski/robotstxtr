@@ -95,7 +95,8 @@ crawl_delay_names <- function(groups) {
   # crawler listed here.
   name <- sub("/.*$", "", agents$value, useBytes = TRUE)
   ascii <- grepl("^[ -~]*$", name, useBytes = TRUE)
-  key <- ifelse(ascii, ascii_lower(ifelse(ascii, name, "")), "?")
+  key <- rep("?", length(name))
+  key[ascii] <- ascii_lower(name[ascii])
   reader <- key %in% names(crawl_delay_readers)
   star <- agents$global
   ignores <- key %in% ascii_lower(validation_google_tokens()) |
