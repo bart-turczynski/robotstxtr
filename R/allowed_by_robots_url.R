@@ -211,7 +211,7 @@ allowed_by_robots_url <- function(url, user_agent, timeout = 10,
   fetched <- fetch_sources(origin, eligible, settings)
   robots <- fetched$robots
   followed <- if (destination_robots) {
-    destination_follow_ups(robots, fetched$results, settings)
+    destination_follow_ups(robots, fetched$results, settings, fetched$policy)
   }
   columns <- fetched$columns
 

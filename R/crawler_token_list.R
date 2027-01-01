@@ -171,6 +171,10 @@ crawler_token_refuse <- function(bad, token, what, why) {
 # of google_unlisted_statements() are not on the shipped list, so no
 # misspelling of one is looked for.
 crawler_token_statements <- function() {
+  constant_once("crawler_token_statements", crawler_token_statements_build)
+}
+
+crawler_token_statements_build <- function() {
   row <- function(token, operator, ignores, says = NULL) {
     data.frame(
       token = token, operator = operator, ignores = ignores,
@@ -271,6 +275,7 @@ validate_extra_crawlers <- function(extra_crawlers) {
   if (!is.character(extra_crawlers)) {
     refuse("must be a character vector, a crawler data frame or NULL.")
   }
+  extra_crawlers <- bare_strings(extra_crawlers)
   bad <- is.na(extra_crawlers) | !crawler_token_shaped(extra_crawlers)
   if (any(bad)) {
     first <- which(bad)[[1L]]

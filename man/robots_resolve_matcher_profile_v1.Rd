@@ -81,9 +81,8 @@ input message and the classes \code{robots_invalid_product_token} and
 \code{robotstxtr_unresolvable_matcher_profile}.
 
 Checking the evaluation results instead is not equivalent. Profile support
-is a property of the matcher, and a row need not reach the matcher at all —
-an \code{allow_all} policy returns a decision for a nonsensical selector without
-ever consulting the profile.
+is a property of the matcher, and a row need not reach the matcher at all:
+an \code{allow_all} policy decides it without ever consulting the profile.
 
 The \code{robots_product_token} is a robots.txt \verb{User-agent:} group selector, not
 an HTTP \code{User-Agent} crawler identity. The distinction is easy to miss

@@ -301,7 +301,7 @@ A data frame, one row per document.
 
 | Column | Required | Meaning |
 |---|---|---|
-| `document_id` | yes | unique key |
+| `document_id` | yes | one unique, nonmissing id per row (section 4) |
 | `file`, `body`, `text`, `url` | exactly one | path; raw vector (list column); character; URL to fetch |
 | `comparison_set` | no | default one set; documents are paired only within a set unless `pairs` says otherwise |
 | `order` | no | numeric or `POSIXct`; the version order within a set and scope |
@@ -334,7 +334,13 @@ and optionally `from_reader`, `to_reader`. Default: within each
 `comparison_set` and scope, each document against the next by `order`,
 under each reader against itself. Ties or missing `order` within a set and
 scope abort ("ambiguous order"). Cross-scope and cross-reader comparisons
-need explicit rows. Recurrence (section 5) does not depend on adjacency: a
+need explicit rows. All three id columns must be plain vectors with one
+value per row. Lists and matrices are refused. Match `document_id` exactly,
+numbers with numbers (integer or double) and text with text. Factors and
+dates count as text. For `integer64` ids, load `bit64` and use `integer64`
+in all three columns. Unknown ids abort.
+
+Recurrence (section 5) does not depend on adjacency: a
 body, a group, a rule or a decision returning after several versions is
 found whatever the pairs are, and the four are reported separately, as the
 2026-11-27 refinement asks.

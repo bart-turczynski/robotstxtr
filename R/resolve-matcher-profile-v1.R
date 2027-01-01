@@ -8,13 +8,13 @@
 # sitemap came back indeterminate.
 #
 # Inspecting results cannot be the guard. Profile support is a property of the
-# MATCHER, and a row need never reach the matcher: an allow_all policy returns a
-# decision for a nonsensical selector without ever consulting the profile. So
-# the check belongs where the configuration is built, before anything is
-# fetched or evaluated -- which is what this function is for. Since the
-# adapters bound the cores' generic token mode (ROBO-bqfdoimn), every token in
-# RFC 9309's identifier grammar resolves, and the function says which mode it
-# gets and on what evidence; only a token outside the grammar aborts.
+# MATCHER, and a row need never reach the matcher: an allow_all policy decides
+# it without ever consulting the profile. So the check belongs where the
+# configuration is built, before anything is fetched or evaluated -- which is
+# what this function is for. Since the adapters bound the cores' generic token
+# mode (ROBO-bqfdoimn), every token in RFC 9309's identifier grammar resolves,
+# and the function says which mode it gets and on what evidence; only a token
+# outside the grammar aborts.
 
 # The condition class raised for a selector outside the grammar on a
 # recorded-profiles backend, after 2.1's `robots_invalid_product_token`.
@@ -72,9 +72,8 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #' `robotstxtr_unresolvable_matcher_profile`.
 #'
 #' Checking the evaluation results instead is not equivalent. Profile support
-#' is a property of the matcher, and a row need not reach the matcher at all —
-#' an `allow_all` policy returns a decision for a nonsensical selector without
-#' ever consulting the profile.
+#' is a property of the matcher, and a row need not reach the matcher at all:
+#' an `allow_all` policy decides it without ever consulting the profile.
 #'
 #' The `robots_product_token` is a robots.txt `User-agent:` group selector, not
 #' an HTTP `User-Agent` crawler identity. The distinction is easy to miss
@@ -158,8 +157,10 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #' @export
 robots_resolve_matcher_profile_v1 <- function(matcher_backend,
                                               robots_product_token) {
-  resolve_profile_check(matcher_backend, "matcher_backend")
-  resolve_profile_check(robots_product_token, "robots_product_token")
+  matcher_backend <- resolve_profile_check(matcher_backend, "matcher_backend")
+  robots_product_token <- resolve_profile_check(
+    robots_product_token, "robots_product_token"
+  )
 
   n <- max(length(matcher_backend), length(robots_product_token))
   backends <- resolve_profile_recycle(matcher_backend, n, "matcher_backend")
@@ -191,6 +192,7 @@ robots_resolve_matcher_profile_v1 <- function(matcher_backend,
   do.call(rbind, out)
 }
 
+# The strings of `x` alone (bare_strings()).
 resolve_profile_check <- function(x, arg) {
   if (!is.character(x) || anyNA(x) || length(x) == 0L) {
     robots_abort(
@@ -198,6 +200,7 @@ resolve_profile_check <- function(x, arg) {
       "robotstxtr_invalid_input"
     )
   }
+  bare_strings(x)
 }
 
 # Resolve one (backend, token) pair against one published capability entry.

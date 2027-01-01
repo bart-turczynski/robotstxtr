@@ -669,6 +669,10 @@ agent_preset_measured_token_v1 <- function(reader) {
 # probe matrix ran on; each behavior's own dates are in
 # agent_preset_behaviors_v1()'s `measured`.
 engine_reader_table_v1 <- function() {
+  constant_once("engine_reader_table_v1", engine_reader_table_build_v1)
+}
+
+engine_reader_table_build_v1 <- function() {
   ids <- engine_readers_ids_v1()
   agent <- ids %in% agent_preset_ids_v1()
   steps <- rep(NA_character_, length(ids))
@@ -909,6 +913,11 @@ yandex_starless_tokens_v1 <- function() {
 # is the caller's token. `measured` is the date of the record behind the
 # row, in agent_preset_behaviors_v1()$measured's form.
 engine_reader_group_selection_v1 <- function() {
+  constant_once("engine_reader_group_selection_v1",
+                engine_reader_group_selection_build_v1)
+}
+
+engine_reader_group_selection_build_v1 <- function() {
   src <- reader_selection_sources_v1()
   row <- function(reader, token_class, token, matcher, parent, mode, tier,
                   source, measured) {
@@ -1274,6 +1283,10 @@ agent_preset_evidence_tiers_v1 <- function() {
 # paths, whose earlier observations the record does not date. Each byte class
 # agent_unmeasured_v1() names in a note has an unmeasured row here.
 agent_preset_behaviors_v1 <- function() {
+  constant_once("agent_preset_behaviors_v1", agent_preset_behaviors_build_v1)
+}
+
+agent_preset_behaviors_build_v1 <- function() {
   openai <- "agent-view-research:converters/openai.md"
   claude <- "agent-view-research:access-and-blocklists/claude-blocklist.md"
   ports <- "agent-view-research:access-and-blocklists/robots-parser-ports.md"
@@ -2402,6 +2415,10 @@ policy_rows_set_v1 <- function(table, category, ruleset, policy_status,
 
 # The status-policy matrix from design/engine-profiles.md represented as data.
 engine_policy_table_v1 <- function() {
+  constant_once("engine_policy_table_v1", engine_policy_table_build_v1)
+}
+
+engine_policy_table_build_v1 <- function() {
   categories <- c(
     "status_200", "status_other_2xx", "status_206", "status_4xx",
     "status_429", "status_5xx", "transport", "unreachable_local",
@@ -5263,7 +5280,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
                                    !missing(url_normalization),
                                  catch_all = FALSE) {
   validate_robots_txt(robots_txt)
-  validate_source_id(source_id)
+  source_id <- validate_source_id(source_id)
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)
   url_steps_conflict_v1(url_steps, normalization_given)

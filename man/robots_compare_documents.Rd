@@ -28,7 +28,8 @@ robots_compare_documents(
 (unique, no \code{NA}) and exactly one source of \code{file} (a path), \code{body} (a
 list column of raw vectors), \code{text} (character) or \code{url} (fetched
 through \code{\link[=robots_compare_fetches]{robots_compare_fetches()}} only when \code{max_requests > 0}).
-Optional: \code{comparison_set} (documents are paired only within a set),
+Optional: \code{comparison_set} (documents are paired only within a set,
+unless \code{pairs} says otherwise),
 \code{order} (numeric or \code{POSIXct}, the version order within a set and
 scope), \code{observed_at}, \code{scheme}, \code{host}, \code{port} (the scope),
 \code{capture_state} (\code{complete}, \code{truncated}, \code{unknown}; a \code{file} row
@@ -58,7 +59,11 @@ never capped.}
 \code{to_document_id}, with optional \code{from_reader} and \code{to_reader} (requested
 readers or \code{NA}). \code{NULL} pairs each document with the next by \code{order}
 within its comparison set and scope, under each reader against itself;
-a missing or tied \code{order} there aborts.}
+a missing or tied \code{order} there aborts. Pairs you give may also cross
+sets and scopes. Use plain id columns with one value per row, never
+lists or matrices. Match \code{document_id} exactly, numbers with numbers
+(integer or double) and text with text. Factors and dates count as text.
+For \code{integer64} ids, load \code{bit64} and use \code{integer64} in all three columns.}
 
 \item{derive_probes}{A single \code{TRUE} or \code{FALSE}: derive probes from every
 rule value in the Google views, and in \code{claude}'s decoded views, on

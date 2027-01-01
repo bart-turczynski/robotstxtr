@@ -2467,7 +2467,7 @@ robots_validate_full <- function(robots_txt, source_id = "supplied",
 validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
                                    per_line = FALSE,
                                    extra_crawlers = NULL) {
-  validate_source_id(source_id)
+  source_id <- validate_source_id(source_id)
   validate_per_line(per_line)
   extra_crawlers <- validate_extra_crawlers(extra_crawlers)
   bytes <- validation_body_bytes(robots_txt)
@@ -16701,11 +16701,11 @@ rule_full_url_message <- function(written, robots_url = NA_character_,
   # The origin is read on the scheme and authority alone: rurl's parse cost
   # grows faster than the path's length, and the path is checked above. It
   # is normalized as destination_origin() does, so a root dot is no other
-  # origin.
+  # origin. Marked as the UTF-8 it is, so that no session reads it otherwise.
   split <- url_split_rfc3986_v1(url)
-  origin <- destination_origin(rawToChar(c(
+  origin <- destination_origin(string_with_mark_v1(c(
     split$scheme, charToRaw("//"), split$authority, charToRaw("/")
-  )))
+  ), "UTF-8"))
   if (is.na(origin)) {
     return(NULL)
   }

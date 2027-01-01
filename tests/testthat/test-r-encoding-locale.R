@@ -512,6 +512,16 @@ for (loc in list("ja_JP.eucJP", c("ja_JP.SJIS", "Japanese_Japan.932"))) {
           ),
           tokens = "FooBot", readers = "google", urls = urls
         ))
+        # Absolute URLs and a path, marked as bytes.
+        given <- c(urls, rel_unmarked("/", odd))
+        Encoding(given) <- "bytes"
+        out$bytes <- unclass(robots_compare_documents(
+          data.frame(document_id = 1, text = body),
+          tokens = "FooBot", readers = "google", urls = given
+        ))
+        out$advice <- robots_validate_text(text(
+          "User-agent: *\nDisallow: https://", odd, ".example/", odd, "\n"
+        ))$diagnostics$message
         cd_read_file(text(tempdir(), "/", odd, ".txt"))
         lapply(out, rel_as_bytes)
       }

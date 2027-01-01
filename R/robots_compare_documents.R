@@ -48,7 +48,8 @@
 #'   (unique, no `NA`) and exactly one source of `file` (a path), `body` (a
 #'   list column of raw vectors), `text` (character) or `url` (fetched
 #'   through [robots_compare_fetches()] only when `max_requests > 0`).
-#'   Optional: `comparison_set` (documents are paired only within a set),
+#'   Optional: `comparison_set` (documents are paired only within a set,
+#'   unless `pairs` says otherwise),
 #'   `order` (numeric or `POSIXct`, the version order within a set and
 #'   scope), `observed_at`, `scheme`, `host`, `port` (the scope),
 #'   `capture_state` (`complete`, `truncated`, `unknown`; a `file` row
@@ -74,7 +75,11 @@
 #'   `to_document_id`, with optional `from_reader` and `to_reader` (requested
 #'   readers or `NA`). `NULL` pairs each document with the next by `order`
 #'   within its comparison set and scope, under each reader against itself;
-#'   a missing or tied `order` there aborts.
+#'   a missing or tied `order` there aborts. Pairs you give may also cross
+#'   sets and scopes. Use plain id columns with one value per row, never
+#'   lists or matrices. Match `document_id` exactly, numbers with numbers
+#'   (integer or double) and text with text. Factors and dates count as text.
+#'   For `integer64` ids, load `bit64` and use `integer64` in all three columns.
 #' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
 #'   rule value in the Google views, and in `claude`'s decoded views, on
 #'   either side of any pair (see Value). None comes from the `bing` or
@@ -621,7 +626,7 @@ cd_validate_urls <- function(urls) {
     return(invisible(NULL))
   }
   if (!is.character(urls) || anyNA(urls) || !all(nzchar(urls)) ||
-        !all(cd_is_absolute(urls) | startsWith(urls, "/"))) {
+        !all(cd_is_absolute(urls) | cd_starts_with_slash(urls))) {
     robots_abort(
       paste(
         "`urls` must be `NULL` or a character vector of absolute URLs or",
@@ -818,7 +823,7 @@ cd_documents_frame <- function(documents) {
   }
   n <- nrow(documents)
   cols <- list(
-    document_id = cd_document_ids(documents[["document_id"]]),
+    document_id = cd_document_ids(documents),
     file = cd_character(documents[["file"]], "file"),
     body = cd_body_column(documents[["body"]]),
     text = cd_character(documents[["text"]], "text"),
@@ -841,9 +846,7 @@ cd_documents_frame <- function(documents) {
   if (!is.null(set) && !is.atomic(set)) {
     cd_invalid_documents("Column `comparison_set` is not atomic.")
   }
-  if (is.character(set) || is.factor(set)) {
-    set <- text_as_utf8_v1(set)
-  }
+  set <- cd_id_values(set, "comparison_set")
   cols$set_id <- if (is.null(set)) rep(1L, n) else match(set, unique(set))
   cols$n <- n
   cols$echo <- lapply(
@@ -852,25 +855,47 @@ cd_documents_frame <- function(documents) {
   cols
 }
 
+# Check the shape before reading labels or stripping attributes. A matrix
+# can have several values per row even though it is an atomic vector.
+cd_id_column <- function(frame, name, refuse) {
+  x <- frame[[name]]
+  if (!is.atomic(x) || !is.null(dim(x)) || length(x) != nrow(frame) ||
+        sum(names(frame) == name) != 1L) {
+    refuse(sprintf("Give one plain column `%s` with one value per row.", name))
+  }
+  if (is.factor(x) || inherits(x, "Date")) {
+    x <- as.character(x)
+  }
+  if (inherits(x, "integer64")) {
+    return(unname(x))
+  }
+  if (!is.character(x) && !is.numeric(x)) {
+    return(NULL)
+  }
+  attributes(x) <- NULL
+  x
+}
+
 # The `document_id` column: one distinct, non-missing id per row.
-cd_document_ids <- function(id) {
-  if (is.null(id)) {
+cd_document_ids <- function(documents) {
+  if (!"document_id" %in% names(documents)) {
     cd_invalid_documents("It has no `document_id` column.")
   }
-  if (is.factor(id)) {
-    id <- as.character(id)
-  }
-  if (!is.character(id) && !is.numeric(id)) {
+  id <- cd_id_column(documents, "document_id", cd_invalid_documents)
+  if (is.null(id)) {
     cd_invalid_documents("`document_id` is neither character nor numeric.")
   }
-  id <- unname(id)
-  missing_id <- is.na(id) | (is.character(id) & !nzchar(id))
+  plain <- cd_id_values(id)
+  missing_id <- is.na(plain)
+  if (is.character(plain)) {
+    missing_id <- missing_id | !nzchar(plain)
+  }
   if (any(missing_id)) {
     cd_invalid_documents(sprintf(
       "`document_id` is missing on row %d.", which(missing_id)[[1L]]
     ))
   }
-  repeated <- anyDuplicated(if (is.character(id)) text_as_utf8_v1(id) else id)
+  repeated <- anyDuplicated(plain)
   if (repeated > 0L) {
     cd_invalid_documents(sprintf(
       "`document_id` on row %d repeats an earlier row.", repeated
@@ -1121,9 +1146,8 @@ cd_explicit_pairs <- function(docs, pairs, readers) {
   if (!all(known[1:2] %in% names(pairs))) {
     cd_invalid_pairs("A document id column is missing.")
   }
-  ids <- cd_id_key(docs$document_id)
-  from <- match(cd_id_key(pairs$from_document_id), ids)
-  to <- match(cd_id_key(pairs$to_document_id), ids)
+  from <- cd_match_ids(pairs, "from_document_id", docs$document_id)
+  to <- cd_match_ids(pairs, "to_document_id", docs$document_id)
   if (anyNA(from) || anyNA(to)) {
     cd_invalid_pairs("A pair names a `document_id` not in `documents`.")
   }
@@ -1148,18 +1172,37 @@ cd_pair_readers <- function(pairs, name, readers) {
   unname(x)
 }
 
-# A document id as the string pairs are matched on: a number written out in
-# full (1e5 is "100000", never "1e+05"), anything else as.character().
-cd_id_key <- function(x) {
-  if (!is.numeric(x)) {
-    return(text_as_utf8_v1(x))
+# Check the kind before match() can coerce numbers to rounded text.
+cd_id_kind <- function(x) {
+  if (inherits(x, "integer64")) {
+    return("`integer64`")
   }
-  vapply(x, function(v) {
-    if (is.na(v)) {
-      return(NA_character_)
+  if (is.character(x)) "text" else "numbers"
+}
+
+cd_match_ids <- function(pairs, name, document_id) {
+  x <- cd_id_column(pairs, name, cd_invalid_pairs)
+  values <- cd_id_values(x, name, cd_invalid_pairs)
+  kind <- cd_id_kind(document_id)
+  if (is.null(x) || cd_id_kind(x) != kind) {
+    cd_invalid_pairs(sprintf(
+      "Convert `%s` to %s to match `document_id`.", name, kind
+    ))
+  }
+  match(values, cd_id_values(document_id))
+}
+
+# Drop classes such as difftime on comparison sets: match() would use
+# rounded text. Only bit64 can read integer64's bits as exact integers.
+cd_id_values <- function(x, name = "document_id",
+                         refuse = cd_invalid_documents) {
+  if (inherits(x, "integer64")) {
+    if (!isNamespaceLoaded("bit64")) {
+      refuse(sprintf("To read `%s` as `integer64`, load bit64 first.", name))
     }
-    format(v, scientific = FALSE, digits = 15L, trim = TRUE)
-  }, character(1L), USE.NAMES = FALSE)
+    return(as.character(x))
+  }
+  if (is.character(x) || is.factor(x)) text_as_utf8_v1(x) else unclass(x)
 }
 
 # The plan from row-index pairs. A reader pair with both readers NA means
@@ -1888,6 +1931,12 @@ cd_is_absolute <- function(urls) {
         useBytes = TRUE)
 }
 
+# By bytes: startsWith() would translate text marked "bytes", an error in some
+# sessions (url_whatwg_origins_v1()).
+cd_starts_with_slash <- function(urls) {
+  grepl("^/", urls, useBytes = TRUE)
+}
+
 # The caller's probes, each once, in the order given, with no source and no
 # component (a caller probe applies to every pair). The cap and the number
 # it dropped in each of the `n_components` components are recorded (spec
@@ -1936,7 +1985,7 @@ cd_probe_target <- function(urls) {
   urls <- sub("(?s)#.*", "", urls, perl = TRUE, useBytes = TRUE)
   rest <- sub("^[A-Za-z]+://[^/?#]*", "", urls[absolute],
               perl = TRUE, useBytes = TRUE)
-  urls[absolute] <- ifelse(startsWith(rest, "/"), rest, paste0("/", rest))
+  urls[absolute] <- ifelse(cd_starts_with_slash(rest), rest, paste0("/", rest))
   # sub() on bytes gives text without a mark, which equals no marked probe in
   # a C session.
   Encoding(urls[marked]) <- "UTF-8"
@@ -3634,10 +3683,9 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
   # TRUE when the `rule_id` was present earlier, then absent); its agents
   # play no part.
   present_in <- function(table) {
-    function(id, unit) {
+    function(id) {
       s <- summary_of(id)[[table]]
-      key <- if (table == "rules") s$rule_id else s$group_key
-      if (unit %in% key) "present" else "absent"
+      if (table == "rules") s$rule_id else s$group_key
     }
   }
   # A removed rule or group is absent on the `to` side, so nothing of it
@@ -3677,10 +3725,12 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
 # version without a label (a non-2xx policy outcome) is passed over, as
 # `body_returning` passes it. A row whose unit is `gone`
 # (removed: absent on the `to` side) is "FALSE".
-# NA for a set and scope whose order is missing or tied. One walk per
-# distinct (set and scope, reader, unit).
+# NA for a set and scope whose order is missing or tied. `units_of(id)` gives
+# the units present in a view. Each set and scope is laid out once per reader,
+# with the versions that hold each unit, and a verdict is worked out only for
+# the versions that have a row (#269).
 cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
-                              state_of, gone) {
+                              units_of, gone) {
   out <- rep(NA_character_, length(doc))
   out[gone] <- "FALSE"
   if (all(gone)) {
@@ -3691,10 +3741,9 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
   bodyless <- cd_bodyless_2xx(intake)
   by_group <- split(seq_along(group), group)
   live <- which(!gone)
-  combos <- split(live, paste(group[doc[live]], reader[live], unit[live],
-                              sep = "\r"))
-  for (rows_c in combos) {
-    i <- rows_c[[1L]]
+  for (rows_r in split(live, paste(group[doc[live]], reader[live],
+                                   sep = "\r"))) {
+    i <- rows_r[[1L]]
     m <- by_group[[as.character(group[doc[[i]]])]]
     if (length(m) > 1L && (anyNA(ord[m]) || anyDuplicated(ord[m]) > 0L)) {
       next
@@ -3707,14 +3756,39 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
     m <- m[walked]
     ids <- ids[walked]
     declined <- declined[walked]
-    state <- vapply(ids, function(v) {
-      if (is.na(v)) NA_character_ else state_of(v, unit[[i]])
-    }, character(1L), USE.NAMES = FALSE)
-    state[declined] <- "declined"
-    walk <- cd_returning_walk(state, intake$capture_state[m])
-    out[rows_c] <- walk[match(doc[rows_c], m)]
+    # The state of a unit that no version holds.
+    without <- ifelse(is.na(ids), NA_character_, "absent")
+    without[declined] <- "declined"
+    capture <- intake$capture_state[m]
+    sure <- !is.na(without) & !is.na(capture) & capture == "complete"
+    at <- match(doc[rows_r], m)
+    asked <- unique(unit[rows_r])
+    holders <- cd_unit_holders(ids, asked, units_of)
+    of <- match(unit[rows_r], asked)
+    # Rows that share the version and the unit share the verdict.
+    case <- (of - 1) * length(m) + at
+    first <- which(!duplicated(case))
+    verdict <- rep(NA_character_, length(first))
+    for (j in which(!is.na(without[at[first]]))) {
+      k <- at[[first[[j]]]]
+      state <- without
+      state[holders[[of[[first[[j]]]]]]] <- "present"
+      verdict[[j]] <- cd_returning_at(k, state %in% state[[k]], sure)
+    }
+    out[rows_r] <- verdict[match(case, case[first])]
   }
   out
+}
+
+# For each of the `units`, the places in `ids`, views in order, of those that
+# hold it. A view that is NA holds none.
+cd_unit_holders <- function(ids, units, units_of) {
+  known <- which(!is.na(ids))
+  held <- lapply(ids[known], units_of)
+  split(
+    rep(known, lengths(held)),
+    factor(match(unlist(held), units), levels = seq_along(units))
+  )
 }
 
 # `pair_readers` with the rules level: `n_rule_changes` filled (`NA` where

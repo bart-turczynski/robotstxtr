@@ -125,3 +125,55 @@ test_that("the comparisons take names and \"bytes\" too", {
   expect_identical(nrow(variants(odd)), 2L)
   expect_identical(nrow(variants(marked)), 2L)
 })
+
+test_that("the names of every other text input change nothing", {
+  local_site()
+  body <- "User-agent: *\nDisallow: /s\n"
+  url <- "https://a.test/s"
+  by_source <- list(
+    allowed = function(id) {
+      unclass(allowed_by_robots_text(body, url, "FooBot", source_id = id))
+    },
+    evaluate = function(id) {
+      unclass(robots_evaluate_text_v1(body, url, "FooBot", "google", "google",
+                                      source_id = id))
+    },
+    inspect = function(id) robots_inspect_user_agents(body, source_id = id),
+    validate = function(id) unclass(robots_validate_text(body, source_id = id)),
+    full = function(id) unclass(robots_validate_full(body, source_id = id))
+  )
+  settings <- function(agent) {
+    checked_fetch_settings(10, 1000L, agent, "strict", character(), 5L, NULL,
+                           limits_last = FALSE)
+  }
+  for (name in c("own", "", NA)) {
+    for (call in names(by_source)) {
+      expect_identical(
+        by_source[[call]](stats::setNames("file-1", name)),
+        by_source[[call]]("file-1"), label = paste(call, name)
+      )
+    }
+    expect_identical(
+      robots_inspect_user_agents(body, stats::setNames("bing", name)),
+      robots_inspect_user_agents(body, "bing")
+    )
+    extra <- stats::setNames("MyOwnBot", name)
+    expect_identical(
+      robots_inspect_user_agents(body, extra_crawlers = extra),
+      robots_inspect_user_agents(body, extra_crawlers = "MyOwnBot")
+    )
+    expect_identical(
+      robots_validate_text(body, extra_crawlers = extra),
+      robots_validate_text(body, extra_crawlers = "MyOwnBot")
+    )
+    expect_identical(settings(stats::setNames("agent/1", name)),
+                     settings("agent/1"))
+    named <- robots_evaluate_url_v1(
+      url, "FooBot", "google", "google",
+      fetch_user_agent = stats::setNames("agent/1", name)
+    )
+    expect_identical(named$results$http_user_agent, "agent/1")
+    expect_identical(named$evidence$http_user_agent, "agent/1")
+    expect_identical(attr(named$evidence, "row.names"), 1L)
+  }
+})
