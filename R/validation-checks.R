@@ -597,8 +597,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
     query_index_note_diagnostics(groups, skip = c(twins, tied_lines,
                                                   known$repeat_limit$lines))
   ))
-  # A rule written as a regular expression, which matches next to nothing
-  # (#282).
+  # A rule that reads like a regular expression (#282).
   run_check("rule_regular_expression", check_frame(regular))
   # Allow and Disallow patterns led by `*`, outside RFC 9309's path-pattern
   # grammar (ROBO-ktmnbirm). One note for the file.

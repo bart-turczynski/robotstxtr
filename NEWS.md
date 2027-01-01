@@ -174,7 +174,7 @@
 
 * `disallow_tied_by_allow`, `duplicate_rule`, `disallow_tied_for_some` and `allow_opens_for_some` report rules that cancel or repeat each other, for all readers or for some.
 
-* `rule_regular_expression` warns about a rule written as a regular expression, such as `/.*\.pdf$`, which blocks practically nothing, and names the plain form where there is one (#282).
+* `rule_regular_expression` warns when crawlers read part of an Allow or Disallow literally, such as `[0-9]` in `/[0-9]+/` (#282).
 
 * `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
 

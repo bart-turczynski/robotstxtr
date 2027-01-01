@@ -922,13 +922,9 @@ file, on the first such line, listing five lines at most, then a
 count. A heuristic on the pattern text.}
 \item{\code{rule_regular_expression} (warning)}{
 An Allow or Disallow reads like a regular expression, such as
-\code{/search/.*} or \code{/[0-9]+/}. robots.txt knows only \code{*}
-and a final \code{$}, so the rule matches practically nothing. The
-message names a URL the rule was probably written for and does not
-match, and, where that is certain, the plain form
-(\code{/search/}), which does match it. Not reported for a pattern that
-may be meant as it stands, such as \code{/.*}, which matches every path
-that starts with a dot.}
+\code{/[0-9]+/}. Crawlers take \code{[0-9]} literally, so the rule
+may miss the URLs you meant to block or allow. Only \code{*} and a
+final \code{$} are special in robots.txt.}
 \item{\code{rule_star_led_pattern} (info)}{
 An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -1886,21 +1882,16 @@ the bytes read: a line past the cut that would tie a Disallow, such as
 an identical Allow, is not seen.
 
 \code{rule_regular_expression} checks Allow and Disallow lines in groups that
-name a crawler. It reads patterns of up to 500 printable ASCII bytes that
-start with \code{/} or \code{*}. It looks in the path for \verb{\\.}, a range in brackets
-such as \verb{[0-9]} or \verb{[a-z]}, a choice such as \code{(a|b)}, or \verb{.*} after a
-folder name and slash as in \verb{/search/.*}. It skips that last case if the
-file also has a rule such as \verb{/.*} or \verb{/*/.*}, which can target names that
-start with a dot. It skips \verb{/index.*}, \verb{filter[price]=}, parentheses in ordinary names
-and paths written with backslashes.
+name a crawler. It looks for an escaped dot, a range in brackets such as
+\verb{[0-9]} or \verb{[a-z]}, or a choice such as \code{(a|b)} in the path. A dot before a
+star alone is not enough. In \verb{/name.*} and \verb{/search/.*}, the dot can be
+literal. The check skips ordinary query parameters such as \verb{filter[price]=}.
 
-The check builds an example URL path, picking one alternative or a member
-of a range and replacing \verb{.*} with \code{x}. It tries the rule on its own with
-the package's Google, Bing, Yandex and RFC 9309 matchers. A warning means
-all four missed the example. It gives the plain form only when the meaning
-is clear and all four match that form, on its own, to the example. For instance,
-\verb{/.*\\.pdf$} becomes \verb{/*.pdf$}, which really does match \verb{/x.pdf}. A range,
-a choice or \code{+} gets no suggested replacement.
+It checks patterns of up to 500 printable ASCII bytes that start with \code{/}
+or \code{*}. It reports a rule only if the package's Google, Bing, Yandex and
+RFC 9309 matchers all miss a path that fits the apparent intent. The
+warning explains which text crawlers read literally. Changing the pattern
+can change which URLs crawlers may fetch.
 
 The following checks skip lines with these shapes to avoid giving advice
 that assumes an ordinary pattern. They are \code{rule_end_anchor_query},

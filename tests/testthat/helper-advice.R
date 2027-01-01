@@ -632,14 +632,6 @@ adv_cases <- list(
     }
     list(adv_case("delete it", adv_delete(line)))
   },
-  # "The plain form is 'Disallow: /*.pdf$'".
-  rule_regular_expression = function(message, line, file) {
-    plain <- adv_capture("The plain form is '[A-Za-z]+: ([^']*)'", message)
-    if (is.null(plain)) {
-      return(list())
-    }
-    list(adv_rewrite("write the plain form", file, line, plain))
-  },
   user_agent_duplicate_in_group = function(message, line, file) {
     if (!grepl("can be deleted", message, fixed = TRUE)) {
       return(list())

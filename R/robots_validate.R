@@ -1042,13 +1042,9 @@ NULL
 #'     count. A heuristic on the pattern text.}
 #'   \item{\code{rule_regular_expression} (warning)}{
 #'     An Allow or Disallow reads like a regular expression, such as
-#'     \code{/search/.*} or \code{/[0-9]+/}. robots.txt knows only \code{*}
-#'     and a final \code{$}, so the rule matches practically nothing. The
-#'     message names a URL the rule was probably written for and does not
-#'     match, and, where that is certain, the plain form
-#'     (\code{/search/}), which does match it. Not reported for a pattern that
-#'     may be meant as it stands, such as \code{/.*}, which matches every path
-#'     that starts with a dot.}
+#'     \code{/[0-9]+/}. Crawlers take \code{[0-9]} literally, so the rule
+#'     may miss the URLs you meant to block or allow. Only \code{*} and a
+#'     final \code{$} are special in robots.txt.}
 #'   \item{\code{rule_star_led_pattern} (info)}{
 #'     An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 #'     outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -2004,21 +2000,16 @@ NULL
 #' an identical Allow, is not seen.
 #'
 #' `rule_regular_expression` checks Allow and Disallow lines in groups that
-#' name a crawler. It reads patterns of up to 500 printable ASCII bytes that
-#' start with `/` or `*`. It looks in the path for `\.`, a range in brackets
-#' such as `[0-9]` or `[a-z]`, a choice such as `(a|b)`, or `.*` after a
-#' folder name and slash as in `/search/.*`. It skips that last case if the
-#' file also has a rule such as `/.*` or `/*/.*`, which can target names that
-#' start with a dot. It skips `/index.*`, `filter[price]=`, parentheses in ordinary names
-#' and paths written with backslashes.
+#' name a crawler. It looks for an escaped dot, a range in brackets such as
+#' `[0-9]` or `[a-z]`, or a choice such as `(a|b)` in the path. A dot before a
+#' star alone is not enough. In `/name.*` and `/search/.*`, the dot can be
+#' literal. The check skips ordinary query parameters such as `filter[price]=`.
 #'
-#' The check builds an example URL path, picking one alternative or a member
-#' of a range and replacing `.*` with `x`. It tries the rule on its own with
-#' the package's Google, Bing, Yandex and RFC 9309 matchers. A warning means
-#' all four missed the example. It gives the plain form only when the meaning
-#' is clear and all four match that form, on its own, to the example. For instance,
-#' `/.*\.pdf$` becomes `/*.pdf$`, which really does match `/x.pdf`. A range,
-#' a choice or `+` gets no suggested replacement.
+#' It checks patterns of up to 500 printable ASCII bytes that start with `/`
+#' or `*`. It reports a rule only if the package's Google, Bing, Yandex and
+#' RFC 9309 matchers all miss a path that fits the apparent intent. The
+#' warning explains which text crawlers read literally. Changing the pattern
+#' can change which URLs crawlers may fetch.
 #'
 #' The following checks skip lines with these shapes to avoid giving advice
 #' that assumes an ordinary pattern. They are `rule_end_anchor_query`,

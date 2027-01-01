@@ -1,11 +1,6 @@
-# A rule written as a regular expression (rule_regular_expression, #282).
-# robots.txt knows only `*` and a final `$`, so `/.*\.pdf$` asks for a backslash
-# in the URL and blocks no PDF. A wrong warning is worse than a missing one, so
-# a rule is read only where it has one of four clear shapes
-# (regex_rule_shapes()), and gets a row only where a URL it was written for can
-# be built (regex_rule_sample()) and none of the package's four matchers match
-# the rule to that URL. The plain form is offered only where the whole rule
-# turns into one (regex_rule_plain()) and all four match that to the URL.
+# A rule that reads like a regular expression (rule_regular_expression, #282).
+# Check the rule on its own. Even a straightforward rewrite can change which
+# URLs the file allows, so the warning explains the syntax without an edit.
 
 # One row for each rule of `groups` that reads like a regular expression, in
 # line order: `line`, `directive`, `message`. Not for a rule in `nul_cut`, as
@@ -25,25 +20,14 @@ regex_rule_diagnostics <- function(groups, nul_cut = integer()) {
     return(structure(slash_rows(character()), lines = integer()))
   }
   at <- which(rules$value %in% value & rules$group %in% named)
-  # A file with a rule for dot files may mean just those in a folder too. In
-  # any group, as readers merge groups.
-  if (any(grepl("^[/*]*/[.][/*$]*$", rules$value, useBytes = TRUE))) {
-    at <- at[!startsWith(piece[match(rules$value[at], value)], "/")]
-  }
   lines <- rules$line[at]
-  sample <- regex_rule_sample(value)
-  matched <- regex_rule_readers(value, sample)
-  sample[is.na(matched) | matched > 0L] <- NA
-  plain <- regex_rule_plain(value)
-  plain[is.na(sample)] <- NA
-  matched <- regex_rule_readers(plain, sample)
-  plain[is.na(matched) | matched < 4L] <- NA
+  matched <- regex_rule_readers(value, regex_rule_sample(value))
   of <- match(rules$value[at], value)
-  keep <- !is.na(sample[of]) & !lines %in% nul_cut
+  keep <- !is.na(matched[of]) & matched[of] == 0L & !lines %in% nul_cut
   at <- at[keep]
   of <- of[keep]
   out <- slash_rows(rules$type[at], rules$line[at], regex_rule_message(
-    rules$type[at], value[of], piece[of], sample[of], plain[of]
+    rules$type[at], value[of], piece[of]
   ))
   out <- out[order(out$line), , drop = FALSE]
   rownames(out) <- NULL
@@ -51,30 +35,22 @@ regex_rule_diagnostics <- function(groups, nul_cut = integer()) {
   out
 }
 
-# Find clear signs in the path only. Query parameters can hold literal
-# brackets and choices. Require a folder name before /.* and a boundary
-# after it, so /.*, /*/.*, /index.* and /images/.*.jpg stay quiet.
-# Drop long lines before matching. The folder scan starts only at the
-# beginning and stops at the first wildcard. No URL is built for a group
-# that starts with (?, such as a lookahead.
+# Look only in the path. Query parameters can hold literal brackets and
+# choices. A dot before a star can mean a literal dot even after a slash.
+regex_rule_range <- "\\[[_-]?((0-9|1-9|a-z|A-Z|a-f|A-F)[_-]?)+\\]"
+regex_rule_word <- "[A-Za-z0-9_.%/-]+"
+
 regex_rule_shapes <- function(value) {
   out <- rep(NA_character_, length(value))
   read <- which(nchar(value, "bytes") <= 500L)
   short <- value[read]
-  read <- read[grepl("[.][*]|[\\[(]", short, useBytes = TRUE) &
+  read <- read[grepl("[\\[(]", short, useBytes = TRUE) &
                  grepl("^[/*][!-~]*$", short, useBytes = TRUE) &
                  !grepl("\\\\[A-Za-z]|\\\\\\\\|[)][*]|[(][?]", short,
                         useBytes = TRUE)]
-  path <- sub("[?=].*$", "?", value[read], useBytes = TRUE)
-  range <- "(0-9|1-9|a-z|A-Z|a-f|A-F)"
-  word <- "[A-Za-z0-9_.%/-]+"
-  shapes <- c(
-    "\\\\[.]",
-    sprintf("\\[[_-]?(%s[_-]?)+\\]", range),
-    sprintf("\\(%s([|]%s)+\\)", word, word),
-    "^/[._~/-]*[A-Za-z0-9][A-Za-z0-9._~/-]*/[.](?=[*](/|[$]?$))"
-  )
-  for (shape in shapes) {
+  path <- sub("[?=].*$", "", value[read], useBytes = TRUE)
+  choice <- sprintf("\\(%s([|]%s)+\\)", regex_rule_word, regex_rule_word)
+  for (shape in c("\\\\[.]", regex_rule_range, choice)) {
     at <- which(is.na(out[read]))
     hit <- regexpr(shape, path[at], perl = TRUE, useBytes = TRUE)
     out[read[at[hit > 0L]]] <- regmatches(path[at], hit)
@@ -82,65 +58,36 @@ regex_rule_shapes <- function(value) {
   out
 }
 
-# Build one example, never evaluating a rule as a regular expression.
-# Read simple ranges, choices and repetitions. Skip what is left over. A `?`
-# that is escaped or starts a parameter is one in the URL, no repetition.
+# Pick a member of each range. Read a short exact count only on the range
+# itself, before taking any parentheses away. Never run a rule as a regex.
 regex_rule_sample <- function(value) {
+  ranges <- gregexpr(paste0(regex_rule_range, "([+*]|[{][1-9][}])?"),
+                     value, perl = TRUE, useBytes = TRUE)
+  regmatches(value, ranges) <- lapply(regmatches(value, ranges), function(x) {
+    member <- sub("^\\[[_-]?(.).*", "\\1", x, useBytes = TRUE)
+    n <- ifelse(endsWith(x, "}"), substr(x, nchar(x) - 1L, nchar(x) - 1L), "1")
+    strrep(member, as.integer(n))
+  })
+  # Keep an escaped question mark. An unescaped one could introduce a
+  # query or mark an optional part. Leave it and unsupported syntax out.
+  choice <- sprintf("\\((%s)([|]%s)*\\)[+]?", regex_rule_word, regex_rule_word)
   steps <- list(
     c("[$]$", ""),
-    c("\\\\[.][*]?", "\001"),
-    c("\\\\[?][*+?]?", "\002"),
-    c("[?]([A-Za-z0-9_-]+=)", "\002\\1"),
-    c("\\\\([/_=&-])", "\\1"),
-    c("\\[[_-]?[01]-9[^]]*\\][+*?]?", "1"),
-    c("\\[[_-]?a-[zf][^]]*\\][+*?]?", "a"),
-    c("\\[[_-]?A-[ZF][^]]*\\][+*?]?", "A"),
-    c("[.][*+][?]?", "x"),
-    c("\\(([^()|]*)([|][^()]*)?\\)[+?]?", "\\1"),
-    c("/[?]$", "/"),
-    c("[*]+", "x"),
-    c("\001", "."),
-    c("\002", "?")
+    c("\\\\[?]", "\001"),
+    c("\\\\[.]", "\002"),
+    c("[.][*+]", "x"),
+    c(choice, "\\1"),
+    c("[*]", ""),
+    c("\002", ".")
   )
   for (step in steps) {
     value <- gsub(step[[1L]], step[[2L]], value, useBytes = TRUE)
   }
-  # Only short, exact repeats. Never expand an arbitrary count from a file.
-  repeat_at <- grep("{", value, fixed = TRUE)
-  if (length(repeat_at) > 0L) {
-    part <- value[repeat_at]
-    counts <- gregexpr("[aA1][{][1-9][}]", part, useBytes = TRUE)
-    found <- regmatches(part, counts)
-    regmatches(part, counts) <- lapply(found, function(x) {
-      strrep(substr(x, 1L, 1L), as.integer(substr(x, 3L, 3L)))
-    })
-    value[repeat_at] <- part
-  }
   value <- ifelse(startsWith(value, "/"), value, paste0("/", value))
-  fine <- grepl("^/[A-Za-z0-9._~/?=&%,:;@!-]*$", value, useBytes = TRUE) &
-    url_safe_path(value, value)
+  fine <- grepl("^/[A-Za-z0-9._~/=&%,:;@!\001-]*$", value, useBytes = TRUE)
+  value <- gsub("\001", "?", value, fixed = TRUE)
+  fine <- fine & url_safe_path(value, sub("[?].*", "", value, useBytes = TRUE))
   ifelse(fine, value, NA_character_)
-}
-
-# The robots.txt pattern that says the same as the regular expression `value`,
-# or NA unless every part of it has just one reading: `\.` is a dot, `.*` is
-# `*`, at the end nothing, and a `?` is one that a parameter and its `=`
-# follow. A `*` after a letter can be a wildcard or a repeat, and brackets,
-# choices and `+` have no plain form.
-regex_rule_plain <- function(value) {
-  sure <- !grepl("[][(){}|^+]|\\\\[^./_?=&-]|\\\\.[*]|[A-Za-z0-9_%~-][*]",
-                 value, useBytes = TRUE)
-  out <- sub("[.][*][$]?$", "", value, useBytes = TRUE)
-  out <- gsub("([^\\])[.][*]", "\\1*", out, useBytes = TRUE)
-  left <- gsub("\\\\.", "", out, useBytes = TRUE)
-  left <- gsub("[?][A-Za-z0-9_-]+=", "", left, useBytes = TRUE)
-  out <- gsub("\\\\(.)", "\\1", out, useBytes = TRUE)
-  sure <- sure & !grepl("[?.]", left, useBytes = TRUE) &
-    !grepl("[*][*]|[*][$]?$", out, useBytes = TRUE) &
-    grepl("[A-Za-z0-9]", out, useBytes = TRUE) & out != value &
-    nchar(out, "bytes") <= 100L
-  sure[sure] <- vapply(out[sure], rule_value_sendable, NA)
-  ifelse(sure, out, NA_character_)
 }
 
 # How many of the Google, Bing, Yandex and RFC 9309 matchers match each
@@ -186,20 +133,12 @@ regex_rule_rfc <- function(pattern, path) {
   }), use.names = FALSE)
 }
 
-# The matchers saw the plain form as the only rule of a file, so the message
-# says no more than that.
-regex_rule_message <- function(type, value, piece, sample, plain) {
-  allow <- type == "allow"
-  key <- ifelse(allow, "Allow", "Disallow")
-  verb <- ifelse(allow, "open", "block")
-  advice <- sprintf(paste0(
-    " The plain form is '%s: %s'. On its own, that line %ss URLs such as ",
-    "'%s', so use it only if you mean that."
-  ), key, plain, verb, sample)
-  advice[is.na(plain)] <- ""
+regex_rule_message <- function(type, value, piece) {
+  effect <- ifelse(type == "allow", "Allow may fail to open",
+                   "Disallow may fail to block")
   sprintf(paste0(
     "'%s' reads like a regular expression. In robots.txt only '*' and a ",
-    "final '$' are special, so crawlers take '%s' literally, and this %s ",
-    "%ss practically nothing. It misses '%s', for example.%s"
-  ), query_parameter_cap(value, 60L), piece, key, verb, sample, advice)
+    "final '$' are special. Crawlers take '%s' literally, so this %s ",
+    "the URLs you intended."
+  ), query_parameter_cap(value, 60L), piece, effect)
 }
