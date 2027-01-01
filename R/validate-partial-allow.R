@@ -181,11 +181,11 @@ partial_allow_read <- function(reader, bodies, k, path, token) {
   if (length(path) == 0L) {
     return(list(allowed = logical(), line = integer()))
   }
-  url <- paste0("https://example.com", path)
   if (reader == "rfc9309") {
     # Its adapter also weighs every other reading of RFC 9309 for each row,
     # which these answers do not need.
     shared <- lapply(bodies, rfc9309_body_context_v1)
+    url <- paste0("https://example.com", path)
     target <- rfc9309_request_targets_v1(url)
     allowed <- logical(length(url))
     line <- integer(length(url))
@@ -200,10 +200,35 @@ partial_allow_read <- function(reader, bodies, k, path, token) {
     }
     return(list(allowed = allowed, line = line))
   }
-  read <- switch(reader, google = match_google_batch_v1,
-                 bing = match_bing_v1, yandex = match_yandex_v1)
-  found <- read(bodies[k], url, token)
-  list(allowed = found$url_decision == "allow", line = found$matched_line)
+  validation_path_answers(reader, bodies[k], path, token)
+}
+
+# The two columns a check needs from run_batch_matcher_v1(), before the
+# decision is turned into text and the report assembled. Keep its grouping
+# and each reader's own batch, including body limits and line numbering.
+validation_path_answers <- function(reader, bodies, path, token) {
+  groups <- matcher_body_groups_v1(bodies)
+  read <- switch(reader, google = google_evaluate_batch_v1,
+                 bing = bing_evaluate_batch,
+                 yandex = yandex_evaluate_checked_batch)
+  found <- read(groups$distinct_bodies, groups$body_index, token,
+                validation_path_targets(reader, path))
+  list(allowed = found$url_decision, line = found$matched_line)
+}
+
+# These are paths we put after a fixed origin. For ASCII paths without a
+# fragment, Bing and Yandex get exactly those bytes and Google the whole URL.
+# Let the adapter's extractor handle anything else, including encoding marks.
+validation_path_targets <- function(reader, path) {
+  if (!anyNA(path) && all(startsWith(path, "/")) &&
+      !any(grepl("[#\\x80-\\xff]", path, perl = TRUE, useBytes = TRUE))) {
+    if (reader == "google") path <- paste0("https://example.com", path)
+    return(lapply(path, charToRaw))
+  }
+  extract <- switch(reader, google = google_request_target_v1,
+                    bing = bing_extract_request_target,
+                    yandex = yandex_extract_request_target)
+  lapply(paste0("https://example.com", path), matcher_target_bytes_v1, extract)
 }
 
 # `asks` (partial_allow_asks()) with the answers of the readers in `which`

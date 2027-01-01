@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2027-01-01.1`
+- Schema revision: `2027-01-01.2`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -165,6 +165,19 @@ Schema revision `2027-01-01.1` (#265, #268) takes tickets, test hosts and intern
 documents out of the published texts: the reader notes and their sources, the preset
 behaviors, the capability notes and a `claude` tier's evidence. No column that repeats
 an input carries its names. No decision, column, type or order changed.
+
+Schema revision `2027-01-01.2` (#246, #251) changes answers of `reader = "claude"` and
+`reader = "chatgpt"` on a URL with a query, or whose path holds an escape such as
+`%24`, `%2A`, `%2C`, `%3A` or `%7E`, and of `"chatgpt"` on a path with a `;` escape or a
+`+` (`reserved-escapes.md`, "What Claude-User and ChatGPT-User do"). Both read such an
+escape as the plain character, and `"claude"` also checks the URL with the escapes as
+written. Both write a query anew from its parameters before matching, each as its agent
+does. A query with a part that was not measured stays as it was, and
+`url_preprocessing_note` says that the answer is approximate. `url_steps` gains
+`decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
+`encode_path_plus`, `rebuild_query_claude` and `rebuild_query_chatgpt`, and
+`readers$behaviors` a row for each, and `escapes_as_written`, `dot_escapes` and
+`query_parts_not_asked`. No column, type or order changed, and no other reader's answers.
 
 ## Redirect limit and connect timeout
 
@@ -549,9 +562,11 @@ tool for learning how crawlers read URLs, not a measured reader surface. The
 contract publishes the catalog as `url_steps`, in the order the steps always
 run, whatever order the caller gives: `whatwg_serialize`,
 `remove_dot_segments`, `escape_high_bytes`, `uppercase_escapes`,
-`strip_trailing_slash`, `encode_query_slash`. The two reading steps are the
-`"whatwg"` and `"rfc3986"` readings above, with their notes; the last three
-are the `claude` reader's steps. A name given twice runs once,
+`decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
+`encode_path_plus`, `strip_trailing_slash`, `encode_query_slash`,
+`rebuild_query_claude`, `rebuild_query_chatgpt`. The two reading steps are the
+`"whatwg"` and `"rfc3986"` readings above, with their notes; those from `uppercase_escapes` on are the steps of the `claude` and
+`chatgpt` readers (`readers$url_steps` says which has which). A name given twice runs once,
 `character()` reads the URL as given, an unknown name raises
 `robotstxtr_invalid_url_steps`, and `url_steps` beside `url_normalization`
 raises `robotstxtr_reader_conflict` on any reader. `collapse_slashes` is not
@@ -575,7 +590,8 @@ or above 0x80 escaped as upper-case %HH`.
   included, also under `chatgpt` and `claude`.
 - Any other list runs the reading steps first, each with its own note, then
   the byte steps; `url_preprocessing_note` names each byte step that changed
-  the URL after the reading notes. A decided row's
+  the URL after the reading notes, and then a `rebuild_query_` step that left
+  the query because a part of it was not measured. A decided row's
   `preprocessing_disagreement` is `NA`, with `disagreement_clients` `not
   available: the url_steps recipe is neither the rfc3986 nor the whatwg
   reading`.
@@ -769,8 +785,8 @@ the Google crawler modes: neither reader has a parent token.
 
 | Reader | Robots token | Matcher token | Group selection | URL steps |
 | --- | --- | --- | --- | --- |
-| `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH` |
-| `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, strip a trailing `/`, query `/` to `%2F` |
+| `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH`, escapes in the path to plain characters, `+` there to `%2B`, query rebuilt |
+| `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, escapes in the path to plain characters, strip a trailing `/`, query `/` to `%2F`, query rebuilt; then a second check with the path's escapes as written |
 | `gemini` | `GoogleAgent-URLContext` | `Google-Extended` | `exact_else_wildcard` | none (the URL as given) |
 
 - **Gemini's user fetcher** (ROBO-vawdllds; schema `2026-12-07.1`, joined
@@ -818,7 +834,16 @@ the Google crawler modes: neither reader has a parent token.
   `%2F` (never `/` or `%252F`), and `%zz`, `%3` and a trailing `%` are kept.
   Claude-User's strip removes one trailing `/` from a path other than `/`
   when the URL has no query and no fragment, and its query step encodes
-  each `/` between the first `?` and any `#` as `%2F`. So
+  each `/` between the first `?` and any `#` as `%2F`. In the path, both write
+  the escapes that the agents were seen to decode as the plain character, and
+  ChatGPT-User a `+` as `%2B`; one pass, so `%2524` stays (`reserved-escapes.md`,
+  "What Claude-User and ChatGPT-User do"). `%2F`, `%25`, `%3F` and `%23` are never
+  decoded. Claude-User refuses a URL if it is blocked with these escapes written
+  plain or as they were: the row holds the form that decided (`matcher_url`,
+  `matched_line`, the rule), the plain one where both are blocked, and
+  `url_preprocessing_note` names the second check. The second check belongs to
+  the reader's own step list: a call whose `url_steps` differ from it has one
+  form. So
   `Allow: /dir/index.html` with `Disallow: /` allows `/dir/` for
   ChatGPT-User (Google's index.html shortcut) and disallows it for
   Claude-User, which reads `/dir`. ChatGPT-User keeps a `/` in the query:

@@ -420,3 +420,25 @@ test_that("a page in the folder takes no other path's place", {
   expect_match(rows$message, "on the path '/xxx/x'", fixed = TRUE)
   expect_sides_match(txt, rows$message)
 })
+
+test_that("rule lengths use the same crawler profiles as supplied text", {
+  bytes <- charToRaw(length_body(
+    "User-agent: *", "Disallow: /public",
+    "User-agent: Googlebot", "Disallow: /private"
+  ))
+  path <- c("/private", "/public", "/public")
+  tokens <- list(google = c("Googlebot-Image", "AdsBot-Google", "Other"),
+                 bing = c("bingbot", "adidxbot", "bingbot"),
+                 yandex = rule_length_crawlers$yandex,
+                 rfc9309 = c("Googlebot", "Other", "Other"))
+  for (reader in names(tokens)) {
+    token <- tokens[[reader]]
+    got <- rule_length_read(bytes, reader, token, path)
+    ref <- robots_evaluate_text_v1(
+      bytes, paste0("https://example.com", path), token, reader, reader,
+      url_normalization = "none"
+    )$results
+    expect_identical(got$allowed, ref$url_decision == "allow")
+    expect_identical(got$line, ref$matched_line)
+  }
+})

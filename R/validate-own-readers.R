@@ -472,7 +472,47 @@ own_decided <- function(table, asked, rule, most) {
     out$allowed[k] <- found$allowed
     out$rule[k] <- found$rule
   }
+  # Adding paths to the first selection can change which wildcard rules
+  # other paths get. Finish it first, then select and charge the written
+  # forms separately, in question order. Neither pass revises the cutoff.
+  if (!"claude" %in% reader || most - held$spent < 20) {
+    return(out)
+  }
+  extra <- own_written(asked, which(reader == "claude" & out$allowed))
+  if (is.null(extra)) {
+    return(out)
+  }
+  more <- own_question_rules(table, extra, rule[extra$at],
+                             most - held$spent, most - held$postings)
+  k <- seq_len(more$n)
+  if (length(k) > 0L) {
+    second <- own_answers("claude", table$rules, extra[k, , drop = FALSE],
+                          more$rules[k])
+    blocked <- which(!second$allowed)
+    out$allowed[extra$at[blocked]] <- FALSE
+    out$rule[extra$at[blocked]] <- second$rule[blocked]
+  }
   out
+}
+
+# Of the Claude-User questions at `at`, those that have a second form, with
+# their original positions and the path in that form. Query and trailing
+# slash steps still apply.
+own_written <- function(asked, at) {
+  at <- at[grepl("%", asked$path[at], fixed = TRUE, useBytes = TRUE)]
+  if (length(at) == 0L) {
+    return(NULL)
+  }
+  read <- own_read_paths(rep("claude", length(at)), asked$path[at],
+                         written = TRUE)
+  changed <- which(read != asked$read[at])
+  if (length(changed) == 0L) {
+    return(NULL)
+  }
+  extra <- asked[at[changed], , drop = FALSE]
+  extra$at <- at[changed]
+  extra$read <- read[changed]
+  extra
 }
 
 # The rule, an index of `table$rules`, on each `line` among those the crawlers
@@ -492,8 +532,9 @@ own_rule_on <- function(table, reads, line) {
 # can match the path, without what the claim leaves out (own_claims(); an empty
 # Disallow goes with the Allows, as it can count as one).
 # `n`: the leading questions that fit `most`, a rule costing what matching it
-# does (own_rule_costs()).
-own_question_rules <- function(table, asked, rule, most) {
+# does (own_rule_costs()). `spent`: their cost. `postings`: work against
+# the separate limit on finding candidate rules (slash_near_rules()).
+own_question_rules <- function(table, asked, rule, most, postings = most) {
   rules <- table$rules
   used <- unique(asked$reads)
   given <- table$given[used]
@@ -502,7 +543,7 @@ own_question_rules <- function(table, asked, rule, most) {
   # One asked about alone needs no other: no crawler reads class 0.
   near <- slash_near_rules(rules$type, rules$loose, held, asked$read,
                            ifelse(asked$alone, 0L, asked$reads),
-                           asked$finding, most)
+                           asked$finding, postings)
   alone <- which(asked$alone)
   row <- c(near$row, alone)
   other <- c(near$rule, rule[alone])
@@ -515,7 +556,7 @@ own_question_rules <- function(table, asked, rule, most) {
   n <- sum(seq_along(rule) <= near$rows & cumsum(cost) <= most)
   by <- order(row, other)
   list(rules = unname(split(other[by], factor(row[by], seq_along(rule)))),
-       n = n)
+       n = n, spent = sum(cost[seq_len(n)]), postings = near$spent)
 }
 
 # What reading the rules `rule` costs each question `row`, in lines read, each
@@ -542,16 +583,20 @@ own_rule_costs <- function(rules, rule, row, size) {
 
 # Each of `paths` as its `reader` compares it with a rule. An AI fetcher's is
 # rewritten by the URL steps it takes first, and goes to Google's matcher so.
+# With `written`, keep the path escapes for Claude-User's second check.
 # In Yandex's an escape of a letter, a digit or one of `- . _ ~` is that
 # character, and any other is in upper case: that one only picks the rules to
 # ask with (own_question_rules()).
-own_read_paths <- function(reader, paths) {
+own_read_paths <- function(reader, paths, written = FALSE) {
   for (own in intersect(reader, ai_fetcher_readers$reader)) {
     k <- which(reader == own)
     path <- unique(paths[k])
-    url <- vapply(paste0("http://x", path), function(url) {
-      url_byte_steps_v1(url, agent_preset_url_steps_v1(own))$url
-    }, "", USE.NAMES = FALSE)
+    read <- agent_matcher_urls_v1(paste0("http://x", path), own)
+    url <- read$url
+    if (written) {
+      # NA where the two forms are one.
+      url <- ifelse(is.na(read$written_url), url, read$written_url)
+    }
     paths[k] <- substring(url, nchar("http://x") + 1L)[match(paths[k], path)]
   }
   escaped <- which(reader == "yandex" & grepl("%", paths, fixed = TRUE))
@@ -598,34 +643,17 @@ own_answers <- function(reader, rules, asked, held) {
 # own: `allowed`, NA where it gives no answer, and `line`, the deciding rule's.
 # The files, `size` bytes each, are made in batches (in_batches()).
 own_decisions <- function(reader, size, asked, bodies) {
-  ask <- switch(
-    reader,
-    bing = function(k) {
-      match_bing_v1(bodies("bingbot", k),
-                    paste0("https://example.com", asked$path[k]), "bingbot")
-    },
-    yandex = function(k) {
-      match_yandex_v1(bodies("YandexBot", k),
-                      paste0("https://example.com", asked$path[k]),
-                      "YandexBot")
-    },
-    rfc9309 = function(k) {
-      got <- partial_allow_read("rfc9309", bodies("witness", k), seq_along(k),
-                                asked$path[k], rep("witness", length(k)))
-      list(url_decision = ifelse(got$allowed, "allow", "disallow"),
-           matched_line = got$line)
-    },
-    function(k) {
-      got <- wildcard_witness_decide(vapply(bodies("witness", k), rawToChar,
-                                            ""), seq_along(k), asked$read[k])
-      list(url_decision = ifelse(got$allowed, "allow", "disallow"),
-           matched_line = got$line)
-    }
-  )
+  token <- switch(reader, bing = "bingbot", yandex = "YandexBot", "witness")
   found <- in_batches(size, function(k) {
-    got <- ask(k)
-    list(list(allowed = got$url_decision == "allow",
-              line = as.integer(got$matched_line)))
+    files <- bodies(token, k)
+    got <- if (reader %in% c("bing", "yandex", "rfc9309")) {
+      partial_allow_read(reader, files, seq_along(k), asked$path[k],
+                         rep(token, length(k)))
+    } else {
+      wildcard_witness_decide(vapply(files, rawToChar, ""), seq_along(k),
+                              asked$read[k])
+    }
+    list(list(allowed = got$allowed, line = as.integer(got$line)))
   })
   list(allowed = unlist(lapply(found, `[[`, "allowed")),
        line = unlist(lapply(found, `[[`, "line")))

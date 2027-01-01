@@ -5,7 +5,8 @@
 # them all (design/ci.md, "What CRAN runs").
 
 # The files that run on CRAN: together they call each exported function and all
-# compiled code. Add a file only if it is quick and shows what these don't.
+# compiled code but bing_native_contract_info(). Add a file only if it is quick
+# and shows what these don't.
 cran_core <- c(
   "acquire-batch", "ai-and-license-signals", "ai-vendor-tokens",
   "allowed_by_robots_text", "allowed_by_robots_url", "app-process",

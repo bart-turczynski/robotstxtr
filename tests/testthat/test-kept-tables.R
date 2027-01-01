@@ -13,7 +13,9 @@ kept <- list(
   engine_policy_table_v1 =
     list(engine_policy_table_v1, engine_policy_table_build_v1),
   crawler_token_statements =
-    list(crawler_token_statements, crawler_token_statements_build)
+    list(crawler_token_statements, crawler_token_statements_build),
+  user_agent_listed_names =
+    list(user_agent_listed_names, user_agent_listed_names_build)
 )
 
 test_that("a kept table is what its builder gives, on every call", {

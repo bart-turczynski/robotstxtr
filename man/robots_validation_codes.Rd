@@ -224,8 +224,10 @@ effect: there the written value does not match its own record, so a
 crawler going by it gets another group naming it, else
 \code{User-agent: *}, else no rules. Google does not read a line that
 ends past the first 512,000 bytes, so such a line gets no row, even
-where another engine reads it. A warning in four cases: the
-value holds a look-alike character (below), whatever the token, as
+where another engine reads it. A warning in five cases: the
+value lists names of several crawlers, such as
+\code{GPTBot, CCBot} (below); it
+holds a look-alike character (below), whatever the token, as
 no byte compare matches it; the token read is a documented Google
 crawler token the value did not mean (\code{Googlebot Image}, read
 as \code{Googlebot}); the value is led by \code{*} (below), also
@@ -262,6 +264,16 @@ says whether that matcher gives the crawler the group. A value of
 no-break space nobody sees, is \code{*} to Google's matcher alone: a
 warning names the matchers that do not read it so (info where the group
 has a plain \code{User-agent: *} line too).
+A value lists several crawlers when \code{,}, \code{;} or \code{|}
+separates names of at least two different ones, and the package's
+crawler list has the second or a later one (\code{GrokBot, Grok Bot}
+is one crawler). In a comment in parentheses or inside a URL, these
+characters separate nothing. The row then says only
+that one line holds one name, what Google's matcher reads, and what
+to write. The report can lack rows, from any check, that go by the
+names on such a line, or that count crawlers, also those of another
+group: most checks would take the whole value for one crawler. Validate
+the file again once each name has a line of its own.
 A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -611,7 +623,13 @@ included (its message says only a private or loopback one cannot be
 reached). Read on the host case-folded, its root dot dropped; other
 names of two or more labels, such as under \code{.internal},
 \code{.local} or \code{.lan}, are not flagged. A port alone never
-raises it; the message names an internal host's port.}
+raises it; the message names an internal host's port. Where the URL
+starts with \code{http://} or \code{https://} twice, as in
+\code{https://https://example.com/}, also if the second one lacks its
+colon, that one is read as its host. The message says so if the address
+without the first one is valid and on no internal host. It gives that
+address, or only its scheme if the address is longer than 200 bytes or
+not in ASCII.}
 \item{\code{sitemap_cross_site} (info)}{
 A valid Sitemap URL on another registrable domain than the robots.txt
 URL as requested (the Public Suffix List, as for
@@ -857,7 +875,9 @@ Allow does not reopen those that a Disallow matches. The message shows
 one such URL. Not reported when the same crawlers also have the rule
 with that \code{?} written \code{*&}, or written \code{&} when a
 \code{*} stands right before that \code{?} (\code{/*?sort=}, not
-\code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
+\code{/a*b?sort=}). Claude-User and ChatGPT-User sort a URL's
+parameters first, so for them the rule can also miss a URL that has
+the parameter first. Not reported for a body cut at \code{max_bytes}.
 }
 \item{\code{allow_end_anchor_query} (info)}{
 An \code{Allow} for one path that ends in \code{$} (\code{Allow: /$})
@@ -1408,6 +1428,14 @@ and there is none where it holds for nobody. Asking counts as work too: in a
 very long file a check can end there, and its \code{rule_check_stopped} row says
 so.
 
+For Claude-User these checks and \code{allow_index_opens_folder} first try the
+plain form of a path, with escapes such as \verb{\%24} read as the characters
+they stand for. If that form is open, they also try the path as written.
+Like the \code{claude} reader, they treat the URL as blocked if either form is
+blocked. Near the work limit, some paths get only the plain check.
+To check one URL, use
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} with \code{reader = "claude"}.
+
 The \code{ai_training_} codes follow
 draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
 Internet-Draft: a \verb{User-agent: __usage_ai-training} group states an
@@ -1823,6 +1851,19 @@ matchers), so it is no twin and the row stays. Nor is a rule that gets
 rule the package's Bing and Yandex matchers read still misses the URL.
 The message says only what the rule may miss, with its example, and
 suggests no rewrite.
+
+Claude-User and ChatGPT-User write a URL's query anew before they check it,
+and both sort the parameters (see \link{robots_evaluation_details}). So
+\verb{Disallow: /page?x=1} stops neither at \verb{/page?x=1&a=1}, while
+\verb{Disallow: /page?*x=1} stops both there, and matches other URLs too, such as
+\verb{/page?max=1}. And at \verb{/page?x=a:b} and \verb{/page?x=a\%3Ab},
+\verb{Disallow: /page?x=a:b} doesn't stop Claude-User, nor
+\verb{Disallow: /page?x=a\%3Ab} ChatGPT-User; the two lines together stop both. No
+row says this, and the example of a \code{rule_query_parameter_position} row is
+the URL as written: \verb{Disallow: /page?a=1} does stop both at
+\verb{/page?b=2&a=1}, as they check \verb{/page?a=1&b=2}. To know the answer for one
+URL, ask \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} with \code{reader = "claude"} or \code{"chatgpt"}.
+
 Groups merge here on the whole User-agent value, folded to ASCII lower
 case, so a twin only Google's cut merge supplies keeps the row, as a
 matcher that compares the whole value, such as the package's Yandex
@@ -1976,7 +2017,10 @@ pattern, it names as left out the lines of the rules an Allow keeps open
 for every crawler; a rule an Allow keeps open for some crawlers only
 stays in the pattern and gets its sentence even when it is not listed,
 five such sentences at most, then a count. A list of rules that all end
-in \verb{?$} says that each blocks only the URL with an empty query. The
+in \verb{?$} says that each blocks only the URL with an empty query. Claude-User
+checks a URL whose parameters all have no value (\verb{/x?flag}) as the one
+without a query, \verb{/x}, so \verb{Disallow: /x?} does not stop it there; the row for
+a rule that ends in \verb{?$} says so where the group names it. The
 package's tests add each line to the group and check on
 Google's matcher that every query URL the row shows becomes disallowed
 and that only URLs the added pattern matches change.
@@ -1989,7 +2033,9 @@ earlier one comes out otherwise. A Disallow for the whole site is \code{/}, \cod
 part of the site (\verb{Disallow: /search} with \verb{Allow: /search$}) decides, there
 is no row, as the file then says on purpose what the note would say. A path
 with a \code{.} or \code{..} segment, or one no URL carries, is left out, as for
-\code{rule_end_anchor_query}.
+\code{rule_end_anchor_query}. For Claude-User the Allow opens the path with
+parameters that all have no value too (\verb{/?flag}), as it checks that URL as
+the one without a query; the row says so where the group names it.
 
 \code{allow_index_opens_folder} reads an Allow whose last part starts with
 \code{index.htm}. Its folder is the value up to the last \code{/}, asked for as a path

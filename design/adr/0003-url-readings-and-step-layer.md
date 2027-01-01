@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-02
 accepted: 2026-12-03
-amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh); 2026-12-07 (section 9, ChatGPT-User escape case observed in the request, ROBO-tfvxuyke); 2026-12-16 (section 9, a redirect to an empty authority not followed, ROBO-mqsxyqkl)
+amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh); 2026-12-07 (section 9, ChatGPT-User escape case observed in the request, ROBO-tfvxuyke); 2026-12-16 (section 9, a redirect to an empty authority not followed, ROBO-mqsxyqkl); 2026-12-31 (section 9, the escapes in a path under the agent readers, #246); 2027-01-01 (section 9, the query under the agent readers, #251)
 tracking: ROBO-wutugtnc
 extends: ADR 0002
 ---
@@ -525,3 +525,39 @@ then reported b's file as another site's.
   host. WHATWG fails to parse it, so ssrfr refuses it as `parse`
   (`safety_refused`), as before; no crawler was probed with it. Another
   scheme (`ftp:///x`) stays a `non_http_target`.
+
+Amendment (2026-12-31, #246): sections 3 and 4 list no step that decodes an
+escape. Claude-User and ChatGPT-User were seen to do so on two test hosts
+([reserved-escapes.md](../reserved-escapes.md#what-claude-user-and-chatgpt-user-do)),
+so the catalog gains four steps, all on the path only and in this order after
+`uppercase_escapes`: `decode_path_escapes`, `decode_path_semicolon`,
+`decode_path_unreserved` and `encode_path_plus`. The first and third join the
+default of `claude`, all four that of `chatgpt`. rurl has no equal: its decoding
+takes every unreserved escape, `%2E` included, and no reserved one.
+
+- **Order.** An escape is read once. `decode_path_unreserved` can write a digit
+  that completes a new escape (`%%33B`), so it runs after the other two.
+- **Two checks are not a step.** Claude-User refuses a URL if either the decoded
+  one or the one as written is blocked. A step list makes one URL, so the second
+  check belongs to the reader (`agent_checks_written_v1()`), and a call whose
+  `url_steps` differ from the reader's own list does without it. The row names the form that decided. The
+  alternatives were a column for the second URL, which only one reader would
+  fill, and matching a rule in both spellings, which would give a row whose
+  `matcher_url` doesn't match its own rule.
+- **Schema revision** `2027-01-01.2`.
+
+Amendment (2027-01-01, #251): the catalog gains `rebuild_query_claude` and
+`rebuild_query_chatgpt`, in this order at its end, each the last default step of
+its reader. They write a query anew from its parameters, as the two agents were
+seen to (same page).
+
+- **Two steps, not one with settings.** The agents differ in where they split,
+  what they drop, how they sort and which characters they escape, so they share
+  only the idea.
+- **A query with a part that was not measured is left whole,** and the note says
+  that the answer is approximate, under a reader and in a list of the caller's.
+  So `encode_query_slash` stays in the default of `claude`: it was measured for
+  such a query too.
+- **Both in one list** run one after the other: ChatGPT-User's rules then read
+  what Claude-User's wrote.
+- **Schema revision** `2027-01-01.2`.

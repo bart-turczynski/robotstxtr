@@ -61,9 +61,10 @@
 #' parent-token fallback and no exemption from `*`, unlike the `google`
 #' ruleset of [robots_evaluate_url_v1()]. A user agent that is not an
 #' RFC 9309 `identifier` (ASCII letters, `_` and `-`), such as
-#' `"Googlebot/2.1"`, is fetched for and matched as given, so it silently
-#' reads `User-agent: *`, where [robots_evaluate_url_v1()] refuses it on
-#' every backend before any fetch.
+#' `"Googlebot/2.1"` or `"MJ12bot"`, is fetched for and matched as given, so it
+#' silently reads `User-agent: *`, even where the file has a group
+#' `User-agent: MJ12bot`, which Google's parser reads as `MJ`.
+#' [robots_evaluate_url_v1()] refuses it on every backend before any fetch.
 #'
 #' A robots.txt over 512,000 bytes (Google's documented 500 KiB limit) is read
 #' differently by each Google entry point (`design/engine-profiles.md`

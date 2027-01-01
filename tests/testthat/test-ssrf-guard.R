@@ -73,7 +73,7 @@ test_that("addresses just outside a refused block are fetched", {
             "http://172.32.0.1/", "http://100.63.255.255/",
             "http://100.128.0.1/", "http://126.255.255.255/",
             "http://128.0.0.1/", "http://[2606:4700::1]/",
-            "http://[2600::5efe:a83f:8110]/")
+            "http://[2600::5efe:808:808]/")
   local_fake_ssrfr(fake_page())
   x <- robots_fetch(open)$robots
   expect_identical(stats::setNames(x$fetch_outcome, open),

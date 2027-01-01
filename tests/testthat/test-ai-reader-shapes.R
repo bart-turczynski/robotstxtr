@@ -12,7 +12,7 @@ each_alone <- function(url, reader) {
 expect_as_alone <- function(url, reader) {
   together <- agent_matcher_urls_v1(url, reader)
   alone <- each_alone(url, reader)
-  for (part in names(alone[[1L]])) {
+  for (part in names(together)) {
     got <- together[[part]]
     want <- vapply(alone, function(row) {
       if (is.null(row[[part]])) NA_character_ else row[[part]]
@@ -39,6 +39,17 @@ test_that("an AI reader reads URLs together as it reads each alone (#202)", {
   latin <- iconv("https://a.test/caf\u00e9/", "UTF-8", "latin1")
   urls <- unique(c(urls[nzchar(urls)], "https://a.test/\xff/", latin,
                    "https://a.test/caf\u00e9/"))
+  # URLs of one shape whose queries fare differently (#251).
+  part <- c("a", "b", "B", "b1", "x=1", "x=2", "a=", "b=:", "b=%3a", "b=_",
+            "x=/", "a=c;d", "x=%c3%a9")
+  urls <- c(urls, unique(paste0(
+    sample(c("https://a.test/a%24/?", "/b/c?", "/b?", "https://a.test?", "q?"),
+           3000L, TRUE),
+    vapply(sample(1:3, 3000L, TRUE), function(k) {
+      paste(sample(part, k, TRUE), collapse = "&")
+    }, ""),
+    sample(c("", "#", "#?b&a"), 3000L, TRUE)
+  )))
   for (reader in agent_preset_ids_v1()) {
     expect_as_alone(urls, reader)
   }
