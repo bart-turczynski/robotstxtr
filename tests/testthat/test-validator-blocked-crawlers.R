@@ -256,6 +256,16 @@ test_that("the row says when no group names the training crawler", {
   expect_length(message("User-agent: *", "Disallow: /"), 0L)
 })
 
+test_that("the row gives a line of each group naming the training crawler", {
+  train <- c("User-agent: GPTBot", "User-agent: gptbot", "Disallow: /", "",
+             "User-agent: GPTBot", "Allow: /")
+  expect_match(ac_rows(ac_openai, train)$message,
+               "training, has its own groups (lines 5 and 9).", fixed = TRUE)
+  many <- rep(c("User-agent: GPTBot", "Allow: /a"), 7L)
+  expect_match(ac_rows(ac_openai, many)$message,
+               "own groups (lines 5, 7, 9, 11, 13 and 2 more).", fixed = TRUE)
+})
+
 test_that("ChatGPT-User is judged by the group it obeys", {
   train <- c("", "User-agent: GPTBot", "Allow: /")
   # A group naming only ChatGPT-User, and `*`, do not stop it.

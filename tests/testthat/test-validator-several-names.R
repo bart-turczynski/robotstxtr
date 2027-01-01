@@ -492,6 +492,10 @@ test_that("no row speaks of a later name as one the file lacks", {
        "Disallow: /x", "", "User-agent: ChatGPT-User", "Disallow: /")
   gone("wildcard_group_not_obeyed", "User-agent: CCBot, adsbot-google",
        "Disallow: /x", "", "User-agent: *", "Disallow: /")
+  gone("ai_answers_blocked_training_open", "User-agent: CCBot, GPTBot",
+       "Disallow: /", "", "User-agent: OAI-SearchBot", "Disallow: /")
+  gone("ai_answers_blocked_training_open", "User-agent: CCBot, ClaudeBot",
+       "Disallow: /", "", "User-agent: Claude-User", "Disallow: /")
   # Other rows may mention it: Claude-User does get the `*` group.
   rows <- several_rows(several_body("User-agent: CCBot, Claude-User, Bingbot",
                                     "Disalow: /x", "", "User-agent: *",

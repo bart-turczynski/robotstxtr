@@ -549,3 +549,24 @@ test_that("a change for a named crawler vetoes the edit", {
   expect_match(rows$message, "marked as Cloudflare's", fixed = TRUE)
   expect_no_match(rows$message, "To block", fixed = TRUE)
 })
+
+test_that("rows on what crawlers may do stand beside the text's own row", {
+  rows <- cf_rows(c(
+    cf_block, "", "User-agent: Googlebot", "Disallow: /", "",
+    "User-agent: OAI-SearchBot", "Disallow: /", "",
+    "User-agent: GPTBot", "Allow: /", "Disallow: /[0-9]+/"
+  ))
+  one <- function(code) rows[rows$code == code, ]
+  expect_identical(anyDuplicated(rows$code), 0L)
+  expect_identical(one("cloudflare_managed_text")$line, 1L)
+  expect_match(one("search_crawlers_blocked")$message, "^Googlebot cannot ")
+  # The marked group blocks GPTBot, and the site's own group lets it in.
+  marked <- match("User-agent: GPTBot", cf_block)
+  site <- length(cf_block) + 8L
+  expect_match(one("ai_answers_blocked_training_open")$message,
+               sprintf("has its own groups (lines %d and %d).", marked, site),
+               fixed = TRUE)
+  expect_identical(one("user_agent_repeated_group")$line, site)
+  expect_identical(one("disallow_tied_by_allow")$line, marked + 1L)
+  expect_identical(one("rule_regular_expression")$line, site + 2L)
+})

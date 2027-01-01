@@ -231,7 +231,8 @@ rows_near_list_names <- function(rows, values) {
   entries <- user_agent_entries(unique(values))
   later <- user_agent_entry_names(entries$text[!entries$first])
   at <- which(rows$code %in% c("agent_family_partial", "named_group_not_obeyed",
-                               "wildcard_group_not_obeyed"))
+                               "wildcard_group_not_obeyed",
+                               "ai_answers_blocked_training_open"))
   words <- strsplit(rows$message[at], "[^A-Za-z0-9_-]+", useBytes = TRUE)
   lacks <- at[vapply(words, function(word) {
     any(user_agent_joined_name(ascii_lower(word)) %in% later[!is.na(later)])

@@ -765,8 +765,8 @@ For OpenAI these are \code{ChatGPT-User}, which followed only groups
 naming \code{OAI-SearchBot} in tests, and \code{GPTBot}. For Anthropic
 they are \code{Claude-User} and \code{ClaudeBot}. The package has
 evidence for both roles only for these two companies. The message
-names the line that blocks, gives the line of the training crawler's
-group or says that no group in the file names that crawler, and
+names the line that blocks, gives the line of each group that names the
+training crawler or says that no group in the file does, and
 describes how to reverse the two permissions. OpenAI says that
 robots.txt rules may not apply to ChatGPT-User.
 The test for a site-wide block follows \code{search_crawlers_blocked},

@@ -270,17 +270,21 @@ ai_training_paths <- function(doc, token, rules) {
 
 # The text of that row: the crawler that `block` (whole_site_rule()) keeps out,
 # the one that may come in, and by which rules each, or that no group names it,
-# as in most of these files; then the file that does the reverse, as a
+# as in most of these files. With several groups it gives a line of each, as
+# the first one alone can block that crawler (Cloudflare's text, #279). Then the file that does the reverse, as a
 # description, since a rule to add could reach other crawlers of a group.
 ai_answers_blocked_message <- function(groups, company, block) {
   agents <- groups$agents
   openai <- company$vendor == "OpenAI"
   by <- if (openai) "OAI-SearchBot" else company$fetcher
-  own <- agents$line[!agents$global &
-                       agents$key == ascii_lower(company$training)]
+  own <- which(!agents$global & agents$key == ascii_lower(company$training))
+  own <- agents$line[own[!duplicated(agents$group[own])]]
   follows <- if (length(own) > 0L) {
-    sprintf(paste("%s, which collects pages for training, has its own group",
-                  "(line %d)."), company$training, own[[1L]])
+    shown <- as.character(own[seq_len(min(5L, length(own)))])
+    sprintf("%s, which collects pages for training, has its own %s %s).",
+            company$training,
+            if (length(own) > 1L) "groups (lines" else "group (line",
+            joined_and(shown, length(own) - length(shown)))
   } else {
     paste0("No group in this file names ", company$training,
            ", which collects pages for training, so it ",
