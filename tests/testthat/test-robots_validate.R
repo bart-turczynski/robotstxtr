@@ -118,7 +118,8 @@ inventory <- rbind(inventory, data.frame(
   code = "allow_index_opens_folder", severity = "info|warning",
   owner = "validator-index-allow", stringsAsFactors = FALSE
 ), data.frame(
-  code = "search_crawlers_blocked", severity = "info",
+  code = c("search_crawlers_blocked", "ai_answers_blocked_training_open"),
+  severity = "info",
   owner = "validator-blocked-crawlers", stringsAsFactors = FALSE
 ), data.frame(
   code = "file_over_size_limit", severity = "warning",
@@ -263,10 +264,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 124 distinct codes", {
+test_that("self-check: the hand-copied inventory has 125 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 124L)
+  expect_identical(nrow(inventory), 125L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%

@@ -4,9 +4,10 @@ names_pool <- c("YandexBot", "Yandex", "YandexB", "YandexBot/3.0", "YandexBot/4.
   "YandexAdditionalBot", "YandexAdditional", "YandexAdditionalBot/1.0", "YandexAdditional/1.0",
   "YandexImages", "YandexImages/3.0", "YandexMedia", "yandeximages",
   "examplebot", "bingbot", "adidxbot", "bingbot/2.0", "Googlebot", "adidxbot/2.0", "BingBot", "bingbot spider", "otherbot", "*",
-  "ChatGPT-User", "Claude-User", "GoogleAgent-URLContext", "OAI-SearchBot", "Google-Extended")
-weight <- c(rep(2, 14), 4, rep(3, 4), 2, 1, 1, 3, 3, .6, .8, .5, .4, .3)
-paths <- list(c("/x$","/x","/x?","/*x$","/x?*","/x*$","/x?x","/x?special","/*q","/*x?$","/x?$","/*?*=*","/*?*","/xab$","/xab","/*?*=","/\u00e9$","/%C3%A9$"),
+  "ChatGPT-User", "Claude-User", "GoogleAgent-URLContext", "OAI-SearchBot", "Google-Extended", "GPTBot", "ClaudeBot")
+weight <- c(rep(2, 14), 4, rep(3, 4), 2, 1, 1, 3, 3, .6, 2, .5, 2, .3, 2, 2)
+paths <- list(c("/", "/*", "/*$", "/robots.txt", "/robots.txt$", "/admin", "/$"),
+  c("/x$","/x","/x?","/*x$","/x?*","/x*$","/x?x","/x?special","/*q","/*x?$","/x?$","/*?*=*","/*?*","/xab$","/xab","/*?*=","/\u00e9$","/%C3%A9$"),
   c("/x?s=","/x","/*?s=","/x?s","/*&s=","/x?*","/\u00e9?s=","/%c3%a9?s="),
   c("/a/*.css","/*.css","/a/*.css$","/a","/a/","/a*s","/*.js","/a/x.css","/%C3%A9/*.css","/\u00e9/*.css","/***.css"),
   c("/feed","/feeds","/feed/x","/feedsx","/f*s","/fe","/feed\v","/feed\f","/***d","/feedy","/\u00e9","/\u00e9s","/%C3%A9s"),

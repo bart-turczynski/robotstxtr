@@ -758,6 +758,30 @@ Google's names says that this group also binds it. It is no advice to
 add a name. A User-agent line that ends past Google's 512,000 bytes is
 not counted. One per vendor, on the first line naming one of its
 crawlers. Not reported for a body cut at \code{max_bytes}.}
+\item{\code{ai_answers_blocked_training_open} (info)}{
+The file blocks the crawler that opens pages to answer users'
+questions but lets the same company's training crawler fetch pages.
+For OpenAI these are \code{ChatGPT-User}, which followed only groups
+naming \code{OAI-SearchBot} in tests, and \code{GPTBot}. For Anthropic
+they are \code{Claude-User} and \code{ClaudeBot}. The package has
+evidence for both roles only for these two companies. The message
+names the line that blocks, gives the line of the training crawler's
+group or says that no group in the file names that crawler, and
+describes how to reverse the two permissions. OpenAI says that
+robots.txt rules may not apply to ChatGPT-User.
+The test for a site-wide block follows \code{search_crawlers_blocked},
+with the same files left out. For Claude, \code{Allow: /robots.txt$}
+also prevents a finding because Claude drops a final slash and can
+open \code{/robots.txt/}. Google's matcher must let the training
+crawler fetch the home page and two sample paths at different depths
+both in the original file and without path-specific Allows.
+No finding if the training crawler's name has a suffix or its
+User-agent line exceeds 16,663 bytes. For Anthropic there is also no
+finding if the body is not valid UTF-8, if a group naming
+\code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
+or if a Crawl-delay separates the User-agent line ClaudeBot follows
+from a later name in the same group. One row per
+blocking line, including when both companies share it.}
 \item{\code{query_slash_encoded} (warning)}{
 A Disallow whose query, the pattern text after its first written
 \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group

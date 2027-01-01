@@ -107,6 +107,12 @@ validation_checks <- list(
                     "a vendor's robots.txt tokens named in part"),
     nul_sentence = TRUE, directive = "user-agent"
   ),
+  ai_answers_blocked_training_open = list(
+    codes = "ai_answers_blocked_training_open",
+    cut_skipped = paste("an AI company whose crawler for answers is blocked",
+                        "and whose training crawler is not"),
+    nul_sentence = FALSE, severity = "info", directive = "disallow"
+  ),
   query_slash_encoded = list(
     codes = "query_slash_encoded",
     cut_skipped =
@@ -245,7 +251,7 @@ validation_checks <- list(
 validation_cut_order <- c(
   "wildcard_inheritance", "user_agent_groups_same_rules",
   "empty_disallow_with_full_block", "search_crawlers_blocked",
-  "ai_reader_groups", "query_slash_encoded",
+  "ai_reader_groups", "ai_answers_blocked_training_open", "query_slash_encoded",
   "allow_for_some_readers", "rule_query_parameter_position",
   "rule_wildcard_length_split", "rule_slash_split", "rule_end_anchor_query",
   "allow_end_anchor_query", "allow_index_opens_folder",
@@ -542,8 +548,9 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   ))
   run_check("wildcard_inheritance", check_list(inheritance))
   # A search crawler that may crawl no page (#278), before the row on whom a `*`
-  # block does not stop, which is hard to follow without it. It says nothing of
-  # a file that readers end or refuse apart.
+  # block does not stop, which is hard to follow without it. This one and the
+  # one on AI companies below say nothing of a file that readers end or refuse
+  # apart.
   judged <- length(nul_lines) == 0L && !doc$claude_refuses
   run_check("search_crawlers_blocked", check_frame(if (judged) {
     search_blocked_diagnostics(doc)
@@ -555,6 +562,11 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       google_agent_literal(raw_lines[agents$line], agents, doc$parsed, tokens)
     }, size = size, line_bytes = lengths(raw_lines))
   ))
+  # An AI company that may train on the site and not open it for its users'
+  # questions (#280).
+  run_check("ai_answers_blocked_training_open", check_frame(if (judged) {
+    ai_answers_blocked_diagnostics(doc, claude_user = claude_user)
+  }))
   # The rules a NUL cuts. Google's reading only: the package's Bing and
   # Yandex matchers read another rule there.
   delayedAssign("nul_cut", nul_cut_rule_lines(groups$rules, raw_lines,
