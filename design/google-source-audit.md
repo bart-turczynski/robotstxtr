@@ -175,8 +175,8 @@ is evidence about what Googlebot does:
 
 Live questions are routed, not answered here: production-crawler evidence to
 ROBO-oxfpgdrx; the field-prefix and AI-training key collisions, and an upstream
-issue, to ROBO-coxzradt. What the Bing and Yandex testers answered, and what they
-are still to be asked, is in [tester-shape-coverage.md](tester-shape-coverage.md).
+issue, to ROBO-coxzradt. What the Bing and Yandex testers answered, and which
+answers are still to be filled in, is in [tester-shape-coverage.md](tester-shape-coverage.md).
 
 ## Pins
 

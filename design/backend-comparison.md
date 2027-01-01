@@ -36,12 +36,13 @@ their sources, in [engine-disagreements.md](engine-disagreements.md).
 - **Where a group of `User-agent` lines ends** (class 1). On Google only an
   `Allow` or `Disallow` line ends the run. On Bing another directive, an
   unknown field or a line without a colon whose first word is no directive also
-  ends it; on Yandex any other line does, blank lines and comments included.
+  ends it; on Yandex any other line with a colon does, and so do blank
+  lines and comments.
 - **An empty `User-agent:` line after a rule** (class 12). Google and Yandex
   end the group there, so the rules below it apply to nobody. Bing skips the
-  line and keeps the group. These are the backends' answers: neither tester has
-  been asked yet, and both captures are [scheduled](tester-shape-coverage.md).
-  Between two `User-agent` lines all three skip it.
+  line and keeps the group. These are the backends' answers. Yandex's tester ends the
+  group too (2026-12-27 and 2026-12-30); what Bing's answered is [not recorded
+  yet](tester-shape-coverage.md). Between two `User-agent` lines all three skip it.
 - **A byte-order mark at the start** (class 2). Google and Yandex skip it.
   Bing loses the first line.
 - **A crawler name with a suffix** (class 3). Google accepts `bingbot/2.0` and
@@ -175,7 +176,7 @@ that are unresolved or still lack a test that would settle them. A date of
 | --- | --- | --- | --- | --- | --- |
 | `gsa-multitoken` | AllowedByRobots() with several agents shares one priority hierarchy | google | no parity claim; executes only if a multi-token API is ever exposed | ROBO-zjkemhjf | 2026-11-18 |
 | `gsa-double-slash` | GetPathParamsQuery() skips two leading slashes of a scheme-less input | google | no parity claim; upstream-only characterization | ROBO-zjkemhjf | 2026-11-18 |
-| `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies | bing; yandex | the captures scheduled in design/tester-shape-coverage.md (Bing under #81, Yandex under #74); no tester decision is inferred from these local answers | ROBO-traxexwm | 2026-11-18 |
+| `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies | bing; yandex | the Bing answers that design/tester-shape-coverage.md still has to record (#81; Yandex's are in, #74); no tester decision is inferred from these local answers | ROBO-traxexwm | 2026-11-18 |
 | `ed-07-08-bing` | CR and CR CR LF end a line for Bing, as for Google and Yandex | bing | none in the library; a crawl-log reading of lone CR on Bingbot and of either form on AdIdxBot is ROBO-oxfpgdrx's | ROBO-oxfpgdrx | 2026-12-06 |
 | `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon | bing | a tester cell of each other exact key (AllowAITraining, User-agentfoo, User-agent-x, USER-AGENTS, Useragents) | BING-mfliihud | 2026-12-16 |
 | `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite | all | none: every changed leg has a cause in dev/union-replay/results-8d9dcce/changes.tsv; a split cell is not an independent mechanism and a derived body never joins tester evidence | ROBO-tnbhhzvk | 2026-12-13 |
@@ -193,11 +194,12 @@ Not in the inventory as rows of their own:
 
 - Whether Bing's tester reads `User-agent: bingbot, Yandex` as naming Bingbot.
   There is no tester evidence and no owner.
-- `Allow: /index.htm`, separate empty `Disallow` groups and `Content-Signal`
-  lines in the Yandex tester, and an empty `User-agent:` line after a rule in
-  both testers: scheduled, as [tester-shape-coverage.md](tester-shape-coverage.md)
-  lists. The Yandex tester gave `Allow: /index.html` no effect on `/`
-  (2026-07-12). The Bing Tester allows `/` there (2026-12-17 and 2026-12-19),
+- An empty `User-agent:` line after a rule in Bing's tester: captured, and not
+  recorded yet in [tester-shape-coverage.md](tester-shape-coverage.md). That page
+  has Yandex's answers on this line, `Allow: /index.htm`, separate empty
+  `Disallow` groups and `Content-Signal` lines; the `yandex` backend gives the
+  same. The Yandex tester gave `Allow: /index.html` no effect on `/`
+  (2026-07-12, 2026-12-27 and 2026-12-30). The Bing Tester allows `/` there (2026-12-17 and 2026-12-19),
   which the `bing` backend does not (#81).
 - The Yandex half of the same-fixture tester run: YDX-xxkuthzv.
 
