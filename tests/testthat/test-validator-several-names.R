@@ -17,11 +17,11 @@ several_message <- function(token, advice = TRUE) {
     " from it. ",
     if (advice) {
       paste0("To name each crawler, write a User-agent line for each in place ",
-             "of this one; that can change which rules a crawler gets. Rows ",
-             "that go by the names on this line are left out, so validate the ",
-             "file again after the change.")
+             "of this one; that can change which rules a crawler gets. This ",
+             "report can lack rows that go by the names on this line, so ",
+             "validate the file again after the change.")
     } else {
-      "Rows that go by the names on this line are left out."
+      "This report can lack rows that go by the names on this line."
     }
   )
 }
@@ -129,7 +129,11 @@ test_that("only `,`, `;` and `|` outside parentheses separate names", {
     "*, GPTBot, CCBot" = "", "Foo Bot, GPTBot" = "Foo",
     "GPTBot, Google Bot" = "GPTBot", "GPTBot,\tCCBot" = "GPTBot",
     "archive.org_bot/1.0, CCBot" = "archive", ", GPTBot, CCBot" = "",
-    "GPTBot, gptbot, CCBot" = "GPTBot"
+    "GPTBot, gptbot, CCBot" = "GPTBot", "*,GPTBot,CCBot" = "",
+    "GPTBot(AI),CCBot" = "GPTBot", "GPTBot,Grok Bot" = "GPTBot",
+    "GPTBot (a \\) b), CCBot" = "GPTBot", "GPTBot (\\\\), CCBot" = "GPTBot",
+    "GPTBot +https://a.test/a;b; CCBot" = "GPTBot",
+    "Yahoo Slurp, Slurp, CCBot" = "Yahoo"
   )
   for (by in c(",", ", ", ";", "; ", "|", " | ")) {
     lists[paste0("GPTBot", by, "ccBOT")] <- "GPTBot"
@@ -164,7 +168,13 @@ test_that("only `,`, `;` and `|` outside parentheses separate names", {
     "Mozilla/5.0 (compatible; Googlebot/2.1, CCBot", "Mozilla/5.0, Googlebot",
     "compatible; Googlebot/2.1; +http://www.google.com/bot.html",
     "GPTBot,", ",GPTBot", "GPTBot, *", "*, GPTBot", "GPTBot, CCBot\u00a0",
-    "\u200bGPTBot, CCBot", "GPTBot, CC\u0411ot"
+    "\u200bGPTBot, CCBot", "GPTBot, CC\u0411ot", "Yahoo Slurp, Slurp",
+    "GPTBot https://example.com/docs;CCBot/index.html",
+    "GPTBot https://example.com/docs,,CCBot",
+    "GPTBot https://example.com/docs(x);CCBot/index.html",
+    "GPTBot/1.0 +https://example.com/bots?names=A,CCBot",
+    "GPTBot example.com/a;CCBot", "https://a.test/?x=GPTBot,CCBot",
+    "GPTBot/1.0 (literal \\); CCBot is unrelated)"
   )
   for (value in single) {
     expect_no_match(c("", row(value)$message), "lists several", fixed = TRUE,
@@ -255,17 +265,65 @@ test_that("a row that takes the list for one crawler is left out", {
   }
 })
 
-test_that("a row that rests on the name Google reads is left out too", {
-  # Without the name there would be other rows, which are false on Google's
-  # reading: a group names OAI-SearchBot, and one names Claude-User.
-  rows <- several_rows(several_body("User-agent: OAI-SearchBot, GPTBot",
-                                    "Disallow: /a", "User-agent: *",
-                                    "Disallow: /b"))
-  expect_false("wildcard_group_not_obeyed" %in% rows$code)
-  rows <- several_rows(several_body("User-agent: Claude-User, GPTBot",
-                                    "Disallow: /a", "User-agent: *",
-                                    "Disallow: /x?a=/b"))
-  expect_false("query_slash_encoded" %in% rows$code)
+test_that("a row that only the second reading gives stays out", {
+  # It is false on Google's reading: a group names OAI-SearchBot, and one names
+  # Claude-User. With other names on the line, the file does give it.
+  only_second <- function(code, name, disallow) {
+    star <- c("User-agent: *", paste("Disallow:", disallow))
+    rows <- several_rows(several_body(paste0("User-agent: ", name, ", GPTBot"),
+                                      "Disallow: /a", star))
+    expect_false(code %in% rows$code, info = code)
+    rows <- several_rows(several_body("User-agent: bbbbbb, bbb",
+                                      "Disallow: /a", star))
+    expect_true(code %in% rows$code, info = code)
+  }
+  only_second("wildcard_group_not_obeyed", "OAI-SearchBot", "/b")
+  only_second("query_slash_encoded", "Claude-User", "/x?a=/b")
+})
+
+test_that("no row counts the line as a crawler", {
+  gone <- function(text, ...) {
+    body <- several_body(...)
+    expect_true(any(grepl(text, several_unfiltered(body)$message,
+                          fixed = TRUE)), info = text)
+    expect_no_match(several_rows(body)$message, text, fixed = TRUE,
+                    info = text)
+  }
+  for (value in c("*, GPTBot, CCBot", "360Spider, GPTBot", "GPTBot, CCBot")) {
+    gone("and 1 more", paste0("User-agent: ", LETTERS[1:5]),
+         paste("User-agent:", value), "Disallow: /x/")
+  }
+  # Bing's matcher reads no name, so Bingbot follows `*` there.
+  gone("The crawlers this group names follow it",
+       "User-agent: Googlebot, Bingbot", "Disallow: /", "Disallow:",
+       "User-agent: *", "Disallow: /b/")
+  gone("do not all name the same crawlers", "User-agent: FooBot",
+       "Disallow: /a", "", "User-agent: FooBot", "User-agent: GPTBot, CCBot",
+       "Disallow: /b")
+})
+
+test_that("the second reading changes the letters of the line's value only", {
+  renamed <- function(text) {
+    doc <- validation_document(charToRaw(text), charToRaw(text), FALSE, Inf)
+    lines <- user_agent_list_lines(doc$groups$agents)$line
+    rawToChar(user_agent_lists_renamed(doc, lines))
+  }
+  expect_identical(
+    renamed(paste0("User-agent: GPTBot, CCBot # x\r\nDisallow: /x\r\n",
+                   "user-agent : DotBot/1.0; CCBot (x)\n",
+                   "User-agent: b, GPTBot\n")),
+    paste0("User-agent: dddddd, ddddd # x\r\nDisallow: /x\r\n",
+           "user-agent : ffffff/1.0; fffff (f)\n", "User-agent: c, cccccc\n")
+  )
+  # Every line gets its own letter, and when none is left, one it doesn't hold.
+  values <- paste0(LETTERS, ", GPTBot")
+  out <- renamed(several_body(paste("User-agent:", values)))
+  first <- substr(strsplit(out, "\n", fixed = TRUE)[[1]], 13L, 13L)
+  expect_identical(anyDuplicated(first[1:16]), 0L)
+  expect_false(any(first == letters | first %in% c("g", "p", "t", "b", "o")))
+  all <- paste0(paste(letters, collapse = ""), ", GPTBot")
+  expect_match(renamed(several_body(paste("User-agent:", all))),
+               "b{26}, b{6}")
 })
 
 test_that("no row sends Bingbot to `*` where Bing's matcher reads the line", {
@@ -368,8 +426,9 @@ test_that("a body cut at max_bytes draws the warning too", {
   found <- validate_document_bytes(body, "s", "fetched", max_bytes = 62L,
                                    body_truncated = TRUE)
   rows <- found$diagnostics
+  # How long the whole file is, nobody knows, so the row gives no advice.
   expect_identical(rows$message[rows$code == "user_agent_cut"],
-                   several_message("GPTBot"))
+                   several_message("GPTBot", advice = FALSE))
   expect_true("body_truncated" %in% rows$code)
 })
 

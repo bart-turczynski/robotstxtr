@@ -265,14 +265,15 @@ no-break space nobody sees, is \code{*} to Google's matcher alone: a
 warning names the matchers that do not read it so (info where the group
 has a plain \code{User-agent: *} line too).
 A value lists several crawlers when \code{,}, \code{;} or \code{|}
-outside parentheses separates names of at least two different ones,
-and the package's crawler list has the second or a later one
-(\code{GrokBot, Grok Bot} is one crawler). The row then says only
+separates names of at least two different ones, and the package's
+crawler list has the second or a later one (\code{GrokBot, Grok Bot}
+is one crawler). In a comment in parentheses or inside a URL, these
+characters separate nothing. The row then says only
 that one line holds one name, what Google's matcher reads, and what
-to write. Rows that go by the names on such a line, from any check,
-are left out: those that would take the whole value for one crawler,
-and those that miss a group for a crawler listed there. Validate the
-file again once each name has a line of its own.
+to write. The report can lack rows, from any check, that go by the
+names on such a line: most checks would take the whole value for one
+crawler. Validate the file again once each name has a line of its
+own.
 A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F

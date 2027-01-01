@@ -415,7 +415,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
         whole$groups, truncated = body_truncated,
         read = whole$inside[whole$groups$agents$line]
       ),
-      size = size
+      size = if (body_truncated) Inf else size
     ),
     # The other way round: Google's matcher alone reads `* (all robots)` as
     # `*` (#133).
