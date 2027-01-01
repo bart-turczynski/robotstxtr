@@ -77,9 +77,16 @@ user_agent_nested_comments <- function(text) {
 }
 
 # `words` of user_agent_entries() with each separator that separates no names
-# as 0x01: every one inside a word, unless only names stand between them.
+# as 0x01: every one inside a word, unless only names stand between them. Such a
+# name has no period, as host names do, unless it is on the package's list
+# (`archive.org_bot`).
 user_agent_word_separators <- function(words) {
-  name <- "([a-z0-9_-]+(/(v?[0-9][a-z0-9._+-]*)?)?[*]*\002*|[*]+|\002+)"
+  dotted <- grep(".", user_agent_listed_names(), fixed = TRUE, value = TRUE)
+  name <- sprintf(
+    "((%s)(/(v?[0-9][a-z0-9._+-]*)?)?[*]*\002*|[*]+|\002+)",
+    paste(c("[a-z0-9_-]+", gsub(".", "[.]", dotted, fixed = TRUE)),
+          collapse = "|")
+  )
   names <- sprintf("^[,;|]*%s([,;|]+%s)*[,;|]*$", name, name)
   other <- grep("[^,;|][,;|]+[^,;|]", words)
   other <- other[!grepl(names, words[other])]
@@ -88,14 +95,19 @@ user_agent_word_separators <- function(words) {
   words
 }
 
+# The names on the package's list, in lower case.
+user_agent_listed_names <- function() {
+  constant_once("user_agent_listed_names", function() {
+    unique(ascii_lower(c(user_agent_cut_crawler_tokens(),
+                         crawler_token_list()$token)))
+  })
+}
+
 # The crawler on the package's list that each of `entries` names, its
 # separators left out (`grokbot` for `Grok Bot`); NA for none. The name is the
 # whole entry, or its first two words or first word with other text behind.
 user_agent_entry_names <- function(entries) {
-  known <- constant_once("user_agent_entry_names", function() {
-    user_agent_joined_name(ascii_lower(c(user_agent_cut_crawler_tokens(),
-                                         crawler_token_list()$token)))
-  })
+  known <- user_agent_joined_name(user_agent_listed_names())
   out <- rep(NA_character_, length(entries))
   for (pattern in c("^()(.*)$", "^([^ ]+ [^ ]+) .*$", "^([^ ]+) .*$")) {
     name <- user_agent_joined_name(sub(pattern, "\\1\\2", entries))
@@ -205,7 +217,7 @@ rows_without_lists <- function(rows, renamed, lists) {
 
 # Which of `rows` could go by the lines with the values `values`, although they
 # come out the same with other names there:
-# - one that counts crawlers, as in "'A', 'B' and 1 more", or sums them up. Both
+# - one that counts crawlers (messages_count_crawlers()), or sums them up. Both
 #   readings take such a line for one crawler, and most readers for none.
 # - one that says what the file lacks without a group for some crawler, and
 #   mentions a name that stands after the first one in `values`. "This file
@@ -213,9 +225,9 @@ rows_without_lists <- function(rows, renamed, lists) {
 #   `CCBot, OAI-SearchBot`, as nothing reads the second name there, but it is
 #   no help.
 rows_near_list_names <- function(rows, values) {
-  counts <- grepl(paste0("[0-9] more\\b|crawlers this group names|",
-                         "not all name the same crawlers"),
-                  rows$message, perl = TRUE, useBytes = TRUE)
+  counts <- messages_count_crawlers(rows$message) |
+    grepl("crawlers this group names|not all name the same crawlers",
+          rows$message, useBytes = TRUE)
   entries <- user_agent_entries(unique(values))
   later <- user_agent_entry_names(entries$text[!entries$first])
   at <- which(rows$code %in% c("agent_family_partial", "named_group_not_obeyed",
@@ -225,4 +237,26 @@ rows_near_list_names <- function(rows, values) {
     any(user_agent_joined_name(ascii_lower(word)) %in% later[!is.na(later)])
   }, NA)]
   counts | seq_len(nrow(rows)) %in% lacks
+}
+
+# Whether each of `messages` says how many more crawlers there are, as in "'A',
+# 'B' and 1 more", or how many more groups or User-agent lines of theirs. Every
+# other count looks different:
+# - ", and 3 more", with a comma: rules, paths, characters or escapes;
+# - "and 3 more lines" or "rules";
+# - "lines 4, 5 and 3 more";
+# - with a path before it: "blocks '/a' but not '/a?x=1' and 3 more", "opens
+#   '/a' and 3 more", "'/a/' (line 5) and 3 more", "`Disallow: /a` and 3 more".
+# A crawler with its line stands in backticks or without quotes.
+messages_count_crawlers <- function(messages) {
+  other <- paste(c(
+    "\\blines? [0-9, ]*[0-9]",
+    "\\b(?:blocks|opens|but not) '/[^']*'",
+    "' \\(line [0-9]+[^()]*\\)",
+    "`(?:Dis)?[Aa]llow: [^`]*`"
+  ), collapse = "|")
+  messages <- gsub(sprintf("(%s) and [0-9]+ more\\b", other), "\\1", messages,
+                   perl = TRUE, useBytes = TRUE)
+  grepl("(?<!,) and [0-9]+ more\\b(?! (?:lines?|rules?)\\b)", messages,
+        perl = TRUE, useBytes = TRUE)
 }

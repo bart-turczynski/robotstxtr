@@ -182,6 +182,38 @@ test_that("only `,`, `;` and `|` outside parentheses separate names", {
   }
 })
 
+test_that("every name on the package's list counts, with or without spaces", {
+  known <- crawler_token_list()$token
+  # Two of them hold a period, as a host name does.
+  expect_true(all(c("archive.org_bot", "bigsur.ai") %in% known))
+  known <- setdiff(known, c("GPTBot", "CCBot"))
+  for (form in c("GPTBot,CCBot,%s", "GPTBot, CCBot, %s", "GPTBot,%s",
+                 "GPTBot/1.0;%s/2.0 (AI)", "%s,CCBot", "%s/1.0|CCBot")) {
+    values <- sprintf(form, known)
+    expect_identical(values[!user_agent_lists_names(values)], character(),
+                     info = form)
+  }
+  for (value in c("GPTBot,CCBot,archive.org_bot", "GPTBot,bigsur.ai")) {
+    body <- several_body(paste("User-agent:", value), "Disallow: /x")
+    found <- robots_validate_text(body)
+    expect_identical(found$documents$validation_status, "warning")
+    expect_identical(found$diagnostics$message, several_message("GPTBot"))
+    expect_identical(several_decisions(body, "GPTBot", "/x"),
+                     c("disallow", "allow", "allow", "allow"))
+    for (name in c("CCBot", "archive", "bigsur")) {
+      expect_identical(several_decisions(body, name, "/x"), rep("allow", 4L),
+                       info = name)
+    }
+  }
+  # Such a name in a URL, and another text with a period, are no names.
+  single <- c("GPTBot https://bigsur.ai/docs;CCBot", "GPTBot bigsur.ai/a;CCBot",
+              "GPTBot https://bigsur.ai,CCBot", "GPTBot www.bigsur.ai;CCBot",
+              "GPTBot bigsur.ai.example;CCBot", "GPTBot archive.org/x;CCBot",
+              "GPTBot +https://archive.org_bot/?a=GPTBot,CCBot",
+              "GPTBot bigsurxai/a;CCBot", "GPTBot example.com/a;bigsur.ai")
+  expect_identical(single[user_agent_lists_names(single)], character())
+})
+
 test_that("the names count in any shape of line that Google reads", {
   says <- function(bytes, token = "GPTBot") {
     rows <- several_rows(bytes)
@@ -300,6 +332,108 @@ test_that("no row counts the line as a crawler", {
   gone("do not all name the same crawlers", "User-agent: FooBot",
        "Disallow: /a", "", "User-agent: FooBot", "User-agent: GPTBot, CCBot",
        "Disallow: /b")
+})
+
+test_that("a row that counts something else stays", {
+  list_line <- c("User-agent: GPTBot, CCBot", "Disallow: /", "")
+  # `text` stands in a row of the rest of the file, and that row stays.
+  stays <- function(text, ...) {
+    body <- several_body(list_line, ...)
+    before <- several_unfiltered(body)$message
+    at <- grep(text, before)
+    expect_length(at, 1L)
+    expect_true(before[at] %in% several_rows(body)$message, info = text)
+  }
+  numbered <- function(form, n) sprintf(form, seq_len(n))
+  foo <- "User-agent: FooBot"
+  stays("%4A' for 'J', and 2 more\\.", foo,
+        "Disallow: /%41%42%43%44%45%46%47%48%49%4A%4B%4C")
+  stays("and 1 more\\. This is a heuristic", foo,
+        sprintf("Disallow: /%s", strrep("\u00c3\u00a9", 11L)))
+  stays("^Googlebot obeys only this group.*, and 1 more\\.",
+        "User-agent: Googlebot", "Disallow: /b", "", "User-agent: *",
+        numbered("Disallow: /a%d", 11L))
+  stays("line 9 blocks '/a5' but not '/a5[?]x=1' and 2 more\\.", foo,
+        numbered("Disallow: /a%d$", 7L))
+  stays("'/a5/' \\(line 9\\) and 2 more\\.", foo,
+        numbered("Disallow: /a%d/", 7L))
+  parameters <- numbered("Disallow: /*?a%d=", 8L)
+  stays("lines 5, 6, 7, 8, 9 and 3 more", foo, parameters)
+  stays("but not '/x[?]a5' and 3 more", foo, parameters)
+})
+
+test_that("counts of crawlers are told from other counts", {
+  crawlers <- c(
+    "This holds for 'A', 'B', 'C', 'D', 'E' and 1 more.",
+    "It still blocks b, c, d, e, f and 2 more. The Disallow on line 15 loses",
+    "for User-agent `a`, `b`, `c`, `d`, `e` and 2 more, except",
+    "with `User-agent: A` (line 1), `User-agent: B` (line 2) and 1 more",
+    "reads only a token from `A/1` (line 1), `B/1` (line 2) and 1 more",
+    "the group on line 9 (a, b, c, d, e and 10 more).",
+    "A and B (line 5); C (line 9); and 2 more groups",
+    "`User-agent: A`, `User-agent: B` and 2 more User-agent lines, then",
+    "matches '/ab' (line 5, for 'A', 'B', 'C', 'D' and 1 more) and 2 more.",
+    "blocks '/a' but not '/a?x=1' and 1 more, for 'A', '/b' and 1 more.",
+    "'A', 'B' and '*' and 1 more", "'A', 'B', 'Foo lines' and 1 more"
+  )
+  expect_identical(crawlers[!messages_count_crawlers(crawlers)], character())
+  other <- c(
+    "on lines 1, 2, 3, 4, 5 and 2 more (the first '/*?a=')",
+    "the groups on lines 1, 2, 3, 4, 5 and 12 more)",
+    "line 5 blocks '/a' but not '/a?x=1', line 6 blocks '/b' and 2 more.",
+    "line 4 opens '/b/', line 7 opens '/e/' and 2 more.",
+    "line 5 ('/a') matches '/ab' (line 6), line 7 ('/b') matches '/bc'",
+    "line 5 ('/a') matches '/ab' (line 6, for 'A' and 'B') and 2 more.",
+    "in its place: `Disallow: /a`, `Disallow: /b` and 2 more.",
+    "`User-agent: A`, then `Disallow: /a`, `Allow: /b` and 2 more rules.",
+    "the `Noindex` on line 7 and 5 more lines do not end a group",
+    "Disallow: /a (line 1), and 3 more. A named group replaces",
+    "U+200B first at byte 5, and 1 more.",
+    "(UTF-8 D0 99, line byte 30), and 2 more distinct characters.",
+    "stop at 100 rows per document; 96 more were not reported.",
+    "The value holds 2 more directive keys after it.", "Nothing more.", "",
+    "'GPTBot' and 'CCBot'"
+  )
+  expect_identical(other[messages_count_crawlers(other)], character())
+})
+
+test_that("a summary goes by all the rows that `per_line` gives", {
+  # The first of twelve messages counts characters, and its row stays.
+  twice <- function(text, more) {
+    values <- c(strrep(text, 11L), rep(strrep(text, 2L), 11L))
+    if (length(more)) values[[1L]] <- paste(more, collapse = "")
+    several_body("User-agent: GPTBot, CCBot",
+                 paste0("Disallow: /", values, seq_along(values)))
+  }
+  invisible <- intToUtf8(c(0x200B:0x200F, 0x202A:0x202E, 0x2060:0x2062),
+                         multiple = TRUE)
+  bodies <- list(rule_possible_mojibake = twice("\u00c3\u00a9", NULL),
+                 rule_invisible_character = twice("\u200b", invisible))
+  for (code in names(bodies)) {
+    expect_match(several_unfiltered(bodies[[code]])$message, "and [13] more[.]",
+                 all = FALSE)
+    for (validate in list(robots_validate_text, robots_validate_full)) {
+      rows <- validate(bodies[[code]], per_line = TRUE)$diagnostics
+      expect_identical(rows$line[rows$code == code], 2:13, info = code)
+      rows <- validate(bodies[[code]])$diagnostics
+      expect_match(rows$message[rows$code == code],
+                   paste("^Found on 12 lines: 2, 3, 4, 5, 6 and 7 more[.] Use",
+                         "`per_line = TRUE` for a row for each finding[.]"),
+                   info = code)
+    }
+  }
+  # Past the limit, the last row kept says how many have none.
+  body <- several_body("User-agent: GPTBot, CCBot",
+                       sprintf("Disallow: /\u200b%d", 1:101))
+  rows <- several_rows(body, per_line = TRUE)
+  rows <- rows[rows$code == "rule_invisible_character", ]
+  expect_identical(rows$line, 2:101)
+  expect_match(rows$message[[100L]], "1 more were not reported.", fixed = TRUE)
+  rows <- several_rows(body)
+  expect_match(rows$message, paste("^Found on 101 lines: 2, 3, 4, 5, 6 and 96",
+                                   "more[.] Use `per_line = TRUE` for a row",
+                                   "for each of the first 100[.]"),
+               all = FALSE)
 })
 
 test_that("the second reading changes the letters of the line's value only", {
