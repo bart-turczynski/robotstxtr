@@ -160,8 +160,14 @@ Allow, the line would block. \cr
 Such a key whose rule a \code{Disallow} line (or a typo of one),
 before or after it, or an earlier such key already gives the same
 crawlers. \cr
-\code{unsupported_directive} \tab warning \tab
-A known directive this profile ignores, such as \code{crawl-delay}. \cr
+\code{unsupported_directive} \tab warning or info \tab
+A known directive this profile ignores, such as \code{noindex}. Info
+where another crawler reads it: \code{Clean-param}, which Yandex reads
+anywhere in the file, and \code{Crawl-delay} with a number of seconds,
+in a group that names a crawler whose operator says it follows it
+(\code{Bingbot}, \code{AhrefsBot} and others, which the message names)
+or one on which this package has no record. Also info: \code{Host},
+which only Yandex read, until 2018. None of them blocks a URL. \cr
 \code{content_signal_directive} \tab warning \tab
 A \code{Content-Signal} line, from an expired Internet-Draft that no
 crawler operator documents honoring; it counts as an unsupported
@@ -479,7 +485,9 @@ line buffer is not reported. \cr
 A \code{$} before a pattern's end; it matches a literal \code{$}. \cr
 \code{rule_inner_whitespace} \tab warning \tab
 A pattern holds a space, tab, vertical tab or form feed; crawlers
-request URLs with it percent-encoded, so the rule never matches. \cr
+request URLs with it percent-encoded, so the rule never matches. Of a
+rule that lists paths (\code{/a/, /b/}), the row says to write one line
+for each. \cr
 \code{rule_dot_segment} \tab warning \tab
 A pattern holds a \code{.} or \code{..} path segment, after a
 \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
@@ -666,7 +674,7 @@ remaining rules share one row, anchored on the earliest group's first
 User-agent line. Not reported for a body cut at \code{max_bytes}. On a
 body that is not valid UTF-8, which Claude-User reads with each invalid
 sequence as U+FFFD, none of these three codes names Claude-User. \cr
-\code{named_group_not_obeyed} \tab warning \tab
+\code{named_group_not_obeyed} \tab warning or info \tab
 A group names a crawler token whose reader obeys another group: a
 group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
 ChatGPT's page fetches follow only a group naming
@@ -675,7 +683,11 @@ them, that the rules then also apply to OpenAI's search crawling, and
 that whatever a group naming \code{OAI-SearchBot} disallows is refused
 to ChatGPT's fetches too (observed, also beside a separate
 \code{OAI-SearchBot} group). OpenAI itself says that robots.txt rules
-may not apply to ChatGPT-User, since a user starts its fetches. Tokens
+may not apply to ChatGPT-User, since a user starts its fetches. Info,
+without advice, where the groups naming \code{OAI-SearchBot} hold the
+same rules, as in a file that closes the site to each of OpenAI's
+crawlers: ChatGPT's fetches then get the answers the file asks for.
+Tokens
 are read as Google's matcher reads them, ignoring ASCII case; a
 User-agent line that ends past Google's 512,000 bytes is not counted. One
 per file, on the first such group's first \code{ChatGPT-User} line, with
@@ -941,7 +953,9 @@ server redirect between them makes matter. An Allow that opens
 \code{P/} while \code{P} stays disallowed is anchored on the Allow
 line; Disallows that block \code{P/} while \code{P} stays allowed get
 one row per group of crawlers, on its first User-agent line, listing
-five rules at most, then a count. Once per file, the row listing the
+five rules at most, then a count, and saying that nothing needs doing
+where \code{P} only redirects to \code{P/}, as it does for most folders
+(WordPress's \code{/wp-admin/}). Once per file, the row listing the
 first such Disallow that applies to Claude-User (a group naming it,
 else \code{User-agent: *}) adds that Claude-User strips a trailing
 \code{/} from a path before matching (observed 2026-11-26), so it may
@@ -968,12 +982,14 @@ the path and query together. One that ends in \code{?$}
 (\code{/x?$}) blocks only the URL with an empty query (\code{/x?}).
 Reported only when the rule decides the
 path and the query URL comes out allowed under every rule the
-crawlers have. One row per group of crawlers, on its first User-agent
-line, listing five rules at most, then a count. The row's own text
-ends with the line to add (\code{Disallow: /x/edit?}, or
-\code{Disallow: /x?}), after any Allow that keeps the query open for
-some crawlers, or with that Allow where the line would not block it
-for any, before any note on the crawlers or a NUL.
+crawlers have, and not for a file type pages load
+(\code{rule_render_resource_blocked}). One row per group of crawlers,
+on its first User-agent line, listing five rules at most, then a
+count. The row's own text ends with the line to add
+(\code{Disallow: /x/edit?}, or \code{Disallow: /x?}), after any Allow
+that keeps the query open for some crawlers, or with that Allow where the
+line would not block it for any, before any note on the crawlers or a
+NUL.
 Past a fixed amount
 of work, as for \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -2102,8 +2118,9 @@ a Disallow come close in length and one holds a \code{*} (\verb{Disallow: /*.js}
 beside \verb{Allow: /x.j}), Yandex can decide the file the other way. The
 check does not read folder rules (\verb{Disallow: /js/}), endpoints with no
 file type (\verb{/api/data}), exact or named files, fonts, images or source
-maps. A rule such as \verb{/*.js$} can also get \code{rule_end_anchor_query}, and
-\verb{/*.json?v=*} \code{rule_query_parameter_position}; both rows stand. A body
+maps. Such a rule gets no \code{rule_end_anchor_query}, as \verb{/*.js$} with a line
+beside it would block more of these files. One such as \verb{/*.json?v=*} can
+also get \code{rule_query_parameter_position}; both rows stand. A body
 cut at \code{max_bytes} is not checked, and a
 \verb{User-agent: __usage_ai-training} group gets no row.
 

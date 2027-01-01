@@ -158,6 +158,8 @@
 
 * `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
 
+* The validator says what to write when one rule lists several paths, names who reads `Crawl-delay`, `Clean-param` and `Host`, and warns less about lines that do no harm (#267).
+
 * The validator tries another page file when a crawler can fetch the first example despite a rule that blocks the file type (#258).
 
 * For groups naming only Yandex crawlers, the validator names the escaped rule when a blocked page file has two spellings (#261).
