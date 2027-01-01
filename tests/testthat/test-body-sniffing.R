@@ -288,7 +288,8 @@ test_that("`per_line = TRUE` keeps every row of an HTML body", {
     "1 warning unknown_directive", "3 warning unknown_directive",
     "4 warning accepted_missing_colon", "4 warning unknown_directive",
     "8 warning accepted_directive_typo", "9 warning accepted_missing_colon",
-    "6 warning wildcard_group_not_obeyed", "NA warning html_body"
+    "7 info search_crawlers_blocked", "6 warning wildcard_group_not_obeyed",
+    "NA warning html_body"
   ))
   expect_identical(x$documents$validation_status, "error")
 })
@@ -302,7 +303,8 @@ test_that("the same lines in a plain robots.txt keep their rows", {
     expect_identical(bs_rows(x$diagnostics), c(
       "6 error malformed_line", "3 warning accepted_directive_typo",
       "4 warning accepted_missing_colon", "5 warning accepted_missing_colon",
-      "5 warning unknown_directive", "1 warning wildcard_group_not_obeyed"
+      "5 warning unknown_directive", "2 info search_crawlers_blocked",
+      "1 warning wildcard_group_not_obeyed"
     ))
     expect_identical(x$documents$validation_status, "error")
   }

@@ -192,6 +192,8 @@
 
 * Sitemap checks report a URL that is not absolute, or on an internal host or another site.
 
+* `search_crawlers_blocked` says when a file lets Googlebot, Bingbot or YandexBot crawl no page, and by which line (#278).
+
 * For a `Disallow: /` under `User-agent: *`, the validator names the crawlers that it does not stop. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
 
 * `robots_validate_url()` says what Google, Yandex and Bing do with a failed fetch or redirect. It also checks `Content-Type`.

@@ -93,6 +93,12 @@ validation_checks <- list(
     stop = list(intro = wildcard_reopen_stop_intro,
                 problem = "be reopened for that crawler")
   ),
+  search_crawlers_blocked = list(
+    codes = "search_crawlers_blocked",
+    cut_skipped = "a search crawler that may crawl no page",
+    # Each crawler is read by its own reader, and no file with a NUL is.
+    nul_sentence = FALSE, severity = "info", directive = "disallow"
+  ),
   ai_reader_groups = list(
     codes = c("named_group_not_obeyed", "wildcard_group_not_obeyed",
               "agent_family_partial"),
@@ -232,7 +238,8 @@ validation_checks <- list(
 # the order they run in.
 validation_cut_order <- c(
   "wildcard_inheritance", "user_agent_groups_same_rules",
-  "empty_disallow_with_full_block", "ai_reader_groups", "query_slash_encoded",
+  "empty_disallow_with_full_block", "search_crawlers_blocked",
+  "ai_reader_groups", "query_slash_encoded",
   "allow_for_some_readers", "rule_query_parameter_position",
   "rule_wildcard_length_split", "rule_slash_split", "rule_end_anchor_query",
   "allow_end_anchor_query", "allow_index_opens_folder",
@@ -527,6 +534,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
                                           views = views)
   ))
   run_check("wildcard_inheritance", check_list(inheritance))
+  # A search crawler that may crawl no page (#278), before the row on whom a `*`
+  # block does not stop, which is hard to follow without it. It says nothing of
+  # a file that readers end or refuse apart.
+  judged <- length(nul_lines) == 0L && !doc$claude_refuses
+  run_check("search_crawlers_blocked", check_frame(if (judged) {
+    search_blocked_diagnostics(doc)
+  }))
   # Groups an AI reader does not obey, and a vendor's tokens named in part
   # (ROBO-frmysrfv). Yandex's matcher can read a group past Google's window.
   run_check("ai_reader_groups", check_frame(

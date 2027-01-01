@@ -679,6 +679,23 @@ remaining rules share one row, anchored on the earliest group's first
 User-agent line. Not reported for a body cut at \code{max_bytes}. On a
 body that is not valid UTF-8, which Claude-User reads with each invalid
 sequence as U+FFFD, none of these three codes names Claude-User.}
+\item{\code{search_crawlers_blocked} (info)}{
+The file lets Googlebot, Bingbot or YandexBot crawl no page of the
+site: a Disallow of every path, such as \code{Disallow: /}, applies to
+it, and no Allow opens a page. Each of the three is judged by its own
+reader: by a group that names it, else by \code{User-agent: *}. The
+message names those shut out, with the line that does it, says when
+that is right (a test site) and when not, and, for Google and Yandex,
+that their documentation says a blocked page can still be listed in
+search results. An Allow of \code{/robots.txt$} does not count, as it
+opens no page, nor does one that starts with neither \code{/} nor
+\code{*}, as it matches nothing. Nor, for Googlebot and Bingbot, does
+\code{Allow: /} or \code{Allow: *} beside a longer Disallow of every
+path, such as \code{/*}, as their matchers take the longest rule.
+With any other Allow there is no row for that crawler, nor, for
+YandexBot, with an empty \code{Disallow:}. One per file, on the first
+such line. Not reported for a body cut at \code{max_bytes}, for a file over 500,000 bytes or for one with a NUL
+byte outside comments.}
 \item{\code{named_group_not_obeyed} (warning or info)}{
 A group names a crawler token whose reader obeys another group: a
 group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
