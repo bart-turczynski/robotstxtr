@@ -543,7 +543,7 @@ report_directives <- function(doc, known, log, robots_url) {
 }
 
 # What the loop carries from line to line, as an environment its functions
-# change, beside `doc`, `known`, `log` and `robots_url`:
+# change, beside `doc`, `known` and `log`:
 # - `group_open`, `group_has_rule`: Google's group.
 # - for the rule_without_user_agent rows, the first and last empty User-agent
 #   line since the last rule or shared named agent (`empty_run`), those to
@@ -560,7 +560,7 @@ validation_loop <- function(doc, known, log, robots_url) {
   parsed <- doc$parsed
   groups <- doc$groups
   loop <- list2env(list(
-    doc = doc, known = known, log = log, robots_url = robots_url,
+    doc = doc, known = known, log = log,
     group_open = FALSE, group_has_rule = FALSE, empty_run = integer(),
     empty_cut = integer(), cut_count = 0L, cut_last = NA_integer_,
     group_start = NA_integer_, after_rule = FALSE, named_agents = 0L,
@@ -574,6 +574,9 @@ validation_loop <- function(doc, known, log, robots_url) {
     # By ASCII key: the directive a key led by a space or invisible character
     # hides (ROBO-jsecjjyo), parsed once per key.
     hidden_key_cache = new.env(hash = TRUE, parent = emptyenv()),
+    # The origins of the rules written as full URLs (rule_full_url_site()).
+    origin_cache = list2env(list(site = character(), origin = character()),
+                            parent = emptyenv()),
     has_global_group = any(groups$groups$global)
   ), parent = emptyenv())
   later <- function(name, value) delayedAssign(name, value, assign.env = loop)
@@ -613,6 +616,7 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
+  later("served_origin", destination_origin(robots_url))
   later("crawl_delay", crawl_delay_names(groups, doc$views))
   # Whether the file has room for the lines the rules that list paths ask for.
   later("several_fit", {
@@ -1034,7 +1038,8 @@ report_rule_value <- function(loop, at) {
   # Where a NUL or a glued `#` cut the value, its own row explains the cut.
   written <- rule_written_value(at$raw, at$line == 1L, missing_colon)
   full_url <- if (!isTRUE(attr(written, "buffer_cut"))) {
-    rule_full_url_message(written, loop$robots_url, nul_cut || comment_cut)
+    rule_full_url_message(written, loop$served_origin, nul_cut || comment_cut,
+                          loop$origin_cache)
   }
   missing_slash <- if (is.null(full_url) && !nul_cut && !comment_cut &&
                          !startsWith(at$value, "/") &&
