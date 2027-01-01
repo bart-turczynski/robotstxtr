@@ -279,8 +279,14 @@ NULL
 #'     Such a key whose rule a \code{Disallow} line (or a typo of one),
 #'     before or after it, or an earlier such key already gives the same
 #'     crawlers.}
-#'   \item{\code{unsupported_directive} (warning)}{
-#'     A known directive this profile ignores, such as \code{crawl-delay}.}
+#'   \item{\code{unsupported_directive} (warning or info)}{
+#'     A known directive this profile ignores, such as \code{noindex}. Info
+#'     where another crawler reads it: \code{Clean-param}, which Yandex reads
+#'     anywhere in the file, and \code{Crawl-delay} with a number of seconds,
+#'     in a group that names a crawler whose operator says it follows it
+#'     (\code{Bingbot}, \code{AhrefsBot} and others, which the message names)
+#'     or one on which this package has no record. Also info: \code{Host},
+#'     which only Yandex read, until 2018. None of them blocks a URL.}
 #'   \item{\code{content_signal_directive} (warning)}{
 #'     A \code{Content-Signal} line, from an expired Internet-Draft that no
 #'     crawler operator documents honoring; it counts as an unsupported
@@ -598,7 +604,9 @@ NULL
 #'     A \code{$} before a pattern's end; it matches a literal \code{$}.}
 #'   \item{\code{rule_inner_whitespace} (warning)}{
 #'     A pattern holds a space, tab, vertical tab or form feed; crawlers
-#'     request URLs with it percent-encoded, so the rule never matches.}
+#'     request URLs with it percent-encoded, so the rule never matches. Of a
+#'     rule that lists paths (\code{/a/, /b/}), the row says to write one line
+#'     for each.}
 #'   \item{\code{rule_dot_segment} (warning)}{
 #'     A pattern holds a \code{.} or \code{..} path segment, after a
 #'     \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
@@ -785,7 +793,7 @@ NULL
 #'     User-agent line. Not reported for a body cut at \code{max_bytes}. On a
 #'     body that is not valid UTF-8, which Claude-User reads with each invalid
 #'     sequence as U+FFFD, none of these three codes names Claude-User.}
-#'   \item{\code{named_group_not_obeyed} (warning)}{
+#'   \item{\code{named_group_not_obeyed} (warning or info)}{
 #'     A group names a crawler token whose reader obeys another group: a
 #'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
 #'     ChatGPT's page fetches follow only a group naming
@@ -794,7 +802,11 @@ NULL
 #'     that whatever a group naming \code{OAI-SearchBot} disallows is refused
 #'     to ChatGPT's fetches too (observed, also beside a separate
 #'     \code{OAI-SearchBot} group). OpenAI itself says that robots.txt rules
-#'     may not apply to ChatGPT-User, since a user starts its fetches. Tokens
+#'     may not apply to ChatGPT-User, since a user starts its fetches. Info,
+#'     without advice, where the groups naming \code{OAI-SearchBot} hold the
+#'     same rules, as in a file that closes the site to each of OpenAI's
+#'     crawlers: ChatGPT's fetches then get the answers the file asks for.
+#'     Tokens
 #'     are read as Google's matcher reads them, ignoring ASCII case; a
 #'     User-agent line that ends past Google's 512,000 bytes is not counted. One
 #'     per file, on the first such group's first \code{ChatGPT-User} line, with
@@ -1060,7 +1072,9 @@ NULL
 #'     \code{P/} while \code{P} stays disallowed is anchored on the Allow
 #'     line; Disallows that block \code{P/} while \code{P} stays allowed get
 #'     one row per group of crawlers, on its first User-agent line, listing
-#'     five rules at most, then a count. Once per file, the row listing the
+#'     five rules at most, then a count, and saying that nothing needs doing
+#'     where \code{P} only redirects to \code{P/}, as it does for most folders
+#'     (WordPress's \code{/wp-admin/}). Once per file, the row listing the
 #'     first such Disallow that applies to Claude-User (a group naming it,
 #'     else \code{User-agent: *}) adds that Claude-User strips a trailing
 #'     \code{/} from a path before matching (observed 2026-11-26), so it may
@@ -1087,12 +1101,14 @@ NULL
 #'     (\code{/x?$}) blocks only the URL with an empty query (\code{/x?}).
 #'     Reported only when the rule decides the
 #'     path and the query URL comes out allowed under every rule the
-#'     crawlers have. One row per group of crawlers, on its first User-agent
-#'     line, listing five rules at most, then a count. The row's own text
-#'     ends with the line to add (\code{Disallow: /x/edit?}, or
-#'     \code{Disallow: /x?}), after any Allow that keeps the query open for
-#'     some crawlers, or with that Allow where the line would not block it
-#'     for any, before any note on the crawlers or a NUL.
+#'     crawlers have, and not for a file type pages load
+#'     (\code{rule_render_resource_blocked}). One row per group of crawlers,
+#'     on its first User-agent line, listing five rules at most, then a
+#'     count. The row's own text ends with the line to add
+#'     (\code{Disallow: /x/edit?}, or \code{Disallow: /x?}), after any Allow
+#'     that keeps the query open for some crawlers, or with that Allow where the
+#'     line would not block it for any, before any note on the crawlers or a
+#'     NUL.
 #'     Past a fixed amount
 #'     of work, as for \code{rule_slash_split}, candidates get no row and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -2219,8 +2235,9 @@ NULL
 #' beside `Allow: /x.j`), Yandex can decide the file the other way. The
 #' check does not read folder rules (`Disallow: /js/`), endpoints with no
 #' file type (`/api/data`), exact or named files, fonts, images or source
-#' maps. A rule such as `/*.js$` can also get `rule_end_anchor_query`, and
-#' `/*.json?v=*` `rule_query_parameter_position`; both rows stand. A body
+#' maps. Such a rule gets no `rule_end_anchor_query`, as `/*.js$` with a line
+#' beside it would block more of these files. One such as `/*.json?v=*` can
+#' also get `rule_query_parameter_position`; both rows stand. A body
 #' cut at `max_bytes` is not checked, and a
 #' `User-agent: __usage_ai-training` group gets no row.
 #'
@@ -2379,6 +2396,11 @@ NULL
 #' )
 #' report$documents
 #' report$diagnostics
+#'
+#' # The most severe rows first, each kind in the order of the lines.
+#' found <- report$diagnostics
+#' severity <- match(found$severity, c("error", "warning", "info"))
+#' found[order(severity, found$line), c("line", "severity", "code")]
 #'
 #' malformed <- robots_validate_text(charToRaw(
 #'   "disallow: /before-agent\nunknown-field: value"
@@ -5797,7 +5819,8 @@ ai_reader_tokens <- function() {
 # from the value (`agents$key`, ASCII case-insensitive, RFC 9309 section
 # 2.2.1), so `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line
 # whose token runs on into a glued directive key (`misnamed`) names no crawler.
-# - named_group_not_obeyed (warning): one per file, on the first
+# - named_group_not_obeyed (warning, or info where the OAI-SearchBot groups
+#   hold the same rules): one per file, on the first
 #   ChatGPT-User line of the first group naming ChatGPT-User and not
 #   OAI-SearchBot, with a count of the other such groups, so a file of many
 #   such groups is not flooded. Its second sentence is observed beside a
@@ -5830,10 +5853,13 @@ ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
   agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
                        drop = FALSE]
   search_groups <- unique(agents$group[agents$key == "oai-searchbot"])
+  user_groups <- unique(agents$group[agents$key == "chatgpt-user"])
   found <- c(
     list(ai_training_rows(),
          chatgpt_user_group_row(
-           agents, search_groups, any(all_agents$global), function(n) {
+           agents, search_groups, all_agents$group[all_agents$global],
+           same_group_rules(groups$rules, user_groups, search_groups),
+           function(n) {
              chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
                                  line_bytes)
            }
@@ -5855,8 +5881,13 @@ ai_reader_group_row <- function(line, severity, code, message) {
 
 # named_group_not_obeyed: the ChatGPT-User groups, by the first line of each,
 # beside no OAI-SearchBot line (`search_groups` names one). NULL for none.
-# `fits`, given the number of these groups: may the row say to add lines?
-chatgpt_user_group_row <- function(agents, search_groups, has_star, fits) {
+# `star_groups`: the group of each `User-agent: *` line. `same`: whether the
+# OAI-SearchBot groups give the answers the ChatGPT-User groups ask for
+# (same_group_rules()), so that nothing goes wrong: an info then, without
+# advice (#267). `fits`, given the number of these groups: may the row say to
+# add lines?
+chatgpt_user_group_row <- function(agents, search_groups, star_groups, same,
+                                   fits) {
   chatgpt <- which(agents$key == "chatgpt-user")
   chatgpt <- chatgpt[!duplicated(agents$group[chatgpt]) &
                        !agents$group[chatgpt] %in% search_groups]
@@ -5896,29 +5927,75 @@ chatgpt_user_group_row <- function(agents, search_groups, has_star, fits) {
     paste0(
       "to OAI-SearchBot's search crawling, so if they block the whole site, ",
       "it drops out of ChatGPT search.",
-      if (has_star) {
+      if (any(star_groups != agents$group[[chatgpt[[1L]]]])) {
         paste0(" OAI-SearchBot then no longer follows the `User-agent: *` ",
                "group, so repeat here the rules of that group it should keep.")
       }
     )
   }
+  advice <- if (same) {
+    sprintf(paste0(" The rules for `OAI-SearchBot` (line %d) give ",
+                   "ChatGPT-User the answers this group asks for, so ",
+                   "nothing needs doing."), search[[1L]])
+  } else if (fits(length(chatgpt))) {
+    paste0(" To restrict them, name `OAI-SearchBot` in this group; ",
+           "its rules then also apply ", effect)
+  }
   ai_reader_group_row(
-    agents$line[chatgpt[[1L]]], "warning", "named_group_not_obeyed",
+    agents$line[chatgpt[[1L]]], if (same) "info" else "warning",
+    "named_group_not_obeyed",
     paste0(
-      paste(
-        paste0(
-          "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its ",
-          "page fetches follow only a group naming `OAI-SearchBot`.",
-          if (fits(length(chatgpt))) {
-            paste0(" To restrict them, name `OAI-SearchBot` in this group; ",
-                   "its rules then also apply ", effect)
-          }
-        ),
-        other_way
-      ),
-      count
+      "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its ",
+      "page fetches follow only a group naming `OAI-SearchBot`.",
+      advice, " ", other_way, count
     )
   )
+}
+
+# Whether the groups `a` and `b` (vectors of groups, each read as one, as
+# Google's matcher reads the groups of one crawler) surely give every URL the
+# same answer, going by `rules` as written: the same rules in any order, rules
+# that change nothing left out. Without an Allow, that is a Disallow that
+# starts with the text of another, plain one (`/a/` beside `/`), and a `*` at a
+# rule's end, which counts towards its length beside an Allow; without a
+# Disallow, every rule. FALSE where either names no group.
+same_group_rules <- function(rules, a, b) {
+  if (length(a) == 0L || length(b) == 0L) {
+    return(FALSE)
+  }
+  of <- function(groups) {
+    own <- rules[rules$group %in% groups & !rules$empty, ]
+    if (!any(own$type == "disallow")) {
+      return(character())
+    }
+    if (any(own$type == "allow")) {
+      return(sort(unique(paste(own$type, own$value)), method = "radix"))
+    }
+    value <- sub("[*]+$", "", own$value, useBytes = TRUE)
+    value[!nzchar(value)] <- "/"
+    # A `$` that a `*` follows is no end anchor.
+    anchored <- endsWith(value, "$")
+    value[anchored] <- own$value[anchored]
+    value <- unique(value)
+    sort(value[!within_a_prefix(value)], method = "radix")
+  }
+  identical(of(a), of(b))
+}
+
+# Which of `values`, distinct, start with another one that holds no `*` and no
+# `$`. Sorted by bytes, a value's prefixes come before it, and the shortest of
+# them stays current until a value it does not start: one pass.
+within_a_prefix <- function(values) {
+  out <- logical(length(values))
+  current <- NA_character_
+  for (i in order(values, method = "radix")) {
+    if (!is.na(current) && startsWith(values[[i]], current)) {
+      out[[i]] <- TRUE
+    } else if (!grepl("[*$]", values[[i]], useBytes = TRUE)) {
+      current <- values[[i]]
+    }
+  }
+  out
 }
 
 # Whether each of `n` ChatGPT-User groups can take a line that names
@@ -6043,7 +6120,7 @@ agent_family_partial_rows <- function(agents, literal) {
   behavior[is.na(behavior)] <- "untested"
   named <- !is.na(first)
   wanted <- names$status == "current" &
-    ai_crawlers_group_key(names$token) == key
+    names$token != agent_preset_measured_token_v1("gemini")
   part <- ifelse(is.na(within), "",
                  sprintf(", inside a longer value on line %d", within))
   listed <- sprintf("`%s` (%s, %s%s): %s", names$token,
@@ -8914,7 +8991,11 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   # value, not the key: the key drops a trailing `*` run, which would also
   # take `/*$*`, where a `$` before the end is literal. `/$` is not one.
   every_path <- rules$type == "allow" & wildcard_every_path(rules$value)
-  global <- rules[!rules$empty & !every_path &
+  # A Disallow that holds white space matches no URL a crawler sends
+  # (rule_inner_whitespace), so no crawler loses anything with it (#267).
+  void <- rules$type == "disallow" &
+    grepl("[\t\v\f ]", rules$value, useBytes = TRUE)
+  global <- rules[!rules$empty & !every_path & !void &
                     rules$group %in% groups$groups$group[groups$groups$global],
                   , drop = FALSE]
   global <- global[!duplicated(global$key), , drop = FALSE]
@@ -12056,7 +12137,8 @@ slash_claude_named <- function(groups, group) {
 # rule through `*`. `found` is slash_split_rows()'s frame, whose
 # `mark_line` column it drops; it gains `severity`.
 # `claude_user = FALSE` (a body that is not valid UTF-8,
-# claude_reads_bytes()) gives no sentence, so every row stays info. A row for
+# claude_reads_bytes()) gives no sentence, so every row stays info. An info on
+# Disallows ends by saying when nothing needs doing. A row for
 # Claude-User alone, on Disallows on lines `sole`, goes where the sentence is
 # not on it, as they block nothing for it.
 slash_claude_user <- function(groups, found, claude_user = TRUE,
@@ -12092,12 +12174,20 @@ slash_claude_user <- function(groups, found, claude_user = TRUE,
       ), shown$slash, shown$bare, line, shown$slash),
       if (others) {
         " It reads the file's other Disallows that end in '/' the same way."
-      }
+      },
+      if (!named) " Such a rule still covers what is below the folder for it."
     )
     if (named) {
       found$severity[[k]] <- "warning"
     }
   }
+  # Every standard WordPress file has such a Disallow (#267).
+  quiet <- found$type == "disallow" & found$severity == "info"
+  found$message[quiet] <- paste(
+    found$message[quiet], "For a crawler that keeps the '/', nothing needs",
+    "doing where the URL without it only redirects to the one with it, as it",
+    "does for most folders."
+  )
   found <- found[!gone, , drop = FALSE]
   rownames(found) <- NULL
   found$mark_line <- NULL
@@ -13071,7 +13161,10 @@ end_anchor_query <- function(control, query) {
 # starts no two-hex-digit escape (rule_invalid_percent_escape): no correctly
 # encoded URL carries it, so there is no exact control to show. Nor one
 # holding a space, a tab, another control byte or DEL (rule_inner_whitespace,
-# rule_control_character): no URL a crawler sends carries such a byte.
+# rule_control_character): no URL a crawler sends carries such a byte. Nor a
+# rule for a file type pages load to show their content
+# (render_resource_candidates(), `/*.js$`): rule_render_resource_blocked says
+# that blocking it hurts, so no row says to block more of it (#267).
 end_anchor_candidates <- function(rules) {
   value <- rules$value
   hit <- which(
@@ -13082,8 +13175,9 @@ end_anchor_candidates <- function(rules) {
   hit <- hit[!grepl("^(/?[*]+|[*][/*]*)[?][$]$|[*][^/]*=[^/?]*$", value[hit],
                     useBytes = TRUE)]
   control <- end_anchor_controls(value[hit])
-  hit[url_safe_path(value[hit], control) &
-        !grepl("/([.]|%2E){1,2}[?]$", control, useBytes = TRUE)]
+  hit <- hit[url_safe_path(value[hit], control) &
+               !grepl("/([.]|%2E){1,2}[?]$", control, useBytes = TRUE)]
+  setdiff(hit, render_resource_candidates(rules))
 }
 
 # The line that closes each candidate `at`'s gap, as a data frame of `fix`
@@ -16219,6 +16313,49 @@ rule_value_diagnostics <- function(value, written = charToRaw(value)) {
     found[[length(found) + 1L]] <- dot_segment
   }
   found
+}
+
+# The paths a rule `value` lists, apart by white space (`/a/, /b/`, `/a/ /b/`;
+# #267), each without a `,` or `;` at its start or end; none where it may hold
+# something else, as a part that does not start with `/` or `*` shows
+# (`/my folder/`).
+rule_several_paths <- function(value) {
+  parts <- strsplit(value, "[\t\v\f ]+", useBytes = TRUE)[[1L]]
+  parts <- sub("^[,;]+", "", parts, useBytes = TRUE)
+  parts <- sub("[,;]+$", "", parts, useBytes = TRUE)
+  parts <- unique(parts[nzchar(parts)])
+  lists <- length(parts) > 1L && all(grepl("^[/*]", parts, useBytes = TRUE))
+  if (lists) parts else character()
+}
+
+# Whether a `,` or `;` in the rule `value` may as well be part of a path: one
+# before a `/` with no space between (`/a,/b /c`), or one in a query.
+rule_paths_unclear <- function(value) {
+  grepl("[,;]/|[?][^\t\v\f ]*[,;]", value, useBytes = TRUE)
+}
+
+# The rule_inner_whitespace message of a rule that lists `paths`: one line for
+# each. The lines are written out where each path is one a crawler can send and
+# not the whole site, which a slip of a space can name (`/ /b/`), and with
+# `write`: where it is clear how to split the value, and the file has room.
+rule_several_paths_message <- function(type, paths, write) {
+  key <- if (type == "allow") "Allow: " else "Disallow: "
+  whole <- grepl("^[/*]+[$]?$", paths, useBytes = TRUE)
+  lines <- if (write && !any(whole) &&
+                 all(vapply(paths, rule_value_sendable, NA))) {
+    paste0(" in its place: ", several_shown(paste0(key, paths)))
+  } else {
+    " you mean"
+  }
+  sprintf(paste0("One rule holds one path. This one lists several, apart by ",
+                 "white space, so it matches no URL that crawlers send. ",
+                 "Write one line for each path%s."), lines)
+}
+
+# `x` in backticks, all of it up to a limit no list of paths comes near.
+several_shown <- function(x, cap = 25L) {
+  joined_and(sprintf("`%s`", x[seq_len(min(cap, length(x)))]),
+             max(0L, length(x) - cap))
 }
 
 # The rule_missing_leading_slash message, naming an invisible character the

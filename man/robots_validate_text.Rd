@@ -206,6 +206,11 @@ report <- robots_validate_text(
 report$documents
 report$diagnostics
 
+# The most severe rows first, each kind in the order of the lines.
+found <- report$diagnostics
+severity <- match(found$severity, c("error", "warning", "info"))
+found[order(severity, found$line), c("line", "severity", "code")]
+
 malformed <- robots_validate_text(charToRaw(
   "disallow: /before-agent\nunknown-field: value"
 ))

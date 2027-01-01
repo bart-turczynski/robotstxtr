@@ -58,9 +58,11 @@
 
 * Nearly every file now gets rows in `$diagnostics`, many of them only `info`. To find clean files, test for `validation_status == "valid"`, not for zero rows.
 
-* The validator calls an empty `Disallow:` info (`allow_all_disallow`), not a warning (`empty_rule_value`), and an empty file `valid` with the info `no_rules`, not an error.
+* The validator calls an empty `Disallow:` info (`allow_all_disallow`), not a warning (`empty_rule_value`), and an empty file `valid` with the info `no_rules`, not an error (`missing_user_agent`).
 
 * The validator gives an HTML page the warning `html_body`, not errors.
+
+* `robots_validate_url()` has a code for each kind of failed fetch and redirect instead of `acquisition_failed`. A 403, like any 4xx but 404, 410 and 429, is a warning, not an error.
 
 * The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
 
@@ -124,6 +126,8 @@
 
 * v1 results hold the URL that was matched (`matcher_url`), and say where the RFC 3986 and WHATWG readings of it are decided differently.
 
+* The v1 `google` ruleset allows everything after a redirect to an address without a host, such as `https:///example.com/robots.txt`, as Googlebot was observed to do.
+
 * The `bing` ruleset allows everything behind more than ten redirects, as Bingbot was observed to do, when `redirect_limit` lets the fetch go that far (#125).
 
 * The `google` matcher no longer parses a file, or picks a crawler's lines, again for each URL you ask about (#149).
@@ -174,6 +178,8 @@
 
 * `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
 
+* The validator says what to write when one rule lists several paths, names who reads `Crawl-delay`, `Clean-param` and `Host`, and warns less about lines that do no harm (#267).
+
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
@@ -188,7 +194,7 @@
 
 * For a `Disallow: /` under `User-agent: *`, the validator names the crawlers that it does not stop. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
 
-* `robots_validate_url()` has a code of its own for each kind of failed fetch and redirect, not `acquisition_failed`, and says what Google, Yandex and Bing do with it. It also checks `Content-Type`.
+* `robots_validate_url()` says what Google, Yandex and Bing do with a failed fetch or redirect. It also checks `Content-Type`.
 
 * `Content-Signal` and `License` lines get their own codes: `content_signal_directive` and `rsl_license_directive`.
 

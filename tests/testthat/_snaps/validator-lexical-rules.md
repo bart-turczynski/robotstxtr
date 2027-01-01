@@ -116,7 +116,7 @@
       lex_show(lex_diagnostics(lex_cases[[code]]$body), code)
     Output
       unsupported_directive (warning, line 3)
-      Directive is known but ignored by this validation profile; another crawler may use it.
+      `noindex` is known but ignored by this validation profile; another crawler may use it.
 
 # canonical message: unknown_directive
 

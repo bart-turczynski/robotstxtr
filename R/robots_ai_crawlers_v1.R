@@ -12,14 +12,16 @@
 #' pages fetched because a user asked, the `"user-triggered"` role below;
 #' `note` says so for each such name. Every decision is
 #' [robots_evaluate_text_v1()]'s, by Google's way of reading a robots.txt.
-#' Other companies may read the same file differently.
+#' Other companies may read the same file differently. For `Claude-User`,
+#' `reader = "claude"` of that function applies what our tests found of its
+#' own way, such as a limit of 500,000 bytes.
 #'
 #' Three names have a fallback that the report does not follow. Where a file
 #' has no group for them, their companies write that `Applebot` obeys the rules
 #' for `Googlebot`, `Amzn-SearchBot` those for other search bots that the file
 #' allows, and `ExaSearchBot` those for major search engines. The report gives
-#' them the `*` rules, so read `rules_from` first: with `"specific"` this makes
-#' no difference.
+#' them the `*` rules, as it does most names, so read `rules_from` first: with
+#' `"specific"` this makes no difference.
 #'
 #' @param robots_txt The contents of the robots.txt file, not its path or URL:
 #'   one string, or a raw vector of its bytes. To read a file:
@@ -78,10 +80,13 @@
 #'     this crawler. `"wildcard"`: those of the `User-agent: *` groups, as no
 #'     group is for this crawler. `"none"`: the file has neither, so nothing
 #'     restricts it. A specific group replaces the `*` rules completely, also
-#'     for a path that none of its own rules mentions. `GoogleAgent-URLContext`
-#'     is the exception: a group naming it had no effect in our tests, so its
-#'     rules are those for `Google-Extended`, else the `*` rules, as under
-#'     `reader = "gemini"` of [robots_evaluate_text_v1()].
+#'     for a path that none of its own rules mentions. Two names are
+#'     exceptions, as a group naming them had no effect in our tests.
+#'     `ChatGPT-User` follows only a group for `OAI-SearchBot`, never the `*`
+#'     rules, so without such a group it has `"none"`, whatever else the file
+#'     says. `GoogleAgent-URLContext` follows the rules for `Google-Extended`,
+#'     else the `*` rules. Their rows are the answers of `reader = "chatgpt"`
+#'     and `reader = "gemini"` of [robots_evaluate_text_v1()].
 #'   * `group_lines`: each group that applies, from its first `User-agent` line
 #'     to its last `User-agent`, `Allow` or `Disallow` line, such as
 #'     `"12-15; 40-41"`; `NA` when `rules_from` is `"none"`.
@@ -104,7 +109,8 @@
 #'     `group_selection_source`, `group_note`: how the evaluator chooses a
 #'     group for this name, as [robots_evaluate_text_v1()] reports it. They
 #'     describe Google's matcher, not the company in `vendor`; for
-#'     `GoogleAgent-URLContext`, the `gemini` reader.
+#'     `ChatGPT-User` and `GoogleAgent-URLContext`, the `chatgpt` and `gemini`
+#'     readers.
 #'
 #' @section The list of names:
 #' It covers the main names for AI training, search and user requests of 16
@@ -179,12 +185,14 @@ robots_ai_crawlers_v1 <- function(robots_txt, paths = "/") {
     robots_policy_ruleset = "google", matcher_backend = "google"
   )
   results <- evaluated$results
-  # The one name whose own group does not bind it: its reader knows which does.
-  gemini <- which(token == agent_preset_measured_token_v1("gemini"))
-  if (length(gemini) > 0L) {
-    results[gemini, ] <- robots_evaluate_text_v1(
-      body, url[gemini], reader = "gemini"
-    )$results
+  # The names whose own group does not bind them: their readers know which does.
+  for (reader in names(ai_crawlers_bound_by())) {
+    own <- which(token == agent_preset_measured_token_v1(reader))
+    if (length(own) > 0L) {
+      results[own, ] <- robots_evaluate_text_v1(
+        body, url[own], reader = reader
+      )$results
+    }
   }
   who <- registry[c("vendor", "token", "role", "status", "note")]
   row <- match(token, registry$token)
@@ -237,8 +245,8 @@ ai_crawlers_paths <- function(paths) {
 # evaluator's `group_token`, which is "*" also in a file with no `*` group. A
 # token selects its own groups, else the `*` groups, as the matcher does for
 # every token without a row in google_crawler_tokens_v1(); a test keeps those
-# off the registry. GoogleAgent-URLContext selects those of another name
-# (ai_crawlers_group_key()).
+# off the registry. ChatGPT-User and GoogleAgent-URLContext select those of
+# another name (ai_crawlers_group_key()), and ChatGPT-User never the `*` groups.
 ai_crawlers_groups <- function(body, tokens) {
   reading <- google_body_reading(body)
   agents <- reading$groups$agents
@@ -252,11 +260,13 @@ ai_crawlers_groups <- function(body, tokens) {
     google_body_split(reading$bytes, reading$lines[agents$line, ]),
     agents, reading$parsed, tokens
   )
-  global <- unique(agents$group[agents$global])
+  star <- unique(agents$group[agents$global])
+  no_star <- agent_preset_measured_token_v1("chatgpt")
   rows <- lapply(tokens, function(token) {
     at <- which(ascii_lower(written) == ascii_lower(token))
     own <- unique(agents$group[!agents$global &
                                  agents$key == ai_crawlers_group_key(token)])
+    global <- if (token == no_star) integer() else star
     groups <- if (length(own) > 0L) own else global
     data.frame(
       named = length(at) > 0L,
@@ -276,13 +286,21 @@ ai_crawlers_groups <- function(body, tokens) {
   do.call(rbind, rows)
 }
 
+# The readers whose user agent obeys a group of another name and none naming
+# itself, with that name in lower case (ai_reader_tokens()).
+ai_crawlers_bound_by <- function() {
+  c(chatgpt = "oai-searchbot", gemini = "google-extended")
+}
+
 # The name, in lower case, whose groups bind each of `tokens`: its own, but for
-# the user agent of the `gemini` reader, which obeys a Google-Extended group
-# and none naming itself (ai_reader_tokens()).
+# the user agents of ai_crawlers_bound_by().
 ai_crawlers_group_key <- function(tokens) {
   key <- ascii_lower(tokens)
-  key[key == ascii_lower(agent_preset_measured_token_v1("gemini"))] <-
-    "google-extended"
+  bound <- ai_crawlers_bound_by()
+  for (reader in names(bound)) {
+    own <- ascii_lower(agent_preset_measured_token_v1(reader))
+    key[key == own] <- bound[[reader]]
+  }
   key
 }
 
