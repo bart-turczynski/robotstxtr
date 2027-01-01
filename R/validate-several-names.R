@@ -97,10 +97,12 @@ user_agent_word_separators <- function(words) {
 
 # The names on the package's list, in lower case.
 user_agent_listed_names <- function() {
-  constant_once("user_agent_listed_names", function() {
-    unique(ascii_lower(c(user_agent_cut_crawler_tokens(),
-                         crawler_token_list()$token)))
-  })
+  constant_once("user_agent_listed_names", user_agent_listed_names_build)
+}
+
+user_agent_listed_names_build <- function() {
+  unique(ascii_lower(c(user_agent_cut_crawler_tokens(),
+                       crawler_token_list()$token)))
 }
 
 # The crawler on the package's list that each of `entries` names, its
@@ -196,7 +198,9 @@ user_agent_lists_renamed <- function(doc, lines) {
 # (user_agent_list_lines()): the warnings about these lines, and what
 # `renamed`, the rows of user_agent_lists_renamed()'s file, says too, less
 # rows_near_list_names(). A rule_check_stopped row stays: it says how far the
-# checks got that gave `rows`.
+# checks got that gave `rows`. So does the one on Cloudflare's text: other rows
+# are left out because it stands for them, and only whether it has a sentence on
+# `Google-Extended` can depend on the names.
 rows_without_lists <- function(rows, renamed, lists) {
   said <- function(rows) {
     # The first row about a cut line says how many more there are. Which one
@@ -212,7 +216,7 @@ rows_without_lists <- function(rows, renamed, lists) {
   keep <- (said(rows) %in% said(renamed) &
              !rows_near_list_names(rows, lists$value)) |
     (rows$code == "user_agent_cut" & rows$line %in% lists$line) |
-    rows$code == "rule_check_stopped"
+    rows$code %in% c("rule_check_stopped", "cloudflare_managed_text")
   rows <- rows[keep, , drop = FALSE]
   rownames(rows) <- NULL
   rows

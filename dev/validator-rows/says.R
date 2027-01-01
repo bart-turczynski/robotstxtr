@@ -257,7 +257,8 @@ wildcard <- function(file, m, code, at) {
 }
 repeated <- function(file, m, code, at) {
   if (!grepl("Google, Bing and Yandex merge", m, fixed = TRUE)) return(list())
-  before <- numbers(sub("^.*?, as lines? ([0-9, and]+?) in .*$", "\\1", m, perl = TRUE))
+  # Two texts: "as line 3 in an earlier group", and for Cloudflare's text "as does line 3, which is in".
+  before <- numbers(found(m, " as (?:does |do )?lines? ([0-9]+(?:(?:, | and )[0-9]+(?![0-9]| more))*)")[[1]])
   finding(file, code, m, file$name[at], function(who) { S <- standard(file); S <- S[file$group[S] %in% file$group[c(at, before)]]; list("both groups' rules" = all(S %in% gets(file, who))) })
 }
 # The crawlers of a group with an empty Disallow obey the groups that name them, and no other.
