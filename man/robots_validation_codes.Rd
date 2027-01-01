@@ -657,14 +657,15 @@ Not reported for a body cut at \code{max_bytes}. \cr
 A named User-agent group lacks some \code{User-agent: *} rules, which
 its crawlers therefore do not obey; rules
 \code{wildcard_disallows_not_inherited} and
-\code{allow_reopens_wildcard_disallow} report are left out. Where
-the merged named groups disallow \code{/} and hold no non-empty
-\code{Allow}, only the lost \code{User-agent: *} Allow rules are
-listed. Groups with the same remaining rules share one row, anchored
-on the earliest group's first User-agent line. Not reported for a body
-cut at \code{max_bytes}. On a body that is not valid UTF-8, which
-Claude-User reads with each invalid sequence as U+FFFD, none of these
-three codes names Claude-User. \cr
+\code{allow_reopens_wildcard_disallow} report are left out. Where the
+merged named groups disallow \code{/} and hold no non-empty
+\code{Allow}, only the lost \code{User-agent: *} Allow rules are listed;
+not for a crawler of Yandex where they also hold an empty
+\code{Disallow}, which opens the site there. Groups with the same
+remaining rules share one row, anchored on the earliest group's first
+User-agent line. Not reported for a body cut at \code{max_bytes}. On a
+body that is not valid UTF-8, which Claude-User reads with each invalid
+sequence as U+FFFD, none of these three codes names Claude-User. \cr
 \code{named_group_not_obeyed} \tab warning \tab
 A group names a crawler token whose reader obeys another group: a
 group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
