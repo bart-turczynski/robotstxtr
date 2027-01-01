@@ -30,6 +30,14 @@
 
 * For Bingbot and AdIdxBot, the v1 `bing` matcher reads misspelled keys such as `Dissallow` and rules without a colon, as Bing's own tester does. It also reads `bingbot/2.0` as `bingbot`.
 
+* For Bingbot and AdIdxBot, `Allow: /d/index.html` and `Allow: /d/index.htm` also open `/d/`.
+
+* Bingbot and AdIdxBot read `Disallow /a:/b` as `Disallow: /b`. The same goes for `Allow`.
+
+* Bingbot reads `AllowAITraining` as `Allow` in that spelling alone.
+
+* For Bingbot, a bare `User-agent:` directly after a rule with a value ends a group named only by `*`.
+
 * The v1 `bing` and `yandex` matchers also end a line at a lone carriage return, as `google` does. Rules in such a file can now block a URL that 0.3.1 allowed.
 
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; the limit was 500,000.
@@ -129,14 +137,6 @@
 * The `rfc9309` matcher now answers. `rfc9309_basis` says whether RFC 9309 requires, recommends or leaves open each answer.
 
 * The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.6.0. Both take any crawler name.
-
-* For Bingbot and AdIdxBot, `Allow: /d/index.html` and `Allow: /d/index.htm` also open `/d/`.
-
-* Bingbot reads `AllowAITraining` as `Allow` in that spelling alone.
-
-* For Bingbot, a bare `User-agent:` directly after a rule with a value ends a group named only by `*`.
-
-* Bingbot and AdIdxBot read `Disallow /a:/b` as `Disallow: /b`. The same goes for `Allow`.
 
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 
