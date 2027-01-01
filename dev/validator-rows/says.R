@@ -42,10 +42,13 @@ settle <- function(f) {
 
 # --- The file ----------------------------------------------------------------
 read_file <- function(x) {
-  ua <- grepl("^User[- ]?agents?( |:)", x, ignore.case = TRUE); is_rule <- grepl("^(Allow|Disall?ow(ed)?)( |:)", x, ignore.case = TRUE)
+  # Google's parser accepts a missing colon only between exactly two words
+  # (src/robots.cc). "User-agent bingbot spider" names no crawler here.
+  ua <- grepl("^User[- ]?agents?:|^User-?agents?[ \t]+[^ \t:#]+[ \t]*$", sub("#.*", "", x), ignore.case = TRUE)
+  is_rule <- grepl("^(Allow|Disall?ow(ed)?)( |:)", x, ignore.case = TRUE)
   group <- integer(length(x)); g <- 0L; after <- TRUE
   for (k in seq_along(x)) { if (ua[k] && after) { g <- g + 1L; after <- FALSE }; if (is_rule[k]) after <- TRUE; group[k] <- g }
-  list(x = x, ua = ua, is_rule = is_rule, group = group, name = ifelse(ua, sub("^User[- ]?agents?:? ", "", x, ignore.case = TRUE), ""),
+  list(x = x, ua = ua, is_rule = is_rule, group = group, name = ifelse(ua, sub("^User[- ]?agents?:?[ \t]*", "", x, ignore.case = TRUE), ""),
        nul = grepl("^[^#]*\001", x))
 }
 names_at <- function(file, line) unique(file$name[file$ua & file$group == file$group[line]])
@@ -326,7 +329,7 @@ missing_paths <- function(file, d) {
   # What decides the URL with the query is a Disallow for the whole site, on Google and for the crawler.
   for (L in which(file$is_rule & grepl("^Allow", file$x) & !duplicated(paste(file$group, file$x)) & grepl("^/[^*?$]*[$]$", v)))
     out <- c(out, missing_one(file, "allow_end_anchor_query", L, lapply(c("?x=1", "?y=2", "?z=3"), function(q) function(who) { p <- path_as(v[L], "x"); r <- ask(file$x, paste0(p, q), who); by <- ask(file$x, p, who)
-      # Google's matcher reads the Allow of an index page as one for its folder, which can come first.
+      # Google and Bing's own crawlers read the Allow of an index page as one for its folder, which can come first.
       allows(by) && (by$l %in% L || (endsWith(v[L], "/$") && startsWith(v[by$l], paste0(sub("[$]$", "", v[L]), "index.htm")))) && blocks(r) && whole_site(file$x[r$l]) }), d))
   type <- is_type(file)
   # Google's reading looks for the line that decides a rule's own file, and for the others that block that file too.
