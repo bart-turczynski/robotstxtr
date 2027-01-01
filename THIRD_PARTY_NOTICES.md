@@ -12,8 +12,8 @@ compiled into the package:
 - `src/robots.cc`, `src/robots.h`, `src/reporting_robots.cc`,
   `src/reporting_robots.h`.
   - Immediate source: https://gitlab.com/bart-turczynski/robotstxt-cpp
-    @ commit `1cb8b047d81dfa0e9c1a1549b269fb5f196756c9` (private repository;
-    the pinned commit is the durable identifier)
+    @ commit `be1f9678e2f6054d2fe55020cf50431fdc5684e5` (the pinned
+    commit is the durable identifier)
   - Upstream baseline: https://github.com/google/robotstxt
     @ commit `22b355ff855419e6a3ff8ff09c0ad7fdb17116f9`
   - License: Apache License 2.0. Each file carries Google LLC's copyright
