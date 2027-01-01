@@ -326,6 +326,62 @@ test_that("a training crawler that may fetch little is not called open", {
   }
 })
 
+test_that("the original file and line limits decide training access", {
+  # Ask only this check on the large inputs.
+  row <- function(bytes) {
+    ai_answers_blocked_diagnostics(validation_document(bytes, bytes, FALSE))
+  }
+  start <- charToRaw(bc_body(ac_openai, "User-agent: GPTBot"))
+  # Escaping the non-ASCII bytes again would lose the final Disallow.
+  long <- c(charToRaw("Disallow: /"), rep(as.raw(c(0xc3, 0xa9)), 4000L),
+            charToRaw("\n"))
+  large <- c(start, rep(long, 22L), charToRaw("Disallow: /\n"))
+  # The Disallow fills the line buffer exactly. One extra space makes a tie.
+  stars <- strrep("*", google_body_line_bytes - nchar("Disallow:*"))
+  urls <- paste0("https://example.test", c("/", "/zqx", "/zqx/zqx"))
+  full <- c(start, charToRaw(paste0("Disallow:*", stars, "\nAllow: ", stars)))
+  for (bytes in list(large, full)) {
+    training <- robots_evaluate_text_v1(
+      bytes, urls, "GPTBot", "google", "google"
+    )$results
+    expect_identical(training$url_decision, rep("disallow", 3L))
+    expect_null(row(bytes))
+  }
+  # The original admits all three paths only by exception. Checking without
+  # the exceptions must still see the last Disallow.
+  expect_null(row(c(large, charToRaw("Allow: /$\nAllow: /zqx\n"))))
+})
+
+test_that("the line limit cannot turn a version into a training name", {
+  name <- "User-agent: ClaudeBot"
+  pad <- strrep(" ", google_body_line_bytes - nchar(name))
+  expect_identical(ac_apps("User-agent: *", "Disallow: /",
+                           paste0(pad, name, "/1.0"), "Allow: /"), character())
+})
+
+test_that("a ClaudeBot Allow across a Crawl-delay is uncertain", {
+  lines <- c("User-agent: Claude-User", "Disallow: /", "User-agent: ClaudeBot",
+             "Disallow: /")
+  expect_identical(ac_apps(lines, "User-agent: ClaudeBot", "Crawl-delay: 5",
+                           "User-agent: Other", "Allow: /"), character())
+  expect_identical(ac_apps(lines, "User-agent: Other", "Crawl-delay: 5",
+                           "User-agent: ClaudeBot", "Allow: /"), "Claude")
+})
+
+test_that("Claude can open a page through an anchored robots.txt Allow", {
+  lines <- c("User-agent: Claude-User", "Disallow: /", "Allow: /robots.txt$")
+  app <- robots_evaluate_text_v1(
+    bc_body(lines), "https://example.test/robots.txt/", reader = "claude"
+  )$results
+  expect_identical(app$url_decision, "allow")
+  expect_identical(ac_apps(lines), character())
+  expect_identical(ac_apps("User-agent: *", lines[-1L], "User-agent: ClaudeBot",
+                           "Allow: /"), character())
+  shared <- ac_rows("User-agent: OAI-SearchBot", lines)
+  expect_match(shared$message, "ChatGPT")
+  expect_no_match(shared$message, "Claude")
+})
+
 test_that("a company with no evidence for both crawlers gets no row", {
   listed <- ai_vendor_tokens()
   evidence <- ai_reader_tokens()

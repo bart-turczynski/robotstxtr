@@ -179,9 +179,14 @@ ai_answers_blocked_diagnostics <- function(doc, claude_user = TRUE) {
     if (reads$reader == "claude" && !claude_user) {
       return(NULL)
     }
-    block <- whole_site_rule(
-      google_crawler_rules(doc$groups, reads$group, reads$star)
-    )
+    rules <- google_crawler_rules(doc$groups, reads$group, reads$star)
+    # Claude drops a final slash, so this also lets it open /robots.txt/.
+    if (reads$reader == "claude" &&
+        any(rules$type == "allow" &
+              rules$value %in% list(charToRaw("/robots.txt$")))) {
+      return(NULL)
+    }
+    block <- whole_site_rule(rules)
     if (is.null(block) || !ai_training_open(doc, company)) {
       return(NULL)
     }
@@ -200,35 +205,67 @@ ai_answers_blocked_diagnostics <- function(doc, claude_user = TRUE) {
   found[order(found$line), , drop = FALSE]
 }
 
-# Whether the training crawler of `company` surely may fetch the home page and
-# pages that no rule singles out, asked of Google's matcher, which the evidence
-# says it reads a group as. Not sure where a line names it with more text
-# (`ClaudeBot/1.0`), which ClaudeBot does not take for its name, or where a
-# group of an older name that it may obey has a Disallow. Its narrower Allows
-# are left out: an exception for a path asked here does not show general
-# access.
+# ClaudeBot has been seen to stop at a Crawl-delay between User-agent lines
+# (design/ai-reader-validation-rules.md, R3). Don't rely on a group joined
+# across one. Compare the number of delays before the selected name and
+# before the last name of its group.
+ai_training_split <- function(doc, own) {
+  agents <- doc$groups$agents
+  selected <- if (any(own)) own else agents$global
+  action <- doc$parsed$action
+  delay <- doc$parsed$line[grepl("^crawl-delay$", action, ignore.case = TRUE,
+                                 useBytes = TRUE)]
+  last <- agents$line[!duplicated(agents$group, fromLast = TRUE)]
+  any(findInterval(agents$line[selected], delay) <
+        findInterval(last[agents$group[selected]], delay))
+}
+
+# Check the name as written too: the parser's line limit can hide a version
+# suffix. A group of an older name that ClaudeBot may obey must not block it.
 ai_training_open <- function(doc, company) {
   agents <- doc$groups$agents
-  if (any(agents$cut & agents$key == ascii_lower(company$training))) {
+  key <- ascii_lower(company$training)
+  own <- agents$key == key
+  if (any(agents$cut[own]) ||
+      any(lengths(doc$raw_lines[agents$line[own]]) > google_body_line_bytes)) {
     return(FALSE)
   }
-  for (key in company$also) {
-    rules <- google_crawler_rules(doc$groups, key, star = FALSE)
+  if (company$training == "ClaudeBot" && ai_training_split(doc, own)) {
+    return(FALSE)
+  }
+  for (other in company$also) {
+    rules <- google_crawler_rules(doc$groups, other, star = FALSE)
     if (any(rules$type == "disallow" & lengths(rules$value) > 0L)) {
       return(FALSE)
     }
   }
-  rules <- google_crawler_rules(doc$groups, ascii_lower(company$training))
-  wide <- rules$type == "disallow" | whole_site_value(rules$value)
-  newline <- charToRaw("\n")
-  body <- c(charToRaw("User-agent: *"), newline, unlist(Map(
-    function(type, value) c(charToRaw(paste0(type, ": ")), value, newline),
-    rules$type[wide], rules$value[wide]
-  ), use.names = FALSE))
-  read <- partial_allow_read("google", list(body), rep(1L, 3L),
-                             c("/", "/zqx", "/zqx/zqx"),
-                             rep(company$training, 3L))
-  isTRUE(all(read$allowed))
+  rules <- google_crawler_rules(doc$groups, key)
+  ai_training_paths(doc, company$training, rules)
+}
+
+# Ask about the original bytes. If a path relies on a narrow Allow, ask again
+# without those exceptions. Every nonempty Allow has at least seven bytes:
+# the key, a separator and a value. An empty Allow still ends a run of agent
+# names. Overwrite just the start to keep every line and file limit intact.
+ai_training_paths <- function(doc, token, rules) {
+  ask <- function(bytes) {
+    partial_allow_read("google", list(bytes), rep(1L, 3L),
+                       c("/", "/zqx", "/zqx/zqx"), rep(token, 3L))
+  }
+  read <- ask(doc$bytes)
+  if (!isTRUE(all(read$allowed))) {
+    return(FALSE)
+  }
+  allow <- rules$type == "allow" & lengths(rules$value) > 0L
+  narrow <- rules$line[allow][!whole_site_value(rules$value[allow])]
+  if (!any(read$line %in% narrow)) {
+    return(TRUE)
+  }
+  bytes <- doc$bytes
+  first <- doc$lines$first_byte[narrow]
+  empty <- charToRaw("Allow:#")
+  bytes[sequence(rep.int(length(empty), length(first)), from = first)] <- empty
+  isTRUE(all(ask(bytes)$allowed))
 }
 
 # The text of that row: the crawler that `block` (whole_site_rule()) keeps out,
