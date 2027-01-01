@@ -1087,7 +1087,8 @@ NULL
 #'     (\code{/x?$}) blocks only the URL with an empty query (\code{/x?}).
 #'     Reported only when the rule decides the
 #'     path and the query URL comes out allowed under every rule the
-#'     crawlers have. One row per group of crawlers, on its first User-agent
+#'     crawlers have, and not for a file type pages load
+#'     (\code{rule_render_resource_blocked}). One row per group of crawlers, on its first User-agent
 #'     line, listing five rules at most, then a count. The row's own text
 #'     ends with the line to add (\code{Disallow: /x/edit?}, or
 #'     \code{Disallow: /x?}), after any Allow that keeps the query open for
@@ -2219,8 +2220,9 @@ NULL
 #' beside `Allow: /x.j`), Yandex can decide the file the other way. The
 #' check does not read folder rules (`Disallow: /js/`), endpoints with no
 #' file type (`/api/data`), exact or named files, fonts, images or source
-#' maps. A rule such as `/*.js$` can also get `rule_end_anchor_query`, and
-#' `/*.json?v=*` `rule_query_parameter_position`; both rows stand. A body
+#' maps. Such a rule gets no `rule_end_anchor_query`, as `/*.js$` with a line
+#' beside it would block more of these files. One such as `/*.json?v=*` can
+#' also get `rule_query_parameter_position`; both rows stand. A body
 #' cut at `max_bytes` is not checked, and a
 #' `User-agent: __usage_ai-training` group gets no row.
 #'
@@ -13039,7 +13041,10 @@ end_anchor_query <- function(control, query) {
 # starts no two-hex-digit escape (rule_invalid_percent_escape): no correctly
 # encoded URL carries it, so there is no exact control to show. Nor one
 # holding a space, a tab, another control byte or DEL (rule_inner_whitespace,
-# rule_control_character): no URL a crawler sends carries such a byte.
+# rule_control_character): no URL a crawler sends carries such a byte. Nor a
+# rule for a file type pages load to show their content
+# (render_resource_candidates(), `/*.js$`): rule_render_resource_blocked says
+# that blocking it hurts, so no row says to block more of it (#267).
 end_anchor_candidates <- function(rules) {
   value <- rules$value
   hit <- which(
@@ -13050,8 +13055,9 @@ end_anchor_candidates <- function(rules) {
   hit <- hit[!grepl("^(/?[*]+|[*][/*]*)[?][$]$|[*][^/]*=[^/?]*$", value[hit],
                     useBytes = TRUE)]
   control <- end_anchor_controls(value[hit])
-  hit[url_safe_path(value[hit], control) &
-        !grepl("/([.]|%2E){1,2}[?]$", control, useBytes = TRUE)]
+  hit <- hit[url_safe_path(value[hit], control) &
+               !grepl("/([.]|%2E){1,2}[?]$", control, useBytes = TRUE)]
+  setdiff(hit, render_resource_candidates(rules))
 }
 
 # The line that closes each candidate `at`'s gap, as a data frame of `fix`

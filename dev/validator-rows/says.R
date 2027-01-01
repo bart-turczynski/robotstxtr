@@ -316,7 +316,8 @@ missing_paths <- function(file, d) {
   if (!plain_file(file)) return(list())
   v <- rule_value(file, seq_along(file$x)); dis <- startsWith(file$x, "Disallow: /"); fill <- c("x", "y", "z"); out <- list()
   first <- !duplicated(paste(file$group, file$x))
-  for (L in which(dis & first & grepl("^/[^?$]*[$]$", v) & !endsWith(v, "*$") & !grepl("[*][^/]*=", v)))
+  # A rule for a file type pages load has the row that says so instead (#267).
+  for (L in which(dis & first & grepl("^/[^?$]*[$]$", v) & !endsWith(v, "*$") & !grepl("[*][^/]*=|[*][.](css|m?js|json)[$]$", v)))
     out <- c(out, missing_one(file, "rule_end_anchor_query", L, lapply(1:3, function(k) function(who) { p <- path_as(v[L], fill[k])
       blocks(ask(file$x, p, who), L) && allows(ask(file$x, paste0(p, c("?x=1", "?y=2", "?z=3")[k]), who)) }), d))
   for (L in which(dis & first & grepl("[?&][a-z]+=$", v) & !grepl("&", v)))

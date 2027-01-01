@@ -132,6 +132,20 @@ test_that("an end anchor after a query parameter's value gets no row", {
   expect_no_match(message, "wordfence|line 2")
 })
 
+test_that("no row says to block more of a file pages load (#267)", {
+  for (rule in c("/*.js$", "/*.css$", "/assets/*.json$")) {
+    d <- robots_validate_text(
+      paste0("User-agent: *\nDisallow: ", rule, "\nDisallow: /*.pdf$\n")
+    )$diagnostics
+    expect_identical(sum(d$code == "rule_render_resource_blocked"), 1L,
+                     info = rule)
+    anchor <- d$message[d$code == "rule_end_anchor_query"]
+    expect_match(anchor, "'Disallow: /*.pdf?'", fixed = TRUE, info = rule)
+    expect_no_match(anchor, sub("[$]$", "", rule), fixed = TRUE,
+                    info = rule)
+  }
+})
+
 test_that("the other shapes of an end anchor each get a row", {
   shapes <- c(
     # A file type, a landing page, a feed, a print view, a login page.
