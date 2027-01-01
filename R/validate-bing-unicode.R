@@ -134,12 +134,20 @@ bing_crawlers_prefix <- function(key, crawlers, separator = as.raw(0x3a)) {
 # which changes the advice from adding it to keeping both. The row's text is
 # `message`, then `advice`; `added` is the length of the line the advice adds, 0
 # for none (report_bing_unicode()).
-bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin) {
+bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin, views,
+                                     line, bare) {
   chars <- raw_character_listing(raw$value, raw$offset)
   key <- bing_rule_key(raw$bytes, raw$colon)
   directive <- bing_rule_directive(key, crawlers)
-  advice <- bing_raw_rule_advice(raw$value, twin, chars$escape)
+  note <- rule_edit_note(bare, directive, rawToChar(raw$value))
+  advice <- if (is.null(note)) bing_raw_rule_advice(raw$value, twin,
+                                                    chars$escape) else
+    list(text = note, adds = FALSE)
   folder <- if (directive == "allow") bing_raw_rule_folder(raw$value)
+  if (!is.null(folder) &&
+        !all(readers %in% index_allow_bing(views, line, folder))) {
+    folder <- NULL
+  }
   list(
     directive = directive,
     message = paste0(
@@ -175,7 +183,7 @@ bing_raw_rule_folder <- function(value) {
   text <- rawToChar(value)
   folder <- sub("[^/]*$", "", text, useBytes = TRUE)
   if (grepl("/index[.]htm[^/]*$", text, useBytes = TRUE) &&
-        grepl("^/[A-Za-z0-9._~%*/-]*$", folder, useBytes = TRUE)) {
+        grepl("^/[A-Za-z0-9._~/-]*$", folder, useBytes = TRUE)) {
     folder
   }
 }

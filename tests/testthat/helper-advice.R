@@ -1027,7 +1027,10 @@ adv_faults <- function(body, codes = NULL, most = 40L) {
   tells <- adv_tells(rows$message)
   out <- lapply(seq_len(nrow(rows)), function(i) {
     read <- adv_cases[[rows$code[[i]]]]
-    cases <- if (!is.null(read)) {
+    # A note about checking both paths or Bingbot replaces the edit.
+    note <- any(vapply(c(bing_bare_note, index_edit_note), grepl, NA,
+                       rows$message[[i]], fixed = TRUE))
+    cases <- if (!is.null(read) && !note) {
       read(rows$message[[i]], rows$line[[i]], file)
     }
     found <- vapply(cases, function(case) {

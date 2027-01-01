@@ -447,8 +447,9 @@ reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
-suggests naming a crawler or deleting empty User-agent lines when
-a reader leaves the rule outside a group because of an empty line.}
+can suggest naming a crawler or deleting empty User-agent lines.
+Where a bare \code{User-agent:} follows a \code{*} group, it suggests
+checking Bingbot's reading before editing the file.}
 \item{\code{allow_all_disallow} (info)}{
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the
@@ -884,7 +885,9 @@ matcher, and the package's Yandex or
 RFC 9309 matcher or Claude-User blocks that folder. A warning where the
 pattern is not the index page alone (\code{/d/index.html.bak},
 \code{/d/index.html?x=1}), as both try the folder whatever follows
-\code{index.htm}. Otherwise info. The message names the readers on
+\code{index.htm}. Otherwise info. Bing is named only for the line its
+matcher reports and for a folder without a percent sign.
+The message names the readers on
 each side and, for a folder with a plain path in a file of at most
 160,000 bytes, the Allow that opens it for all of them. Not reported
 where the group has an Allow of the folder itself (\code{/d/},
@@ -1660,10 +1663,13 @@ take the value after the first colon. For example, \verb{Disallow /a:/b} blocks
 Only Bingbot ends a group named solely by \code{*} at a bare \verb{User-agent:}
 directly after a rule with a value. Blank and comment lines between them
 do not count. A space or comment after the colon keeps the group open.
+Where a bare \verb{User-agent:} follows a \code{*} group, check Bingbot's reading
+before editing. The validator gives this reminder in place of advice to
+delete or replace lines.
 These readings follow tests in Bing Webmaster Tools and inferences from
-them. Other tokens use the ordinary field names. Where such a line makes the two
-crawlers read a file otherwise, the rows about Bing read each in the groups
-it follows and name it.
+them. Other tokens use the ordinary field names. Where such a line makes
+the two crawlers read a file otherwise, the rows about Bing read each in
+the groups it follows and name it.
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
 pattern match the same paths with the same priority, and Allow wins the

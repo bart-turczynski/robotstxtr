@@ -94,18 +94,18 @@ vg_advice <- function(at, cut = NULL, start = 1L) {
                          "Google starts at line %d"), cut, start)
          }, ".")
 }
-vg_split <- function(at) {
+vg_split <- function(at, advice = vg_advice(at, sprintf("line %d", at))) {
   paste(vg_drop("Google and the package's Yandex matcher", at),
         vg_add("The package's Bing and RFC 9309 matchers", 1L),
-        vg_advice(at, sprintf("line %d", at)))
+        advice)
 }
-vg_bare <- function(at, cut) {
+vg_bare <- function(at) {
   paste(
     vg_drop(paste("Google, the package's Bing matcher for Bingbot and",
                   "the package's Yandex matcher"), at),
     vg_add(paste("The package's Bing matcher for crawlers other than Bingbot",
                  "and the package's RFC 9309 matcher"), 1L),
-    vg_advice(at, cut)
+    bing_bare_note
   )
 }
 vg_after_rule <- c("User-agent: *", "Disallow: /a", "User-agent:",
@@ -115,12 +115,12 @@ test_that("a rule after an empty User-agent names each reader's group", {
   # The file of design/engine-disagreements.md class 12, after a rule.
   body <- vg_lines(c("User-agent: *", "Disallow:", "User-agent:",
                      "Disallow: /"))
-  expect_identical(vg_orphan(body), c("4" = vg_split(3L)))
+  expect_identical(vg_orphan(body), c("4" = vg_split(3L, bing_bare_note)))
   vg_expect_reads(body, "/x", c("bing", "bingbot", "rfc9309"))
   body <- vg_lines(vg_after_rule)
-  expect_identical(vg_orphan(body), c("4" = vg_bare(3L, "line 3")))
+  expect_identical(vg_orphan(body), c("4" = vg_bare(3L)))
   vg_expect_reads(body, "/b", c("bing", "rfc9309"))
-  # The advice: either way Google gives the rule to a group.
+  # Either edit gives the rule to a group on Google.
   vg_expect_reads(vg_lines(vg_after_rule[-3L]), "/b",
                   c("google", "bing", "bingbot", "yandex", "rfc9309"))
   named <- replace(vg_after_rule, 3L, "User-agent: Googlebot")
@@ -139,7 +139,7 @@ test_that("a rule after an empty User-agent names each reader's group", {
     vg_add(paste("The package's Bing matcher for crawlers other than Bingbot,",
                  "the package's Yandex matcher and the package's RFC 9309",
                  "matcher"), 1L),
-    vg_advice(3L, "line 3")
+    bing_bare_note
   )))
   vg_expect_reads(body, "/b", c("bing", "yandex", "rfc9309"))
   vg_expect_reads(body, "/a", c("google", "bingbot"))
@@ -149,7 +149,7 @@ test_that("a non-rule before an empty agent can leave Yandex without a group", {
   split <- paste(
     vg_drop("the package's Yandex matcher", 3L),
     vg_add("Google and the package's Bing and RFC 9309 matchers", 1L),
-    vg_advice(3L, "line 3")
+    bing_bare_note
   )
   for (gap in c("Crawl-delay: 5", "", "# comment",
                 "Sitemap: https://example.com/s.xml")) {
@@ -205,19 +205,19 @@ test_that("repairs account for the keys each reader recognizes", {
 
   lines <- c("Useragent: *", "User-agent:", "Disallow: /x")
   msg <- vg_orphan(vg_lines(lines))
-  expect_match(msg, "Name a crawler on line 2.", fixed = TRUE)
+  expect_match(msg, bing_bare_note, fixed = TRUE)
   expect_no_match(msg, "delete")
   vg_expect_reads(vg_lines(lines[-2L]), "/x", c("google", "bingbot"))
 })
 
-test_that("the advice names the empty stack that would take the rule", {
+test_that("the message identifies the empty stack that would take the rule", {
   lines <- c("User-agent: *", "User-agent:", "", "User-agent:",
              "User-agent:", "Disallow: /b")
   body <- vg_lines(lines)
   expect_identical(vg_orphan(body), c("6" = paste(
     vg_drop("the package's Yandex matcher", 4L),
     vg_add("Google and the package's Bing and RFC 9309 matchers", 1L),
-    vg_advice(4L, "lines 2 and 4-5")
+    bing_bare_note
   )))
   vg_expect_reads(body, "/b", c("google", "bing", "bingbot", "rfc9309"))
   named <- replace(lines, 4L, "User-agent: Yandex")
@@ -273,7 +273,7 @@ test_that("readers named after an empty line come from their own parses", {
                   "than AdIdxBot, the package's Yandex matcher",
                   "and the package's RFC 9309 matcher"), 3L),
     vg_add("The package's Bing matcher for AdIdxBot", 1L, one = TRUE),
-    vg_advice(3L, "line 3")
+    bing_bare_note
   )))
   vg_expect_reads(body, "/b")
   vg_expect_reads(vg_lines(replace(lines, 3L, "User-agent: Foo")), "/b",
@@ -306,7 +306,7 @@ test_that("a reader that reads no rule on the line is not tied to it", {
   expect_identical(vg_orphan(body), c("4" = paste(
     vg_drop("Google and the package's Bing matcher for Bingbot", 3L), skip,
     vg_add("The package's Bing matcher for AdIdxBot", 1L, one = TRUE),
-    vg_advice(3L, "line 3")
+    bing_bare_note
   )))
   vg_expect_reads(body, "/b")
   vg_expect_reads(vg_lines(lines[-3L]), "/b", c("google", "bingbot"))
@@ -372,12 +372,12 @@ test_that("a User-agent line Google reads as empty may hold a value", {
   vg_expect_reads(body, "/b")
 })
 
-test_that("each rule after empty User-agent lines names lines that fix it", {
+test_that("rules after empty User-agent lines describe their groups", {
   # Two empty lines in a row: naming the first, or deleting both, gives the
   # rule to a group on Google; deleting one is not enough.
   lines <- append(vg_after_rule, "User-agent:", 3L)
   body <- vg_lines(lines)
-  expect_identical(vg_orphan(body), c("5" = vg_bare(3L, "lines 3-4")))
+  expect_identical(vg_orphan(body), c("5" = vg_bare(3L)))
   vg_expect_reads(body, "/b", c("bing", "rfc9309"))
   vg_expect_reads(vg_lines(lines[-4L]), "/b", c("bing", "rfc9309"))
   vg_expect_reads(vg_lines(lines[-(3:4)]), "/b",
@@ -389,8 +389,8 @@ test_that("each rule after empty User-agent lines names lines that fix it", {
   lines <- c(vg_after_rule, "User-agent:", "Disallow: /c")
   body <- vg_lines(lines)
   expect_identical(vg_orphan(body), c(
-    "4" = vg_bare(3L, "line 3"),
-    "6" = vg_bare(5L, "lines 3 and 5")
+    "4" = vg_bare(3L),
+    "6" = vg_bare(5L)
   ))
   vg_expect_reads(body, "/c", c("bing", "rfc9309"))
   vg_expect_reads(vg_lines(lines[-c(3L, 5L)]), "/c",
@@ -412,10 +412,10 @@ test_that("each rule after empty User-agent lines names lines that fix it", {
              "Disallow: /d")
   body <- vg_lines(lines)
   expect_identical(vg_orphan(body), c(
-    "4" = vg_bare(3L, "line 3"),
+    "4" = vg_bare(3L),
     "8" = paste(vg_drop("Google and the package's Yandex matcher", 7L),
                 vg_add("The package's Bing and RFC 9309 matchers", 5L),
-                vg_advice(7L, "line 7", start = 5L))
+                bing_bare_note)
   ))
   vg_expect_reads(body, "/d", c("bing", "rfc9309"))
   vg_expect_reads(vg_lines(lines[-7L]), "/d", c("bing", "rfc9309"))
@@ -423,29 +423,33 @@ test_that("each rule after empty User-agent lines names lines that fix it", {
   body <- vg_lines(replace(vg_after_rule, 4L, "Disallow:"))
   d <- robots_validate_text(body)$diagnostics
   expect_identical(d$line[d$code == "empty_rule_value"], 4L)
-  expect_identical(vg_orphan(body), c("4" = vg_bare(3L, "line 3")))
+  expect_identical(vg_orphan(body), c("4" = vg_bare(3L)))
   expect_no_match(d$message[d$line == 4L], "block|disallow", perl = TRUE)
   vg_expect_reads(body, "/b")
 })
 
-test_that("the lines to delete stay bounded on a long run of empty lines", {
+test_that("the note stays short on a long run of empty lines", {
   vg_pairs <- function(n) {
     c(vg_after_rule[1:2], rep(c("User-agent:", "Disallow: /b"), n))
   }
-  # Four lines are named; past four, three and a count and range.
+  # A single note covers the whole run.
   rows <- vg_orphan(vg_lines(vg_pairs(5L)))
-  expect_identical(rows[["10"]], vg_bare(9L, "lines 3, 5, 7 and 9"))
-  expect_identical(rows[["12"]], vg_bare(
-    11L, paste("lines 3, 5, 7 and 2 other empty User-agent lines",
-               "between line 9 and line 11")
-  ))
-  # A group named after them starts the count again.
+  expect_identical(rows[["10"]], vg_bare(9L))
+  expect_identical(rows[["12"]], vg_bare(11L))
+  # With spaces after the colons, deletion advice stays bounded.
+  spaced <- sub("User-agent:$", "User-agent: ", vg_pairs(5L))
+  rows <- vg_orphan(vg_lines(spaced))
+  expect_match(rows[["12"]], paste(
+    "or delete lines 3, 5, 7 and 2 other empty User-agent lines",
+    "between line 9 and line 11"
+  ), fixed = TRUE)
+  # The caution also applies in a following group.
   rows <- vg_orphan(vg_lines(c(vg_pairs(5L), "User-agent: Foo",
                                "Disallow: /c", "User-agent:", "Disallow: /d")))
   expect_identical(rows[["16"]], paste(
     vg_drop("Google and the package's Yandex matcher", 15L),
     vg_add("The package's Bing and RFC 9309 matchers", 13L),
-    vg_advice(15L, "line 15", start = 13L)
+    bing_bare_note
   ))
   # Every row's message stays as long, so their total grows with the file.
   size <- vapply(c(200L, 400L), function(n) {
@@ -478,7 +482,7 @@ test_that("a reader that drops the rule for another reason is named so", {
       vg_skip("The package's RFC 9309 matcher", one = TRUE),
       vg_add("The package's Bing matcher for crawlers other than Bingbot",
              1L, one = TRUE),
-      vg_advice(3L, "line 3")
+      bing_bare_note
     )))
     vg_expect_reads(body, "/b", "bing")
   }

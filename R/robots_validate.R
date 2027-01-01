@@ -567,8 +567,9 @@ NULL
 #'     a NUL, vertical tab or form feed), which puts it in no group (tied to
 #'     the empty line only where a crawler named there would take the rule),
 #'     which reads no rule on the line, and which does not read the file. It
-#'     suggests naming a crawler or deleting empty User-agent lines when
-#'     a reader leaves the rule outside a group because of an empty line.}
+#'     can suggest naming a crawler or deleting empty User-agent lines.
+#'     Where a bare \code{User-agent:} follows a \code{*} group, it suggests
+#'     checking Bingbot's reading before editing the file.}
 #'   \item{\code{allow_all_disallow} (info)}{
 #'     An empty Disallow value, the allow-all idiom: the line adds no
 #'     restriction. In a group that names a crawler and not \code{*}, the
@@ -1004,7 +1005,9 @@ NULL
 #'     RFC 9309 matcher or Claude-User blocks that folder. A warning where the
 #'     pattern is not the index page alone (\code{/d/index.html.bak},
 #'     \code{/d/index.html?x=1}), as both try the folder whatever follows
-#'     \code{index.htm}. Otherwise info. The message names the readers on
+#'     \code{index.htm}. Otherwise info. Bing is named only for the line its
+#'     matcher reports and for a folder without a percent sign.
+#'     The message names the readers on
 #'     each side and, for a folder with a plain path in a file of at most
 #'     160,000 bytes, the Allow that opens it for all of them. Not reported
 #'     where the group has an Allow of the folder itself (\code{/d/},
@@ -1778,6 +1781,9 @@ NULL
 #' Only Bingbot ends a group named solely by `*` at a bare `User-agent:`
 #' directly after a rule with a value. Blank and comment lines between them
 #' do not count. A space or comment after the colon keeps the group open.
+#' Where a bare `User-agent:` follows a `*` group, check Bingbot's reading
+#' before editing. The validator gives this reminder in place of advice to
+#' delete or replace lines.
 #' These readings follow tests in Bing Webmaster Tools and inferences from
 #' them. Other tokens use the ordinary field names. Where such a line makes
 #' the two crawlers read a file otherwise, the rows about Bing read each in
@@ -3383,6 +3389,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   }
 
   rows <- log$frame(source_id)
+  if (doc$groups$bing_bare) {
+    rows <- bare_agent_cautions(rows)
+  }
   if (!per_line) {
     rows <- trim_validation_rows(rows, whole$html, directives)
   }
@@ -3917,6 +3926,7 @@ add_native_kinds <- function(groups, raw_lines, views) {
   # list() keeps a NULL as an element, so `$bing` never partially matches.
   c(groups, list(bing = kinds$bing, bing_crawlers = own,
                  bing_unavailable = is.null(kinds$bing),
+                 bing_bare = length(views("bingbot")$bare$line) > 0L,
                  yandex_malformed = yandex_malformed_lines(
                    views("yandex")$native, raw_lines
                  ),
@@ -6671,13 +6681,26 @@ bing_names_note <- paste(
   "this line."
 )
 
-# The same where the line decides what an empty User-agent line below it does
-# for Bingbot (bing_bare_moves()).
+# In a file with a bare User-agent after a star group, even several edits
+# together can affect Bingbot's grouping. Give one caution throughout.
 bing_bare_note <- paste(
-  "For Bingbot, the empty User-agent line below ends this group only if a rule",
-  "with a value stands directly above it, so check what Bingbot does before",
-  "you change this line."
+  "An empty User-agent line can end a * group for Bingbot, so check what",
+  "Bingbot reads before editing this file."
 )
+
+# Changes of name, too, can change which rules Bingbot follows. Give these
+# findings without a suggested edit to a User-agent line or a group.
+bare_agent_cautions <- function(rows) {
+  facts <- c(
+    user_agent_cut = "Readers can take different names from this line.",
+    user_agent_near_miss = "This name resembles another crawler's name.",
+    user_agent_product_name = "This line names a product.",
+    ai_training_token_stacked = "A policy token shares a group with a crawler."
+  )
+  at <- which(rows$code %in% names(facts))
+  rows$message[at] <- paste(facts[rows$code[at]], bing_bare_note)
+  rows
+}
 
 # The same where Bing's parser refuses the file at a limit.
 bing_unavailable_note <- paste(
@@ -6689,6 +6712,7 @@ bing_unavailable_note <- paste(
 # row that would give it (NULL), bing_unavailable_note where Bing's parser
 # refuses the file (`groups`, validation_groups()).
 bing_change_note <- function(groups, note = NULL) {
+  if (isTRUE(groups$bing_bare)) return(bing_bare_note)
   if (is.null(note) && groups$bing_unavailable) bing_unavailable_note else note
 }
 
@@ -7123,6 +7147,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
   }
   known <- list(
     agents = agents, parsed = parsed, lines = lines, group_rules = group_rules,
+    bare = groups$bing_bare,
     crawler_lines = joined_crawler_lines(groups, parsed, agents, lines),
     # What each crawler follows in the engines' own parses (ROBO-krwiccrm).
     reach = engine_reach(groups, views),
@@ -7502,7 +7527,7 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
       if (!is.null(bing)) bing_crawler_labels[[bing]],
       claude_user,
       isTRUE(rank[[i]] >= others_from[[id[[i]]]]),
-      said[[k]]
+      said[[k]], groups$bing_bare
     )
   }, "")
   check_rows("user_agent_repeated_group", line[later[row]], message,
@@ -7529,7 +7554,7 @@ bing_crawler_of_ids <- function(groups, agents, id) {
 # or "".
 repeated_group_message <- function(token, at, crawler, shown, n, splits,
                                    bing_apart, claude_user, shared,
-                                   tie = "") {
+                                   tie = "", bare = FALSE) {
   several <- n > 1L
   limited <- any(splits)
   merge <- if (limited) {
@@ -7539,7 +7564,9 @@ repeated_group_message <- function(token, at, crawler, shown, n, splits,
     paste("Google, Bing and Yandex merge every group that names the same",
           "crawler")
   }
-  advice <- if (limited) {
+  advice <- if (isTRUE(bare)) {
+    bing_bare_note
+  } else if (limited) {
     engine_groups_note
   } else if (shared) {
     # One group can change the rules of the others (#135).
@@ -7631,7 +7658,7 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
     who <- user_agent_duplicate_readers(groups, agents, pair)[repeated]
     paste0(".", ifelse(is.na(who), "", sprintf(
       " %s this line as a User-agent line and not line %d.", who, first_line
-    )), " ", bing_names_note)
+    )), " ", bing_change_note(groups, bing_names_note))
   } else {
     apart <- engine_joins(groups, views, at)
     for (reader in engine_readers(groups)) {
@@ -7640,7 +7667,8 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
       other <- view$agent_group[match(first_line, view$agent_line)]
       apart <- apart | (!is.na(own) & (is.na(other) | own != other))
     }
-    ifelse(apart, paste0(". ", engine_groups_note), user_agent_delete(groups))
+    ifelse(apart, paste0(". ", bing_change_note(groups, engine_groups_note)),
+           user_agent_delete(groups))
   }
   message <- sprintf(
     paste0("`User-agent: %s` (line %d) repeats `User-agent: %s` (line %d) ",
@@ -7803,6 +7831,10 @@ same_rules_group_diagnostics <- function(groups, parsed, written, raw_lines,
     rows <- rows[!duplicated(agents$key[rows])]
     own <- rule_rows[[as.character(first)]]
     own <- own[!duplicated(member[own])]
+    if (isTRUE(groups$bing_bare)) {
+      return(paste("These groups have the same rules as written.",
+                   bing_bare_note))
+    }
     same_rules_message(
       info$first_line[[first]], info$first_line[m[-1L]],
       agents$name[rows], vapply(kept[own], same_rules_shown, ""), cap
@@ -8014,6 +8046,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   blocks <- flags$root |
     (rules$type == "disallow" & wildcard_every_path(rules$value))
   known <- list(
+    bare = groups$bing_bare,
     ids_of_group = per_group(pair$id, pair$group),
     empty_lines = per_group(rules$line[flags$empty], rules$group[flags$empty]),
     root_lines = per_group(rules$line[flags$root], rules$group[flags$root]),
@@ -8204,7 +8237,9 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
                            on, any(known$longer_in[gs])),
     # A changed line does the same for every reader only in the same groups.
-    if (on$bing && on$yandex && on$alike) {
+    if (isTRUE(known$bare)) {
+      paste0(" ", bing_bare_note)
+    } else if (on$bing && on$yandex && on$alike) {
       sprintf(
         " If %s meant to be let in, %s; if %s meant to be kept out%s, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
@@ -8448,6 +8483,7 @@ joined_yandex_split <- function(join, known, end, unread) {
 
 # What to do about such a split.
 joined_split_advice <- function(join, known) {
+  if (isTRUE(known$bare)) return(paste0(" ", bing_bare_note))
   names <- joined_agent_names(known$agents, join$earlier, star = "`*`")
   short <- joined_and(names, join$more)
   sprintf(
@@ -8746,6 +8782,7 @@ joined_engines_list <- function(text, names, from, more, unnamed, star) {
 # The advice of a user_agent_joined_across_directive row, "" for none.
 # `between`: joined_directives_between().
 joined_advice <- function(join, known, between) {
+  if (isTRUE(known$bare)) return(paste0(" ", bing_bare_note))
   file_level <- known$lines$group_count[[join$cur]] ==
     known$lines$group_count[[join$prev]]
   unmeant <- joined_unmeant_advice(join, known, between, file_level)
@@ -9915,7 +9952,8 @@ wildcard_reopen_rows <- function(losers, reopened, known, reopens = NULL) {
         "warning",
       owned = line,
       message = wildcard_row_message(wildcard_reopen_message(
-        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found, fix
+        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found, fix,
+        bare = known$groups$bing_bare
       ), members, found$star_line,
       on_yandex = is.null(reopens) ||
         wildcard_reopened_on_yandex(members, found, reopens))
@@ -10256,7 +10294,7 @@ orphan_rule_messages <- function(
       orphan_all_name(known$readers[names(side)[orphan]], start)
     orphan_rule_text(side, if (!open) run[[1L]], if (restores) {
       deletable_agent_lines(side, cut, count, last, start)
-    })
+    }, isTRUE(groups$bing_bare))
   }
 }
 
@@ -10399,7 +10437,7 @@ orphan_drop_line <- function(filled, at, run, is_empty) {
 # (`side`), then the advice. `closed`: the first empty User-agent line where
 # Google closed the group, NULL where it kept it. `delete`: the advice to
 # delete such lines, or NULL.
-orphan_rule_text <- function(side, closed, delete) {
+orphan_rule_text <- function(side, closed, delete, bare = FALSE) {
   named <- orphan_reader_names(side)
   says <- function(kind, one, many = one) {
     name <- named(kind)
@@ -10443,7 +10481,9 @@ orphan_rule_text <- function(side, closed, delete) {
          "%s do not read this line as a rule."),
     paste(sentences, collapse = ""),
     says("unread", "%s does not read this file.", "%s do not read this file."),
-    if (!is.null(closed) || length(dropped) > 0L) {
+    if (bare) {
+      paste0(" ", bing_bare_note)
+    } else if (!is.null(closed) || length(dropped) > 0L) {
       paste0(
         paste(" Name a crawler on",
               joined_rule_lines(if (is.null(closed)) dropped else closed)),
@@ -10916,7 +10956,8 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
 
   type <- rules$type[owner]
   message <- sprintf(
-    "Rule has no effect: line %d already has the same %s.",
+    if (isTRUE(groups$bing_bare)) "Line %d already has the same %s." else
+      "Rule has no effect: line %d already has the same %s.",
     first, ifelse(type == "allow", "Allow", "Disallow")
   )
   if (any(cut_only)) {
@@ -10958,8 +10999,7 @@ tied_everywhere <- function(groups, views, readings, tied) {
     groups$rules$group[at] < max(groups$agents$group)
   rowSums(!held, na.rm = TRUE) == 0L &
     ifelse(parts, engine_parts_alike(groups, views, line),
-           !engine_joins(groups, views, line)) &
-    !bing_bare_moves(views, line)
+           !engine_joins(groups, views, line))
 }
 
 # Whether each rule of `groups` is its group's only one for Google.
@@ -13006,8 +13046,8 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   pair[seq_along(pair) > checked] <- NA_integer_
   hit <- which(!is.na(pair))
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
-  if (length(hit) > 0L &&
-        !lines_fit_size_limits(size, paste("Disallow:", fix$fix))) {
+  if (length(hit) > 0L && (isTRUE(groups$bing_bare) ||
+        !lines_fit_size_limits(size, paste("Disallow:", fix$fix)))) {
     fix$state[] <- "cut"
   }
   fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
@@ -15747,7 +15787,7 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
 # reopened path with the Allow that allows it and the `*` Disallow that
 # disallows it, `cap` at most, without calling the opening a mistake.
 wildcard_reopen_message <- function(tokens, one_group, found, fix = NULL,
-                                    cap = 10L) {
+                                    cap = 10L, bare = FALSE) {
   several <- length(tokens) > 1L
   k <- nrow(found)
   shown <- seq_len(min(k, cap))
@@ -15776,7 +15816,11 @@ wildcard_reopen_message <- function(tokens, one_group, found, fix = NULL,
         paste("the groups that name", if (several) "them" else "it"),
       if (k == 1L) "this path" else "these paths", listed
     ),
-    if (!is.null(fix)) {
+    if (isTRUE(bare)) {
+      paste0(" ", bing_bare_note)
+    } else if (any(grepl("index.htm", found$allow_value, fixed = TRUE))) {
+      paste0(" ", index_edit_note)
+    } else if (!is.null(fix)) {
       sprintf(" If %s meant to stay blocked for %s, %s.",
               if (k == 1L) "this path was" else "these paths were",
               if (several) "them" else "it",
@@ -15956,7 +16000,7 @@ validation_encoding_signature_message <- function(found) {
 # such a line, so the latter is not said either.
 byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
                                     truncated = FALSE, moves = FALSE,
-                                    unseen = FALSE) {
+                                    unseen = FALSE, caution = FALSE) {
   first <- if (length(raw_lines) > 0L) raw_lines[[1L]][-(1:3)] else raw()
   line1 <- byte_order_mark_field(first)
   value <- line1$value
@@ -15996,7 +16040,8 @@ byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
         "file, and what that changes is not stated."
       )
     },
-    " Save the file as UTF-8 without a byte-order mark."
+    if (caution) paste0(" ", bing_bare_note) else
+      " Save the file as UTF-8 without a byte-order mark."
   ), collapse = "")
 }
 
@@ -16467,32 +16512,14 @@ rule_index_allow_note <- function(type, value, bing = character()) {
           }, query_parameter_cap(folder, 40L))
 }
 
-# The labels of Bing's crawlers that read the rule on `line` as an Allow and try
-# the folder of its `value`, as Google's parser gives it, too. `held`:
-# index_allow_bing_rules(). A value outside ASCII names none, as Bing's matcher
-# takes a rule with one of its inert characters for no rule.
-index_allow_bing <- function(held, line, value) {
-  folder <- function(x) sub("[^/]*$", "", x, useBytes = TRUE)
-  tries <- vapply(held, function(own) {
-    at <- own$at[[line]]
-    if (is.na(at) || own$type[[at]] != "allow") {
-      return(FALSE)
-    }
-    bytes <- own$value[[at]]
-    !any(bytes == as.raw(0) | bytes >= as.raw(0x80)) &&
-      identical(folder(rawToChar(bytes)), folder(value))
+# Which Bing crawlers open the literal folder by this very line.
+index_allow_bing <- function(views, line, folder) {
+  if (grepl("[*%]", folder, useBytes = TRUE)) return(character())
+  tokens <- names(bing_crawler_labels)
+  tries <- vapply(tokens, function(token) {
+    identical(views(token)$index_folder[[line]], folder)
   }, NA)
-  unname(bing_crawler_labels[names(held)[tries]])
-}
-
-# The rules each of Bing's crawlers obeys in the file of `n` lines that `views`
-# is of: `at`, by line, the one there, and the `type` and `value` of each.
-index_allow_bing_rules <- function(views, n) {
-  lapply(bing_crawler_reads(views), function(own) {
-    at <- match(seq_len(n), own$rules$line)
-    at[!seq_len(n) %in% bing_selected_rule_lines(own)] <- NA
-    list(at = at, type = own$rules$type, value = own$rules$value_raw)
-  })
+  unname(bing_crawler_labels[tries])
 }
 
 # What the row of an empty Disallow adds where the file has a Disallow that
@@ -17166,7 +17193,8 @@ utf8_drop_cut_tail <- function(bytes) {
 # skips the line (its default `encoding` reading). Which character was meant
 # is unknown, so none is named. The value shown is the canonical one, ASCII,
 # elided past 64 bytes (query_parameter_cap()).
-invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
+invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules,
+                                       bare = FALSE) {
   out <- rep(NA_character_, length(lines))
   at <- match(lines, rules$line)
   for (k in which(!is.na(at))) {
@@ -17184,13 +17212,16 @@ invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
     if (validation_utf8_line(raw)) {
       next
     }
+    note <- rule_edit_note(bare, rules$type[[at[[k]]]], value)
     out[[k]] <- sprintf(paste0(
       "Line bytes are not well-formed UTF-8. Google's matcher reads this %s ",
       "value as '%s' and matches URLs written that way; the package's Bing ",
       "and Yandex matchers, which compare the raw bytes, and its RFC 9309 ",
-      "matcher, which skips the line, do not. Save the file as UTF-8 and ",
-      "write the path's non-ASCII characters as the percent-escapes your ",
-      "URLs use."
+      "matcher, which skips the line, do not. ",
+      if (!is.null(note)) note else paste(
+        "Save the file as UTF-8 and write the path's non-ASCII characters as",
+        "the percent-escapes your URLs use."
+      )
     ), if (rules$type[[at[[k]]]] == "allow") "Allow" else "Disallow",
     query_parameter_render(query_parameter_cap(value, 64L)))
   }
@@ -18529,22 +18560,17 @@ prefix_rules_alone <- function(groups, n, bing) {
 
 # A function giving the `note` of prefix_rule_effects() for the prefix key on
 # line `at` of `keys`, which some crawler has no identical Allow for (`live`)
-# or none. A `live` one has advice whatever its note, which it gets only
-# directly above an empty User-agent line that the advice can change
-# (`above`). `joining` and `above` are defaults, so each is read once, for the
-# first line that needs it.
+# or none.
 prefix_rule_noter <- function(groups, views, keys,
                               joining = prefix_rules_joining(groups, views,
-                                                             keys),
-                              above = bing_bare_above(views("bingbot")$bare)) {
+                                                             keys)) {
   function(at, live) {
-    if (live) {
-      return(if (at %in% above) bing_bare_note)
-    }
+    if (isTRUE(groups$bing_bare)) return(bing_bare_note)
+    if (live) return(NULL)
     bing_change_note(groups, if (!is.null(groups$bing_crawlers)) {
       bing_names_note
-    } else if (at %in% joining) {
-      if (at %in% above) bing_bare_note else engine_groups_note
+    } else if (joining[[at]]) {
+      engine_groups_note
     })
   }
 }
@@ -18553,10 +18579,10 @@ prefix_rule_noter <- function(groups, views, keys,
 # another reader.
 prefix_rules_joining <- function(groups, views, keys) {
   sole <- keys %in% groups$rules$line[sole_rules(groups)]
-  c(
-    keys[!sole][engine_joins(groups, views, keys[!sole])],
-    keys[sole][engine_joins(groups, views, keys[sole], kept = TRUE)]
-  )
+  joining <- logical(max(keys, 0L))
+  joining[keys[!sole]] <- engine_joins(groups, views, keys[!sole])
+  joining[keys[sole]] <- engine_joins(groups, views, keys[sole], kept = TRUE)
+  joining
 }
 
 # The crawlers `found` for a message: each once in any case, five, then a
@@ -18616,7 +18642,8 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
     live = paste("Google now blocks", blocks)
   )
   advice <- if (effect$code == "accepted_directive_prefix_live") {
-    c(prefix_rule_live_advice(value, shown), effect$note)
+    if (is.null(effect$note)) prefix_rule_live_advice(value, shown) else
+      effect$note
   } else if (is.null(effect$note)) {
     paste("Delete the line. If that leaves its group with no rule, write an",
           "empty `Allow:` there, which keeps the next User-agent line out of",

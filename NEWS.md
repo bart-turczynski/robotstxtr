@@ -30,7 +30,7 @@
 
 * The v1 `bing` matcher reads misspelled keys such as `Dissallow`, rules without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
 
-* The v1 `bing` and `yandex` matchers also end a line at a carriage return without a line feed, as the `google` matcher does. Rules in such a file can now block a URL that 0.3.1 allowed.
+* Like `google`, the v1 `bing` and `yandex` matchers end a line at a lone carriage return. Such files can now block a URL that 0.3.1 allowed.
 
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; the limit was 500,000.
 
@@ -184,7 +184,9 @@
 
 * `disallow_tied_by_allow`, `duplicate_rule`, `disallow_tied_for_some` and `allow_opens_for_some` report rules that cancel or repeat each other, for all readers or for some.
 
-* `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
+* `allow_index_opens_folder` names Bing only for the Allow that opens the folder and only for folders without a percent sign (#207).
+
+* When a bare `User-agent:` follows a `*` group, the validator suggests checking Bingbot's reading before editing the file.
 
 * `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
 

@@ -212,7 +212,7 @@ gets <- function(file, who) {
   # `DisallowAITraining` has other readers than `AllowAITraining`, which stays.
   y[L] <- sub("^Allow(?!AI)", "Disallow", y[L], perl = TRUE)
   # An empty rule stays one but while it is asked about: a bare `User-agent:` ends a group only below a rule with a value.
-  E <- L[grepl("^[A-Za-z]+:? *(#.*)?$", late_colon(file$x[L]))]; full <- y; y[E] <- file$x[E]
+  E <- L[grepl("^[A-Za-z]+:?[ \t]*(#.*)?$", late_colon(file$x[L]))]; full <- y; y[E] <- file$x[E]
   L[vapply(L, function(k) { one <- y; one[k] <- full[k]; ask(one, sprintf("/line%d/x", k), who)$l %in% k }, NA)]
 }
 standard <- function(file) which(grepl("^(Allow|Disallow):( |$)", file$x) & !file$nul)
@@ -279,8 +279,7 @@ opens_folder <- function(file, m, code, at) {
     asked <- Filter(function(who) who$reader %in% c("google", "bing", "yandex") && any(file$group[gets(file, who)] %in% file$group[L]), crawlers(file, names))
     for (r in of(h[1])) for (who in if (r %in% c("claude", "chatgpt")) list(list(label = r, token = own[[r]], reader = r)) else Filter(function(who) who$reader == r, asked)) {
       by <- ask(file$x, z[2], who); one("opens the folder", allows(by), who)
-      # A crawler named in two groups can go by an equal Allow of the other one.
-      if (r == "bing") one("by that line", by$l %in% L || !identical(file$group[by$l], file$group[L]), who) }
+      if (r == "bing") one("by that line", by$l %in% L, who) }
     for (r in setdiff(of(h[2]), "rfc9309")) for (who in if (r == "claude") list(list(label = r, token = own[[r]], reader = r)) else Filter(function(who) who$reader == r && who$token != "nobodysbot", asked)) one("keeps it blocked", blocks(ask(file$x, z[2], who)), who)
     out }), recursive = FALSE)
 }

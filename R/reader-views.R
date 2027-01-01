@@ -37,6 +37,7 @@ engine_views <- function(bytes, rule_lines,
 # - `rule_group`: for each of `rule_lines`, the group it puts the line in; NA
 #   where it reads no rule there or the rule belongs to no group.
 # - `bare`: bing_bare_lines(), for a reader that is Bing's.
+# - `index_folder`: the folder Bing's crawler opens by each index Allow.
 # - `grouping`: the group parts as the parse gives them, which the ones above
 #   and below are taken from.
 # - `ends`: by line, whether a line ends a run of User-agent lines there.
@@ -53,7 +54,9 @@ engine_view <- function(bytes, reader, rule_lines, raw_lines) {
   add("kinds", if (reader %in% c("bing", names(bing_crawler_labels))) {
     bing_inventory_kinds(view$native, raw_lines)
   })
-  add("bare", bing_bare_lines(view$native, raw_lines))
+  add("bare", bing_bare_lines(view$native, raw_lines, all = TRUE))
+  add("index_folder", bing_index_folders(bytes, view$native, reader,
+                                         length(raw_lines)))
   add("grouping", if (identical(reader, "rfc9309")) {
     rfc9309_view_groups(view$native)
   } else {
@@ -313,38 +316,11 @@ bing_bare_agent <- function(bytes) {
           perl = TRUE, useBytes = TRUE)
 }
 
-# The line directly above each of `bare` (bing_bare_lines()), or 0; with `n`,
-# the one that many lines further up. Blank and comment lines aside.
-bing_bare_above <- function(bare, record = bare$record, n = 0L) {
-  i <- findInterval(bare$line - 1L, record) - n
-  c(0L, record)[pmax(i, 0L) + 1L]
-}
-
-# The lines of `bare` (bing_bare_lines()) that end a group.
+# The lines of `bare` (bing_bare_lines()) that end a group. At each one,
+# look back one record, skipping blank and comment lines.
 bing_bare_ends <- function(bare) {
-  bare$line[c(FALSE, bare$rule)[bing_bare_above(bare) + 1L]]
-}
-
-# Whether the line `at` is what makes an empty User-agent line below it end a
-# `*` group for Bingbot, or keeps it from that (bing_bare_lines()), so that
-# without the line the rules further down would be in another group. With
-# `kept`, whether an empty `Allow:` in its place would change that; with
-# `together`, whether deleting all of `at` would.
-bing_bare_moves <- function(views, at, kept = FALSE, together = FALSE) {
-  bare <- views("bingbot")$bare
-  if (length(bare$line) == 0L || length(at) == 0L) {
-    return(logical(length(at)))
-  }
-  ends <- function(line) c(FALSE, bare$rule)[line + 1L]
-  above <- bing_bare_above(bare)
-  if (!together) {
-    left <- if (kept) FALSE else ends(bing_bare_above(bare, n = 1L))
-    return(at %in% above[ends(above) != left])
-  }
-  left <- bing_bare_above(bare, bare$record[!bare$record %in% at])
-  i <- findInterval(at, bare$line) + 1L
-  moved <- c(ends(above) != ends(left), FALSE)[i]
-  moved & at > c(left, Inf)[i]
+  above <- findInterval(bare$line - 1L, bare$record)
+  bare$line[c(FALSE, bare$rule[bare$record])[above + 1L]]
 }
 
 # What a line with no colon does to a stacked run on Bing (rule 2a,
@@ -445,9 +421,7 @@ rfc9309_matcher_lines <- function(bytes) {
 # Whether deleting each line `at` would join two groups for a reader other
 # than Google: the line is the only one that ends the run of User-agent lines
 # before it there. With `kept`, whether an empty `Allow:` in its place would
-# part a group there, where the line ends none. Also, for either, whether an
-# empty User-agent line below would end a group then and not now, or the other
-# way around (bing_bare_moves()).
+# part a group there, where the line ends none.
 engine_joins <- function(groups, views, at, kept = FALSE) {
   joins <- logical(length(at))
   for (reader in engine_readers(groups)) {
@@ -463,7 +437,7 @@ engine_joins <- function(groups, views, at, kept = FALSE) {
         count[view$agent_line[a + 1L]] - count[view$agent_line[a]] == 1L
     }
   }
-  joins | bing_bare_moves(views, at, kept)
+  joins
 }
 
 # A function of `gone`, some lines, that gives whether the User-agent lines
@@ -502,25 +476,21 @@ engine_joins_without <- function(groups, views) {
 
 # What the row of each idle rule, on the lines `at`, adds where a reader who
 # deletes all of them, and the lines `others` that their own rows say to
-# delete, would join two groups, or where it would change what an empty
-# User-agent line does for Bingbot; "" elsewhere, also where both groups name
+# delete, would join two groups; "" elsewhere, also where both groups name
 # the same crawlers, which get the rules of both either way.
 idle_rule_keep_note <- function(groups, views, at, others = integer()) {
+  if (isTRUE(groups$bing_bare)) {
+    return(rep(paste0(" ", bing_bare_note), length(at)))
+  }
   joins <- engine_joins_without(groups, views)(c(at, others))[seq_along(at)]
   joins[joins] <- !groups_named_alike(groups, views, at[joins])
   swap <- !engine_joins(groups, views, at, kept = TRUE)
-  bare <- bing_bare_moves(views, c(at, others), together = TRUE)[seq_along(at)]
-  note <- ifelse(joins, paste0(
+  ifelse(joins, paste0(
     " Keep the line", ifelse(swap, ", or put an empty `Allow:` in its place",
                              ""),
     ": without a rule here, the User-agent lines of its group would join the ",
     "next group (RFC 9309 section 2.2.1)."
   ), "")
-  note[bare] <- paste0(
-    " Keep the line: for Bingbot, the empty User-agent line below ends this ",
-    "group only if a rule with a value stands directly above it."
-  )
-  note
 }
 
 # Whether the groups before and after each line `at` name the same crawlers,

@@ -545,7 +545,8 @@ test_that("a twin counts only where every crawler of the row reads it", {
   ended <- "User-agent: *\nDisallow: /\nAllow: /я\nUser-agent:\n%s: /%%D1%%8F\n"
   ended <- sprintf(ended, "Allow")
   expect_identical(decides(ended, "bingbot"), 2L)
-  expect_match(message_of(ended), add, fixed = TRUE)
+  expect_match(message_of(ended), bing_bare_note, fixed = TRUE)
+  expect_no_match(message_of(ended), "Add the escaped form", fixed = TRUE)
   # Only Bingbot reads AllowAITraining as an Allow.
   named <- function(...) {
     paste0(paste0("User-agent: ", c(...), "\n", collapse = ""),

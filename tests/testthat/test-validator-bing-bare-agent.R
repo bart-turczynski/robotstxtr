@@ -17,9 +17,8 @@ ba_decision <- function(lines, path = "/private", token = "bingbot") {
 }
 
 ba_note <- paste(
-  "For Bingbot, the empty User-agent line below ends this group only if a rule",
-  "with a value stands directly above it, so check what Bingbot does before",
-  "you change this line."
+  "An empty User-agent line can end a * group for Bingbot, so check what",
+  "Bingbot reads before editing this file."
 )
 
 test_that("a repeated line that keeps the group open is not one to delete", {
@@ -33,7 +32,7 @@ test_that("a repeated line that keeps the group open is not one to delete", {
     expect_match(row$message, ba_note, fixed = TRUE)
     expect_no_match(row$message, "Delete the line", fixed = TRUE)
   }
-  # A line that blocks more than any other keeps its advice, with the note.
+  # A line that blocks more than any other gets the same note.
   lines <- c("User-agent: *", "Disallow: /a", "DisallowOther: /b",
              "User-agent:", "Disallow: /private")
   for (changed in list(lines[-3L], replace(lines, 3L, "Disallow: /b"))) {
@@ -41,12 +40,16 @@ test_that("a repeated line that keeps the group open is not one to delete", {
   }
   row <- ba_rows(lines, 3L)
   expect_identical(row$code, "accepted_directive_prefix_live")
-  expect_match(row$message, paste0("`Disallow: /b`. ", ba_note), fixed = TRUE)
-  # A line between, or nothing that could move, and the advice stays.
+  expect_match(row$message, ba_note, fixed = TRUE)
+  expect_no_match(row$message, "delete|in its place")
+  # The same caution applies throughout the file.
+  for (last in list(character(), "Crawl-delay: 5", "Disallow: /private")) {
+    lines <- c("User-agent: *", "Disallow: /a", "DisallowOther: /a",
+               "Crawl-delay: 5", "User-agent:", last)
+    expect_match(ba_rows(lines, 3L)$message, ba_note, fixed = TRUE)
+  }
+  # A space after the colon or a named group keeps the advice.
   for (lines in list(
-    c("User-agent: *", "Disallow: /a", "DisallowOther: /a", "Crawl-delay: 5",
-      "User-agent:", "Disallow: /private"),
-    c("User-agent: *", "Disallow: /a", "DisallowOther: /a", "User-agent:"),
     c("User-agent: *", "Disallow: /a", "DisallowOther: /a", "User-agent: ",
       "Disallow: /private"),
     c("User-agent: bingbot", "Disallow: /a", "DisallowOther: /a",
@@ -63,7 +66,7 @@ test_that("a repeated rule that ends the group is not called idle", {
              "", "# a comment", "User-agent:", "Allow: /private")
   expect_identical(ba_decision(lines), "disallow")
   expect_identical(ba_decision(lines[-4L]), "allow")
-  expect_false("duplicate_rule" %in% ba_rows(lines, 4L)$code)
+  expect_match(ba_rows(lines, 4L)$message, ba_note, fixed = TRUE)
   # Without the line between, the first rule ends the group just as well.
   expect_identical(ba_decision(lines[-3L]), ba_decision(lines[-c(3L, 4L)]))
   expect_true("duplicate_rule" %in% ba_rows(lines[-3L], 3L)$code)
@@ -76,10 +79,8 @@ test_that("a repeated rule that ends the group is not called idle", {
   row <- ba_rows(lines, 4:5)
   row <- row[row$code == "duplicate_rule", ]
   expect_identical(row$line, 4:5)
-  expect_match(row$message, paste(
-    "Keep the line: for Bingbot, the empty User-agent line below ends this",
-    "group only if a rule with a value stands directly above it[.]$"
-  ))
+  expect_match(row$message, ba_note, fixed = TRUE)
+  expect_no_match(row$message, "no effect|in its place")
 })
 
 test_that("a file only Bing's crawlers group apart is said to be that", {
@@ -87,8 +88,7 @@ test_that("a file only Bing's crawlers group apart is said to be that", {
              "Disallow: /x")
   row <- ba_rows(lines, 2L)
   row <- row[row$code == "user_agent_duplicate_in_group", ]
-  expect_match(row$message, "does not read this file alike for all of Bing's",
-               fixed = TRUE)
+  expect_match(row$message, ba_note, fixed = TRUE)
   expect_no_match(row$message, "field name", fixed = TRUE)
 })
 
