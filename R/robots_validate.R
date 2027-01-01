@@ -1072,7 +1072,9 @@ NULL
 #'     \code{P/} while \code{P} stays disallowed is anchored on the Allow
 #'     line; Disallows that block \code{P/} while \code{P} stays allowed get
 #'     one row per group of crawlers, on its first User-agent line, listing
-#'     five rules at most, then a count. Once per file, the row listing the
+#'     five rules at most, then a count, and saying that nothing needs doing
+#'     where \code{P} only redirects to \code{P/}, as it does for most folders
+#'     (WordPress's \code{/wp-admin/}). Once per file, the row listing the
 #'     first such Disallow that applies to Claude-User (a group naming it,
 #'     else \code{User-agent: *}) adds that Claude-User strips a trailing
 #'     \code{/} from a path before matching (observed 2026-11-26), so it may
@@ -12098,7 +12100,8 @@ slash_claude_named <- function(groups, group) {
 # rule through `*`. `found` is slash_split_rows()'s frame, whose
 # `mark_line` column it drops; it gains `severity`.
 # `claude_user = FALSE` (a body that is not valid UTF-8,
-# claude_reads_bytes()) gives no sentence, so every row stays info. A row for
+# claude_reads_bytes()) gives no sentence, so every row stays info. An info on
+# Disallows ends by saying when nothing needs doing. A row for
 # Claude-User alone, on Disallows on lines `sole`, goes where the sentence is
 # not on it, as they block nothing for it.
 slash_claude_user <- function(groups, found, claude_user = TRUE,
@@ -12134,12 +12137,20 @@ slash_claude_user <- function(groups, found, claude_user = TRUE,
       ), shown$slash, shown$bare, line, shown$slash),
       if (others) {
         " It reads the file's other Disallows that end in '/' the same way."
-      }
+      },
+      if (!named) " Such a rule still covers what is below the folder for it."
     )
     if (named) {
       found$severity[[k]] <- "warning"
     }
   }
+  # Every standard WordPress file has such a Disallow (#267).
+  quiet <- found$type == "disallow" & found$severity == "info"
+  found$message[quiet] <- paste(
+    found$message[quiet], "For a crawler that keeps the '/', nothing needs",
+    "doing where the URL without it only redirects to the one with it, as it",
+    "does for most folders."
+  )
   found <- found[!gone, , drop = FALSE]
   rownames(found) <- NULL
   found$mark_line <- NULL
