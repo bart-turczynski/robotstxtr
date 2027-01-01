@@ -20,7 +20,9 @@ document. Defaults to \code{"supplied"}.}
 \item{per_line}{\code{FALSE} (default) gives one summary row for a code with
 more than ten rows of one severity in a document, and leaves out the
 lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
-row. See "Many rows of one code" and "HTML bodies" in
+row. For Cloudflare's text, \code{TRUE} also gives the Content-Signal warning
+its own row, which can change \code{validation_status}.
+See "Many rows of one code" and "HTML bodies" in
 \code{\link[=robots_validate_text]{robots_validate_text()}}.}
 
 \item{extra_crawlers}{\code{NULL} (default), or a character vector of crawler
@@ -141,15 +143,16 @@ where they are not all the same. Several findings can
 be about one line, as where crawlers stacked on one group each lose other
 \code{*} rules; the message then gives both numbers. Ten rows or fewer stay
 as they are. A code with two severities, such as \code{user_agent_cut}, is
-counted for each apart, so \code{validation_status} is the same either way,
-except on an HTML body (see "HTML bodies" below). A row with no \code{line} is
-never summarized.
+counted separately for each. Summarizing these rows preserves
+\code{validation_status}, except on an HTML body (see "HTML bodies" below). A row
+with no \code{line} is never summarized.
 
 \code{per_line = TRUE} gives every row. Use it to count the rows of a code or
 to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and
 \code{error_count} in \code{documents} count the rows returned, so they are smaller
 where a summary row is given; the other columns do not change, but for
-\code{validation_status} on an HTML body. The limit of
+\code{validation_status} on an HTML body and on a file with Cloudflare's text
+(\code{cloudflare_managed_text} in \link{robots_validation_codes}). The limit of
 100 rows on the Unicode advisories (see \link{robots_validation_codes}) holds with
 \code{per_line = TRUE} too, and the summary row counts the lines past it.
 }

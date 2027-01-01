@@ -840,7 +840,11 @@ earlier one, so Google, Bing and Yandex merge the groups. Anchored on
 the later group's first line naming it; the message lists the earlier
 lines. A warning where one of the groups has an Allow and another a
 Disallow with the same pattern, and the Disallow still binds another
-crawler: the Allow wins, and the message says for whom. A name on
+crawler: the Allow wins, and the message says for whom. Where one of
+the groups stands in text marked as Cloudflare's (between its lines
+\code{# BEGIN Cloudflare Managed content} and
+\code{# END Cloudflare Managed Content}), the message says so
+first, then what the groups do together. A name on
 line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 read that line as User-agent.}
 \item{\code{user_agent_duplicate_in_group} (info)}{
@@ -857,12 +861,29 @@ line 1 behind a UTF-8 byte-order mark is left out, as for
 which Claude-User reads with each invalid sequence as U+FFFD and so may
 read a line fewer, neither this code nor
 \code{user_agent_repeated_group} reports a line naming Claude-User.}
+\item{\code{cloudflare_managed_text} (info)}{
+One row for text marked as Cloudflare's, from the line
+\code{# BEGIN Cloudflare Managed content} to
+\code{# END Cloudflare Managed Content}. By default this row replaces
+\code{content_signal_directive}, \code{user_agent_groups_same_rules} and
+\code{agent_family_partial} for those lines. It includes the warning
+about Content-Signal. If that was the only warning and there were no
+errors, the file now counts as \code{"valid"}. Use \code{per_line = TRUE}
+to get the individual rows too. Rows about effects and the site's own
+rules stay in the report.
+The markers must occur once each, in order, within a file of at most
+512,000 bytes. The validator recognizes the format of Cloudflare's
+example and groups under its policy headings. A \code{User-agent: *}
+group may have a Content-Signal line and must have \code{Allow: /}.
+Named groups must have \code{Disallow: /}. Other rules, unrecognized
+lines or extra comments leave the individual rows in place.}
 \item{\code{user_agent_groups_same_rules} (info)}{
 Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent
 lines could be stacked in one group (RFC 9309 section 2.2.1).
 Optional cleanup. Anchored on the first group's first line; the
-message names the other groups and the stacked group. Not reported
+message names the other groups and the stacked group, or says that one
+of them is in text marked as Cloudflare's. Not reported
 for a body cut at \code{max_bytes}.}
 \item{\code{empty_disallow_with_full_block} (warning)}{
 The rules one crawler follows hold an empty \code{Disallow:} and
@@ -874,7 +895,14 @@ Anchored on the full-block line. Not reported for a body cut at
 \item{\code{disallow_tied_by_allow} (warning)}{
 A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
-Disallow line; the message names the Allow line. Not reported for a
+Disallow line; the message names the Allow line. Where one of the two
+stands in text marked as Cloudflare's, as for
+\code{user_agent_repeated_group}, the message says so. When the site's
+only group is \code{User-agent: *} with just \code{Disallow: /}, the
+row can suggest \code{Disallow: /*}. The validator checks that the
+change blocks crawlers following \code{*} in its Google and Bing
+matchers, leaves them allowed in its Yandex and RFC 9309 matchers,
+and changes nothing for crawlers named in the file. Not reported for a
 line with an \code{accepted_directive_prefix_canceled} or
 \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 work, shared with \code{duplicate_rule}, patterns get no row and

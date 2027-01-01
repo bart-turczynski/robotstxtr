@@ -95,7 +95,7 @@ wildcard_advice_alone <- function(question, known) {
   here <- unlist(known$agents_of[unique(touched)])
   agents <- known$groups$agents
   names <- vapply(members, `[[`, "", "crawler")
-  all(known$alike[here]) &&
+  !any(touched %in% known$groups$marked) && all(known$alike[here]) &&
     all(agents$global[here] | agents$key[here] %in% names) &&
     all(vapply(members, function(x) is.null(x$obeyed), NA))
 }

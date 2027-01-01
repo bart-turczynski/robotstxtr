@@ -72,11 +72,14 @@ validation_log <- function(raw_lines) {
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
 # `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
 # `over_window` (the stored body is longer than Google's window),
-# `claude_refuses` (it is longer than Claude's fetcher takes), `budget` and
-# `own`, the crawlers with a reader of their own (own_readers(), within
+# `claude_refuses` (it is longer than Claude's fetcher takes), `marked`, the
+# lines around the text marked as Cloudflare's (cloudflare_block(), groups in
+# `groups$marked`), `folding`, which rows on it one row stands for
+# (cloudflare_folding(); `per_line` as in validate_document_bytes()), `budget`
+# and `own`, the crawlers with a reader of their own (own_readers(), within
 # `budget`).
 validation_document <- function(bytes, stored_bytes, body_truncated,
-                                budget = NULL) {
+                                budget = NULL, per_line = TRUE) {
   reading <- google_body_reading(bytes, all = TRUE)
   raw_lines <- google_body_split(bytes, reading$lines)
   views <- engine_views(bytes, reading$groups$rules$line, raw_lines)
@@ -84,6 +87,11 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
   has_bom <- length(bytes) >= 3L && identical(bytes[1:3], utf8_bom)
   groups <- hidden_directive_groups(
     validation_groups(reading, raw_lines, views), hidden, reading$lines$inside
+  )
+  marked <- cloudflare_block(raw_lines)
+  groups$markers <- marked
+  groups$marked <- unique(
+    groups$agents$group[cloudflare_holds(marked, groups$agents$line)]
   )
   doc <- list(
     bytes = bytes, stored_bytes = stored_bytes, raw_lines = raw_lines,
@@ -103,8 +111,9 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
     over_window = length(stored_bytes) > google_body_limit(),
     claude_refuses = file_over_size(length(stored_bytes), body_truncated,
                                     claude_refusal_limit_v1()),
-    budget = budget
+    marked = marked, budget = budget
   )
+  doc$folding <- cloudflare_folding(doc, per_line)
   doc$own <- own_readers(doc, budget)
   doc
 }
@@ -444,13 +453,14 @@ validation_repeats <- function(doc, tied, escape_twin, is_prefix, unread) {
     ]
   }
   idle_rules_kept(list(tied = tied, duplicates = duplicates), groups, views,
-                  which(is_prefix))
+                  which(is_prefix), doc$marked)
 }
 
 # The rows `found` of validation_repeats(), each with what it adds where
 # deleting the rules they call idle would join two groups (#131). A repeat only
-# through a cut is idle for Google alone, so nobody is told to delete it.
-idle_rules_kept <- function(found, groups, views, prefix_lines) {
+# through a cut is idle for Google alone, so nobody is told to delete it, and
+# nobody is told to change a line between the markers `marked`.
+idle_rules_kept <- function(found, groups, views, prefix_lines, marked) {
   tied <- vapply(found$tied, `[[`, integer(1L), "line")
   repeats <- which(!found$duplicates$cut_only)
   at <- c(tied, found$duplicates$line[repeats])
@@ -458,6 +468,11 @@ idle_rules_kept <- function(found, groups, views, prefix_lines) {
     return(found)
   }
   note <- idle_rule_keep_note(groups, views, at, prefix_lines)
+  in_text <- cloudflare_holds(marked, at)
+  allow <- vapply(found$tied, `[[`, integer(1L), "allow_line")
+  in_text[seq_along(tied)] <- in_text[seq_along(tied)] |
+    cloudflare_holds(marked, allow)
+  note[in_text] <- ""
   found$tied <- Map(function(row, note) {
     row$message <- paste0(row$message, note)
     row
@@ -694,9 +709,17 @@ report_prefix_key <- function(loop, at) {
   is_disallow <- identical(at$type, "disallow")
   effect <- if (is_disallow) known$prefix_effects[[at$line]]
   if (!is.null(effect)) {
+    marked <- cloudflare_holds(loop$doc$marked, effect$allow)
+    advise <- !any(marked) && !cloudflare_holds(loop$doc$marked, at$line)
     loop$log$add(
       at$line, effect$severity, effect$code, at$action,
-      prefix_rule_effect_message(prefix_key$shown, at$value, effect, key_note)
+      paste0(
+        prefix_rule_effect_message(prefix_key$shown, at$value, effect,
+                                   key_note, advise),
+        if (any(marked)) {
+          sprintf(" Line %d is in text marked as Cloudflare's.", effect$allow)
+        }
+      )
     )
     return(invisible())
   }
@@ -722,13 +745,10 @@ report_other_directive <- function(loop, at) {
   # A count: a flag set by row here would copy the vector on every line.
   loop$unsupported <- loop$unsupported + unsupported
   if (identical(at$action, "content-signal")) {
-    add("warning", "content_signal_directive", paste0(
-      "Content-Signal comes from an expired Internet-Draft and ",
-      "no crawler operator documents honoring it; for an ",
-      "AI-training preference use a separate ",
-      "`User-agent: __usage_ai-training` group, not stacked ",
-      "under another User-agent line."
-    ))
+    # Cloudflare's own text has one row for all its lines (#281).
+    if (!cloudflare_folds(loop$doc$folding$lines, at$line)) {
+      add("warning", "content_signal_directive", content_signal_note)
+    }
   } else if (identical(at$action, "license")) {
     k <- loop$rsl_row[[at$line]]
     add(loop$rsl$severity[[k]], "rsl_license_directive",

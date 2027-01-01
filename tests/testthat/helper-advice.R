@@ -616,6 +616,22 @@ adv_cases <- list(
   # The line never decides anything, so a reader may take it out, unless the
   # row says to keep it.
   disallow_tied_by_allow = function(message, line, file) {
+    edit <- adv_capture("To block [^,]*, write `([^`]*)` on line ([0-9]+)[.]",
+                        message)
+    if (!is.null(edit)) {
+      at <- as.integer(edit[[2L]])
+      return(list(adv_case("block again", adv_replace(at, edit[[1L]]),
+                           function(crawlers, before, after) {
+        who <- adv_follow(before, at, crawlers)
+        sure <- who & crawlers$reader %in% c("google", "bing")
+        adv_goal(shut = who, must = lapply(c("/", "/advneutral"), function(p) {
+          list(who = sure, path = p, allowed = FALSE)
+        }))
+      })))
+    }
+    if (grepl("marked as Cloudflare's", message, fixed = TRUE)) {
+      return(list())
+    }
     if (grepl("Keep the line", message, fixed = TRUE)) {
       return(list(adv_case("empty Allow in its place",
                            adv_replace(line, "Allow:"))))
