@@ -1027,10 +1027,12 @@ NULL
 #'     Anchored on the full-block line. Not reported for a body cut at
 #'     \code{max_bytes}.}
 #'   \item{\code{disallow_tied_by_allow} (warning)}{
-#'     A Disallow never takes effect: an Allow with the identical pattern
-#'     applies to the same crawlers and wins the tie. Anchored on the
-#'     Disallow line; the message names the Allow line. Where one of the two
-#'     stands in text marked as Cloudflare's, as for
+#'     An Allow with the same pattern as a Disallow applies to the same
+#'     crawlers and wins the tie. The row on the Disallow line names the
+#'     Allow line. Where a bare \code{User-agent:} follows a \code{*} group,
+#'     the message names only the tie. Removing the Disallow can change
+#'     which rules Bingbot follows.
+#'     Where one of the two stands in text marked as Cloudflare's, as for
 #'     \code{user_agent_repeated_group}, the message says so. Not reported for a
 #'     line with an \code{accepted_directive_prefix_canceled} or
 #'     \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
@@ -18960,7 +18962,9 @@ prefix_rule_states <- function(groups, tied, n_lines, skipped = integer()) {
 #   Google is not stated, as near_miss_sentence() leaves it out.
 # - Tied by an identical Allow (disallow_tied_by_allow): dormant until that
 #   Allow goes. tied_disallow_diagnostics() names the smallest Allow line,
-#   so another identical Allow is named in general terms.
+#   so another identical Allow is named in general terms. Where a bare
+#   User-agent line follows a `*` group (`bare`), such a line can still keep
+#   the group open for Bingbot, so only the tie is stated (#290).
 # - Otherwise, on a body cut at max_bytes (`truncated`), Google applies it to
 #   the crawlers its group names, as near_miss_sentence() names them (each
 #   once in any case, five, then a count, backticks escaped, long names cut).
@@ -18968,7 +18972,7 @@ prefix_rule_states <- function(groups, tied, n_lines, skipped = integer()) {
 #   read. Only Google's reading is stated: no AI reader is named.
 prefix_rule_state_sentence <- function(line, i, states, neighbors,
                                        truncated = FALSE, big = FALSE,
-                                       cap = 5L) {
+                                       cap = 5L, bare = FALSE) {
   k <- states$rule_at[[line]]
   if (k == 0L) {
     return(NULL)
@@ -18987,7 +18991,7 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
   }
   allow <- states$tied_allow[[line]]
   if (!is.na(allow)) {
-    return(prefix_rule_tied_sentence(allow, states$tied_more[[line]]))
+    return(prefix_rule_tied_sentence(allow, states$tied_more[[line]], bare))
   }
   if (truncated && !states$unread[[line]]) {
     prefix_rule_applied_sentence(value, i, neighbors, cap)
@@ -18996,7 +19000,13 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
 
 # prefix_rule_state_sentence() for a line that the Allow on line `allow` ties,
 # with `more` identical Allows or not.
-prefix_rule_tied_sentence <- function(allow, more) {
+prefix_rule_tied_sentence <- function(allow, more, bare = FALSE) {
+  if (isTRUE(bare)) {
+    return(sprintf(
+      "The Allow on line %d has the identical pattern and Allow wins ties.",
+      allow
+    ))
+  }
   sprintf(
     paste0("It has no effect now: the Allow on line %d has the identical ",
            "pattern and Allow wins ties; removing %s would make it block."),

@@ -3,9 +3,9 @@
 # design/engine-profiles.md, section 7c.
 
 # The crawlers whose operators say that they follow `Crawl-delay`, by their
-# names in ASCII lower case.
+# names in ASCII lower case. Bingbot has its own reading below.
 crawl_delay_readers <- c(
-  bingbot = "Bingbot", ahrefsbot = "AhrefsBot",
+  ahrefsbot = "AhrefsBot",
   ahrefssiteaudit = "AhrefsSiteAudit", mj12bot = "MJ12bot",
   pinterestbot = "Pinterestbot", semrushbot = "SemrushBot",
   claudebot = "ClaudeBot"
@@ -40,11 +40,8 @@ known_directive_row <- function(action, value, who) {
 # known here; a warning where none does, or the value is no number. Bing
 # documents whole numbers from 1 to 20, and its parser refuses `1.5`.
 crawl_delay_row <- function(value, who) {
-  for_bing <- grepl("^0*([1-9]|1[0-9]|20)$", value, useBytes = TRUE)
-  refused <- "Bingbot" %in% who$reads && !for_bing
-  who$reads <- setdiff(who$reads, if (refused) "Bingbot")
-  number <- grepl("^([0-9]+([.][0-9]*)?|[.][0-9]+)$", value,
-                  useBytes = TRUE)
+  number <- crawl_delay_number(value)
+  if (who$bing == "named") who$reads <- c("Bingbot", who$reads)
   ignored <- "Google's and Yandex's crawlers ignore it"
   message <- if (length(who$reads) > 0L) {
     sprintf("By %s own pages, %s it. %s.",
@@ -56,20 +53,17 @@ crawl_delay_row <- function(value, who) {
   } else if (!is.na(who$unknown)) {
     sprintf("%s. Whether `%s` reads it is not known here.", ignored,
             who$unknown)
-  } else if (refused) {
-    paste0(ignored, ".")
-  } else if (who$lost) {
-    sprintf(paste0("%s. Its group names Bingbot, but Bing's matcher doesn't ",
-                   "read the line as part of that group."), ignored)
-  } else if (who$star) {
+  } else if (who$star || who$bing == "star") {
     sprintf(paste0("%s. Under `User-agent: *` it is for the other crawlers ",
                    "that read it%s."), ignored,
-            if (for_bing) ", such as Bingbot" else "")
-  } else if (who$none) {
+            if (who$bing == "star") ", such as Bingbot" else "")
+  } else if (who$none && who$bing == "none") {
     "No User-agent line comes before it, so it is for no crawler."
-  } else {
+  } else if (who$idle) {
     sprintf("%s, and its group names no other, so it slows none down.",
             ignored)
+  } else {
+    paste0(ignored, ".")
   }
   list(
     severity = if (number && (length(who$reads) > 0L || !is.na(who$unknown)))
@@ -78,22 +72,26 @@ crawl_delay_row <- function(value, who) {
       "`Crawl-delay` asks a crawler to wait between two fetches. ", message,
       if (!number) {
         " Its value is not a number of seconds."
-      } else if (refused) {
+      } else if (who$bing == "range") {
         " Bingbot takes only a whole number from 1 to 20."
       }
     )
   )
 }
 
-# A function that gives, for a line, what the User-agent lines of its group
-# before it say of a `Crawl-delay` there: `reads`, the crawlers named that
-# follow it; `lost`, whether one names Bingbot in Google's reading of the file
-# and not in Bing's; `unknown`, the first name of a crawler of which that is
-# not known, NA for none; `star`, whether one is `*`; `none`, whether there is
-# no such line. `groups` are validation_groups()'. Bingbot goes by the groups
-# that Bing's matcher reads, which a line such as `Host:` can end. Each group
-# is looked through once.
-crawl_delay_names <- function(groups) {
+crawl_delay_number <- function(value) {
+  grepl("^([0-9]+([.][0-9]*)?|[.][0-9]+)$", value, useBytes = TRUE)
+}
+
+crawl_delay_ignored <- function(key) {
+  key %in% ascii_lower(validation_google_tokens()) | startsWith(key, "yandex")
+}
+
+# Index the names once per file. For each delay, `bing` comes only from
+# Bingbot's view. The other readers use the User-agent lines up to this
+# point in validation_groups(): known readers, the first unknown name and
+# the wildcard. An empty name need not start a group for Bingbot.
+crawl_delay_names <- function(groups, views) {
   agents <- groups$agents
   # A version after the name is no part of it. Bytes outside ASCII name no
   # crawler listed here.
@@ -103,60 +101,79 @@ crawl_delay_names <- function(groups) {
   key[ascii] <- ascii_lower(name[ascii])
   reader <- key %in% names(crawl_delay_readers)
   star <- agents$global
-  ignores <- key %in% ascii_lower(validation_google_tokens()) |
-    startsWith(key, "yandex")
+  ignores <- crawl_delay_ignored(key)
   first <- function(hit) {
     at <- which(hit)
     at[match(agents$group, agents$group[at])]
   }
-  unknown <- first(nzchar(key) & !reader & !star & !ignores)
+  # Don't quote a possible name for Bingbot from another parser.
+  possible <- bing_named_crawlers(agents) == "bingbot"
+  unknown <- first(nzchar(key) & !reader & !star & !ignores & !possible)
   star <- first(star)
-  others <- setdiff(names(crawl_delay_readers), "bingbot")
-  reads <- lapply(others, function(x) first(key == x))
-  bing <- bing_group_ids(groups)
-  written <- first(key == "bingbot")
-  bingbot <- agents$line[key == "bingbot"]
-  bingbot <- bingbot[match(seq_len(max(bing, 0L)), bing[bingbot])]
-  count <- cumsum(tabulate(agents$line, length(bing)))
-  before <- function(at, i) !is.na(at[[i]]) && at[[i]] <= i
+  other <- first(nzchar(key) & !ignores)
+  reads <- lapply(names(crawl_delay_readers), function(x) first(key == x))
+  count <- cumsum(tabulate(agents$line, groups$n_lines))
+  bing <- bing_delay_lines(views("bingbot"), groups$n_lines)
+  before <- function(at, i) i > 0L && !is.na(at[[i]]) && at[[i]] <= i
   function(line) {
     i <- count[[line]]
-    if (i == 0L) {
-      return(list(reads = character(), lost = FALSE, unknown = NA_character_,
-                  star = FALSE, none = TRUE))
-    }
     named <- vapply(reads, before, NA, i)
-    bingbot_line <- if (bing[[line]] > 0L) bingbot[[bing[[line]]]] else NA
-    bound <- !is.na(bingbot_line) && bingbot_line < line
     list(
-      reads = c(
-        if (bound) "Bingbot", unname(crawl_delay_readers[others[named]])
-      ),
-      lost = before(written, i) && !bound,
+      reads = unname(crawl_delay_readers[named]),
+      bing = bing[[line]],
       unknown = if (before(unknown, i)) {
         ai_training_name(agents$name[[unknown[[i]]]])
       } else {
         NA_character_
       },
-      star = before(star, i), none = FALSE
+      star = before(star, i), none = i == 0L,
+      idle = !before(other, i) && bing[[line]] %in% c("none", "ignored")
     )
   }
 }
 
-# By line of the file, the number of the group it is in for Bingbot, 0 above the
-# first: a User-agent line starts one after any line that ends a run of them
-# (bing_inventory_kinds()). Google's groups where Bing's parser refuses the
-# file.
-bing_group_ids <- function(groups) {
-  kind <- groups$bing_crawlers$bingbot
-  if (is.null(kind)) kind <- groups$bing
-  if (is.null(kind)) {
-    agents <- groups$agents
-    starts <- agents$line[!duplicated(agents$group)]
-    return(cumsum(tabulate(starts, groups$n_lines)))
-  }
-  at <- which(kind %in% c("agent", "rule", "end"))
-  agent <- kind[at] == "agent"
-  starts <- at[agent & !c(FALSE, agent[-length(agent)])]
-  cumsum(tabulate(starts, length(kind)))
+# As in parse_text_delays(), a delay belongs to the last group that
+# started before it, unless a bare User-agent closed that group. Match
+# start lines directly against the groups the matcher selects for Bingbot.
+# A missing parse or line leaves the answer unknown, never a fallback to
+# another reader. "none" means no open group, "ignored" a group naming
+# only crawlers known to ignore the directive.
+bing_delay_lines <- function(view, n_lines) {
+  native <- view$native
+  groups <- native$groups
+  other <- native$other_lines
+  delay <- other$type == "crawl_delay"
+  line <- other$line[delay]
+  out <- rep("unknown", n_lines)
+  if (!length(line)) return(out)
+
+  closes <- bing_bare_ends(view$bare)
+  at <- c(groups$line, closes)
+  start <- c(groups$line, rep(NA_integer_, length(closes)))[order(at)]
+  open <- c(NA_integer_, start)[findInterval(line, sort(at)) + 1L]
+  out[line[is.na(open)]] <- "none"
+  # A group can still hold a delay for another crawler below a nameless
+  # User-agent. Don't say it slows nobody down in that case.
+  agents <- groups$group_agents
+  keys <- engine_names(unlist(agents, recursive = FALSE))
+  other_group <- rep(groups$line, lengths(agents))[
+    is.na(keys) | !crawl_delay_ignored(keys)
+  ]
+  out[line[open %in% setdiff(groups$line, other_group)]] <- "ignored"
+  selected <- native$selected[[1L]]
+  held <- open %in% selected
+  if (!any(held)) return(out)
+
+  # Selection uses named groups if any, otherwise wildcard groups.
+  values <- unlist(agents[groups$line %in% selected], recursive = FALSE)
+  named <- any(vapply(values, bing_agent_reading, "") == "bingbot")
+  value <- parse_text_shown(other$value_raw[delay])
+  whole <- grepl("^0*([1-9]|1[0-9]|20)$", value, useBytes = TRUE)
+  refused <- native$diagnostics$line[native$diagnostics$code %in% c(
+    "empty_crawl_delay", "invalid_crawl_delay", "crawl_delay_overflow"
+  )]
+  out[line[held]] <- "unknown"
+  out[line[held & named & !whole & crawl_delay_number(value)]] <- "range"
+  out[line[held & whole & !line %in% refused]] <- if (named) "named" else "star"
+  out
 }

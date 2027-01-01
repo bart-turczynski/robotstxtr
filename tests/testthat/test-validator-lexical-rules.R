@@ -602,17 +602,15 @@ test_that("a directive another crawler reads is an info that says so (#267)", {
   }
   expect_no_match(row("User-agent: *", "Crawl-delay: 1.5")$message, "Bingbot",
                   fixed = TRUE)
-  lost <- paste("Its group names Bingbot, but Bing's matcher doesn't read the",
-                "line as part of that group.")
   says(row("\ufeffUser-agent: bingbot", "Crawl-delay: 3"), "warning",
-       paste0(ignored, "."), lost)
+       paste0(ignored, "."))
   # A line that ends Bing's group leaves Bingbot out of the next one.
   for (line in c("Host: a.example", "Clean-param: id", "Crawl-delay: 2")) {
     file <- c("User-agent: Bingbot", line, "User-agent: Googlebot",
               "Crawl-delay: 3", "Disallow: /")
     d <- row(file)
     expect_identical(d$severity, c("info", "warning"), info = line)
-    says(d[2L, ], "warning", paste0(ignored, "."), lost)
+    says(d[2L, ], "warning", paste0(ignored, "."))
     expect_no_match(d$message, "nothing", fixed = TRUE, info = line)
     expect_identical(row(file[-2L])$severity, "info", info = line)
     got <- vapply(list(file, file[-2L]), function(x) {

@@ -613,7 +613,7 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
-  later("crawl_delay", crawl_delay_names(groups))
+  later("crawl_delay", crawl_delay_names(groups, doc$views))
   # Whether the file has room for the lines the rules that list paths ask for.
   later("several_fit", {
     lists <- which(parsed$type %in% c("allow", "disallow") &
@@ -757,7 +757,8 @@ report_prefix_key <- function(loop, at) {
   state <- if (is_disallow) {
     prefix_rule_state_sentence(
       at$line, at$i, known$prefix_states, loop$near_neighbors,
-      loop$doc$body_truncated, loop$doc$over_window
+      loop$doc$body_truncated, loop$doc$over_window,
+      bare = loop$doc$groups$bing_bare
     )
   }
   loop$log$add(
