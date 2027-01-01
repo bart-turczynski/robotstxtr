@@ -431,3 +431,22 @@ test_that("rules full of escapes or `*` count for the work they take", {
     expect_gt(sum(d$code == "allow_opens_for_some"), 0L)
   }
 })
+
+test_that("a validator path gives the same answer and line as a URL", {
+  a <- charToRaw("User-agent: *\nDisallow: /x\nAllow: /x/y$\n")
+  b <- charToRaw("User-agent: *\nDisallow: //z\nDisallow: /x?\n")
+  readers <- list(google = match_google_batch_v1, bing = match_bing_v1,
+                  yandex = match_yandex_v1)
+  for (path in list(c("/x/y", "//z", "/x?", "/x%2Fy", "/"),
+                    c("/x/y#z", "/caf\u00e9", "?", "/x#", "/x?"))) {
+    k <- c(1L, 2L, 2L, 1L, 1L)
+    token <- rep("witness", length(k))
+    for (reader in names(readers)) {
+      url <- paste0("https://example.com", path)
+      ref <- readers[[reader]](list(a, b)[k], url, token)
+      got <- partial_allow_read(reader, list(a, b), k, path, token)
+      expect_identical(got$allowed, ref$url_decision == "allow")
+      expect_identical(got$line, ref$matched_line)
+    }
+  }
+})

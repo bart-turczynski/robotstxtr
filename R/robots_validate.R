@@ -8981,6 +8981,11 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                             groups$agents$key != ai_training_token &
                             !groups$agents$misnamed, ,
                           drop = FALSE]
+  # With no named crawler or no global group there is nothing to inherit.
+  # In particular, leave the other readers' tables unevaluated here.
+  if (nrow(agents) == 0L || !any(groups$groups$global)) {
+    return(list())
+  }
   apart <- c(who$key[who$other], if (!claude_user) "claude-user")
   withheld <- stats::setNames(who$withheld, who$key)[!who$other]
   unread <- stats::setNames(who$unread, who$key)[!who$other]
@@ -9088,26 +9093,24 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   # Advice is an extra on a row: it gets a small share of the work (#152).
   known <- wildcard_advice_known(rules, groups, global, star_rules, views,
                                  !as_google, most / 120, size, line_bytes)
-  build <- function(losers) {
-    rows <- c(
-      wildcard_disallow_rows(losers, lost$sets, known),
-      wildcard_reopen_rows(losers, reopened, known, reopens),
-      wildcard_inheritance_rows(losers, remaining, global, groups)
-    )
-    code <- vapply(rows, `[[`, "", "code")
-    rows[order(vapply(rows, `[[`, 0L, "line"),
-               match(code, c("wildcard_disallows_not_inherited",
-                             "allow_reopens_wildcard_disallow",
-                             "wildcard_rules_not_inherited")))]
-  }
-  rows <- build(losers)
+  rows <- c(
+    wildcard_disallow_rows(losers, lost$sets, known),
+    wildcard_reopen_rows(losers, reopened, known, reopens),
+    wildcard_inheritance_rows(losers, remaining, global, groups)
+  )
+  code <- vapply(rows, `[[`, "", "code")
+  rows <- rows[order(vapply(rows, `[[`, 0L, "line"),
+                     match(code, c("wildcard_disallows_not_inherited",
+                                   "allow_reopens_wildcard_disallow",
+                                   "wildcard_rules_not_inherited")))]
   if (any(apart %in% keys)) {
-    # The rows left out would have owned these lines: they stay owned, so no
-    # other check reports them instead.
-    attr(rows, "owned") <- unlist(lapply(build(lapply(losers, function(x) {
-      x$apart <- FALSE
-      x
-    })), `[[`, "owned"))
+    # Even a row left out owns its group's first line. Merging rows keeps
+    # every such line, so the repeat checks need only this set, without a
+    # second round of matching to write advice that nobody will see.
+    hit <- vapply(lost$sets, `[[`, 0L, "n") > 0L |
+      vapply(reopened, nrow, 0L) > 0L | vapply(remaining, `[[`, 0L, "n") > 0L
+    first <- unique(vapply(losers[hit], `[[`, 0L, "first_group"))
+    attr(rows, "owned") <- wildcard_group_line(groups, first)
   }
   attr(rows, "stopped") <- wildcard_stop(global, cut, reopened)
   rows
