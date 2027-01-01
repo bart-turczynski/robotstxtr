@@ -1345,14 +1345,14 @@ NULL
 #' For `accepted_directive_prefix`, Google's parser accepts any key that
 #' starts with `allow`, `disallow` or `user-agent`, ignoring ASCII case, so
 #' `DisallowAITraining: /` is read as `Disallow: /` and blocks the group's
-#' crawlers, and `User-agents: *` heads a group as `User-agent: *`
-#' does. RFC 9309's grammar (section 2.2) has only `user-agent`,
+#' crawlers, and `User-agents: *` heads a group as `User-agent: *` does.
+#' RFC 9309's grammar (section 2.2) has only `user-agent`,
 #' `allow` and `disallow` records, leaving other records to the crawler
 #' (section 2.2.4). The message names the key as written, shortened past 64
 #' bytes, states Google's reading of it, names a look-alike, invisible or space
 #' character in the key by code point and byte of the key and
-#' says that Bing and Yandex may
-#' read the line differently. For a Disallow key it then says no crawler
+#' says that Bing and Yandex may read the line differently. For a Disallow key
+#' it then says no crawler
 #' operator documents the key as a directive, and points to a separate
 #' `User-agent: __usage_ai-training` group, not stacked under another
 #' User-agent line, as the AI-training opt-out.

@@ -1228,14 +1228,14 @@ Any other outcome that left no body; the reason is in
 For \code{accepted_directive_prefix}, Google's parser accepts any key that
 starts with \code{allow}, \code{disallow} or \code{user-agent}, ignoring ASCII case, so
 \verb{DisallowAITraining: /} is read as \verb{Disallow: /} and blocks the group's
-crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *}
-does. RFC 9309's grammar (section 2.2) has only \code{user-agent},
+crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *} does.
+RFC 9309's grammar (section 2.2) has only \code{user-agent},
 \code{allow} and \code{disallow} records, leaving other records to the crawler
 (section 2.2.4). The message names the key as written, shortened past 64
 bytes, states Google's reading of it, names a look-alike, invisible or space
 character in the key by code point and byte of the key and
-says that Bing and Yandex may
-read the line differently. For a Disallow key it then says no crawler
+says that Bing and Yandex may read the line differently. For a Disallow key
+it then says no crawler
 operator documents the key as a directive, and points to a separate
 \verb{User-agent: __usage_ai-training} group, not stacked under another
 User-agent line, as the AI-training opt-out.

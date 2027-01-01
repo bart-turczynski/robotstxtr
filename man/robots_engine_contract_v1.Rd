@@ -9,7 +9,8 @@ robots_engine_contract_v1()
 \value{
 A named list of class \code{robots_engine_contract_v1}:
 \itemize{
-\item \code{contract_id}, \code{schema_revision}: the contract and its revision, a date with
+\item \code{contract_id}, \code{schema_revision}: the contract and its revision, a date
+with
 a number. A program that keeps results can store it with them: results of
 another revision can have other columns, values or answers.
 \item \code{policy_revisions}, \code{matcher_revisions}, \code{matcher_availability}: the
@@ -63,7 +64,8 @@ that no test covered the case that decided the row.
 server, one row per \code{category} and \code{ruleset}, with what that rests on
 (\code{policy_provenance}) and where it is written down (\code{policy_source}).
 \item \code{redirect_limits}: how many redirects the engine of each ruleset, and each
-AI reader, is taken to follow (\code{redirects_followed}, \code{NA} for no maximum), with its
+AI reader, is taken to follow (\code{redirects_followed}, \code{NA} for no maximum),
+with its
 \code{provenance} and \code{source}.
 \item \code{sibling_versions}: the versions of related packages that this contract
 works with.

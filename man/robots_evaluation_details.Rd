@@ -99,7 +99,8 @@ token: they match it as given.
 
 Under the \code{google} ruleset with the \code{google} backend, the result is also a
 crawler-aware layer above the matcher for the Google crawler tokens
-published as \code{matcher_capability$google$crawler_tokens}. A crawler that Google's common-crawlers page lists with a
+published as \code{matcher_capability$google$crawler_tokens}. A crawler that
+Google's common-crawlers page lists with a
 parent token (\code{Googlebot-Image}, \code{Googlebot-Video}, \code{Googlebot-News},
 \code{Google-InspectionTool} and \code{Google-CloudVertexBot} list \code{Googlebot};
 \code{GoogleOther-Image} and \code{GoogleOther-Video} list \code{GoogleOther}) obeys the
@@ -150,11 +151,13 @@ An evaluated Yandex row publishes \code{reason} as one of \code{default_allow},
 Yandex row reports \code{matcher_status = "not_evaluated"} with
 \code{reason = "unsupported_product_token"}
 (\code{error_class = "robots_unsupported_product_token"}; no token gets
-there today, as one it would refuse is refused before) or \code{reason = "invalid_request_target"}
+there today, as one it would refuse is refused before) or
+\code{reason = "invalid_request_target"}
 (\code{error_class = "robots_invalid_request_target"}) at
 \code{error_stage = "input"}. The
 \code{matched_rule_value_raw} list column has one element per row (the exact bytes
-of the rule that decided, \code{raw(0)} for an effective-empty Disallow, or \code{NULL} for an absent
+of the rule that decided, \code{raw(0)} for an effective-empty Disallow, or \code{NULL}
+for an absent
 rule); it is populated for rows the Yandex, Bing and \code{rfc9309} matchers
 evaluate, and \code{NULL} elsewhere. The
 vendored-matcher identity is published as
@@ -203,7 +206,8 @@ Under \code{"rfc3986"}, the default, the URL is split the RFC 3986 way and
 rebuilt as scheme, \verb{//}, host and port, the path with its dot segments
 removed (section 5.2.4), and the query: userinfo is left out, so that
 Google's matcher doesn't read \verb{https://u;v@host/x} from its \verb{;}, and the
-fragment is dropped. Only the literal segments \code{.} and \code{..} are removed; no byte is
+fragment is dropped. Only the literal segments \code{.} and \code{..} are removed; no
+byte is
 percent-encoded, decoded or case-folded, so \verb{/\%2e\%2e/} is kept. A URL that
 is not a valid RFC 3986 URI (a raw space, a byte outside ASCII, a
 backslash, another character RFC 3986 excludes, or a \verb{\%} without two hex
@@ -257,7 +261,8 @@ Under \code{"rfc3986"} the \code{"whatwg"} form is computed only for those rows;
 under \code{"whatwg"} it is the URL the matcher reads, so it is computed for
 every non-empty row. Under \code{"none"} the flag is never computed: a decided
 row is \code{NA}, with \code{disagreement_clients}
-\verb{not compared under url_normalization = "none"}. It is \code{TRUE} when the two differ and
+\verb{not compared under url_normalization = "none"}. It is \code{TRUE} when the two
+differ and
 are decided differently, or when \code{"whatwg"} cannot parse the URL, and
 \code{FALSE} otherwise. Any other row (an \code{NA} or empty URL, an empty token,
 \code{capability_unavailable}, a policy decision, a token or target the
@@ -482,7 +487,8 @@ still reads the bytes as Google's C++ does.
 Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 \code{url_context} tool. Only which group it obeys was measured, in our live
 tests (2026-12-08 to 2026-12-10 on the Gemini app, \code{gemini.google.com} and
-the API, and 2026-11-20 on the API): it obeys a \code{Google-Extended} group, else \code{*},
+the API, and 2026-11-20 on the API): it obeys a \code{Google-Extended} group, else
+\code{*},
 and not a group naming only other vendors' agents (OAI-SearchBot and
 Claude-User). On the API only, the \code{Google-Extended} token matched whole
 and ASCII case-insensitively, and a lone group naming itself,
@@ -501,7 +507,8 @@ measured: it has no URL steps, so the URL is read as given, and
 for disagreement (\verb{not compared under the gemini reader}); it reads
 Google's 512,000-byte window, labeled as Google's, and only the google
 2xx status cells. Another token under it is read with its own group,
-else \code{*} (\code{application_choice}). The fetcher requests the page before refusing it, and its verdict
+else \code{*} (\code{application_choice}). The fetcher requests the page before
+refusing it, and its verdict
 comes from a stored copy or a later check (inferred: no robots.txt read
 came near the asks); neither is modeled.
 }

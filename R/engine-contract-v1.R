@@ -1468,8 +1468,8 @@ agent_preset_behaviors_v1 <- function() {
         "`/d/` refused 2 of 2, `/ok/` fetched 2 of 2",
         "(one Responses API session, not a probe matrix; not run on",
         "chatgpt.com, where the test host no longer resolved): modeled, its",
-        "rule lines are read as Google's parser reads them and the `html` content",
-        "flag changes no decision"
+        "rule lines are read as Google's parser reads them and the `html`",
+        "content flag changes no decision"
       )
     ),
     row(
@@ -1720,8 +1720,8 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "the Gemini app and gemini.google.com agree with the API on the",
         "`Google-Extended`, `*` and other-vendor cells but have no complete",
-        "probe matrix: the lone-group and lower-case cells and the change delay",
-        "were not asked there; the mobile app is unmeasured, since on",
+        "probe matrix: the lone-group and lower-case cells and the change",
+        "delay were not asked there; the mobile app is unmeasured, since on",
         "2026-12-10 it fetched none of the disallowed pages it was asked for;",
         "on 2026-11-16 the app fetched as `Google` and",
         "neither a `Google-Extended` nor a `*` Disallow stopped it, which had",
@@ -2592,7 +2592,8 @@ engine_policy_table_v1 <- function() {
 #' [robots_evaluate_url_v1()]. It fetches and matches nothing.
 #'
 #' @return A named list of class `robots_engine_contract_v1`:
-#' * `contract_id`, `schema_revision`: the contract and its revision, a date with
+#' * `contract_id`, `schema_revision`: the contract and its revision, a date
+#'   with
 #'   a number. A program that keeps results can store it with them: results of
 #'   another revision can have other columns, values or answers.
 #' * `policy_revisions`, `matcher_revisions`, `matcher_availability`: the
@@ -2642,7 +2643,8 @@ engine_policy_table_v1 <- function() {
 #'   server, one row per `category` and `ruleset`, with what that rests on
 #'   (`policy_provenance`) and where it is written down (`policy_source`).
 #' * `redirect_limits`: how many redirects the engine of each ruleset, and each
-#'   AI reader, is taken to follow (`redirects_followed`, `NA` for no maximum), with its
+#'   AI reader, is taken to follow (`redirects_followed`, `NA` for no maximum),
+#'   with its
 #'   `provenance` and `source`.
 #' * `sibling_versions`: the versions of related packages that this contract
 #'   works with.
@@ -4479,7 +4481,8 @@ NULL
 #' @section Google's crawlers:
 #' Under the `google` ruleset with the `google` backend, the result is also a
 #' crawler-aware layer above the matcher for the Google crawler tokens
-#' published as `matcher_capability$google$crawler_tokens`. A crawler that Google's common-crawlers page lists with a
+#' published as `matcher_capability$google$crawler_tokens`. A crawler that
+#' Google's common-crawlers page lists with a
 #' parent token (`Googlebot-Image`, `Googlebot-Video`, `Googlebot-News`,
 #' `Google-InspectionTool` and `Google-CloudVertexBot` list `Googlebot`;
 #' `GoogleOther-Image` and `GoogleOther-Video` list `GoogleOther`) obeys the
@@ -4526,11 +4529,13 @@ NULL
 #' Yandex row reports `matcher_status = "not_evaluated"` with
 #' `reason = "unsupported_product_token"`
 #' (`error_class = "robots_unsupported_product_token"`; no token gets
-#' there today, as one it would refuse is refused before) or `reason = "invalid_request_target"`
+#' there today, as one it would refuse is refused before) or
+#' `reason = "invalid_request_target"`
 #' (`error_class = "robots_invalid_request_target"`) at
 #' `error_stage = "input"`. The
 #' `matched_rule_value_raw` list column has one element per row (the exact bytes
-#' of the rule that decided, `raw(0)` for an effective-empty Disallow, or `NULL` for an absent
+#' of the rule that decided, `raw(0)` for an effective-empty Disallow, or `NULL`
+#' for an absent
 #' rule); it is populated for rows the Yandex, Bing and `rfc9309` matchers
 #' evaluate, and `NULL` elsewhere. The
 #' vendored-matcher identity is published as
@@ -4573,7 +4578,8 @@ NULL
 #' rebuilt as scheme, `//`, host and port, the path with its dot segments
 #' removed (section 5.2.4), and the query: userinfo is left out, so that
 #' Google's matcher doesn't read `https://u;v@host/x` from its `;`, and the
-#' fragment is dropped. Only the literal segments `.` and `..` are removed; no byte is
+#' fragment is dropped. Only the literal segments `.` and `..` are removed; no
+#' byte is
 #' percent-encoded, decoded or case-folded, so `/%2e%2e/` is kept. A URL that
 #' is not a valid RFC 3986 URI (a raw space, a byte outside ASCII, a
 #' backslash, another character RFC 3986 excludes, or a `%` without two hex
@@ -4625,7 +4631,8 @@ NULL
 #' under `"whatwg"` it is the URL the matcher reads, so it is computed for
 #' every non-empty row. Under `"none"` the flag is never computed: a decided
 #' row is `NA`, with `disagreement_clients`
-#' `not compared under url_normalization = "none"`. It is `TRUE` when the two differ and
+#' `not compared under url_normalization = "none"`. It is `TRUE` when the two
+#' differ and
 #' are decided differently, or when `"whatwg"` cannot parse the URL, and
 #' `FALSE` otherwise. Any other row (an `NA` or empty URL, an empty token,
 #' `capability_unavailable`, a policy decision, a token or target the
@@ -4853,7 +4860,8 @@ NULL
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
 #' `url_context` tool. Only which group it obeys was measured, in our live
 #' tests (2026-12-08 to 2026-12-10 on the Gemini app, `gemini.google.com` and
-#' the API, and 2026-11-20 on the API): it obeys a `Google-Extended` group, else `*`,
+#' the API, and 2026-11-20 on the API): it obeys a `Google-Extended` group, else
+#' `*`,
 #' and not a group naming only other vendors' agents (OAI-SearchBot and
 #' Claude-User). On the API only, the `Google-Extended` token matched whole
 #' and ASCII case-insensitively, and a lone group naming itself,
@@ -4872,7 +4880,8 @@ NULL
 #' for disagreement (`not compared under the gemini reader`); it reads
 #' Google's 512,000-byte window, labeled as Google's, and only the google
 #' 2xx status cells. Another token under it is read with its own group,
-#' else `*` (`application_choice`). The fetcher requests the page before refusing it, and its verdict
+#' else `*` (`application_choice`). The fetcher requests the page before
+#' refusing it, and its verdict
 #' comes from a stored copy or a later check (inferred: no robots.txt read
 #' came near the asks); neither is modeled.
 #'
@@ -5036,7 +5045,8 @@ NULL
 #'
 #' @section A crawler that no group names:
 #' The catch-all group of a robots.txt file is `User-agent: *`.
-#' `catch_all = TRUE` asks what a crawler may do when no group in the file names it. The `*` groups decide,
+#' `catch_all = TRUE` asks what a crawler may do when no group in the file names
+#' it. The `*` groups decide,
 #' and without one the file's rules allow everything. The engine's size limit
 #' and its answer to a failed fetch still apply. Leave
 #' `robots_product_token` out, or `NULL`. A group that the engine reads as
@@ -5300,7 +5310,8 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' result is not a claim of compatibility with the named crawler.
 #'
 #' A row whose token is outside the RFC 9309 identifier rule is refused as
-#' input on every backend, as in [robots_evaluate_text_v1()], before any fetch: no
+#' input on every backend, as in [robots_evaluate_text_v1()], before any fetch:
+#' no
 #' request is made for it, its `source_id` is `NA`, an origin no valid row
 #' shares is not fetched at all, and an origin whose `/robots.txt` would
 #' answer 404 does not turn it into `allow_all`. A valid row on the same
@@ -5561,7 +5572,8 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 #' match that token as given and answer.
 #'
 #' The `reader`, `group_selection`, `group_selection_provenance`,
-#' `group_selection_source` and `group_note` columns are not carried over either. Rows built under
+#' `group_selection_source` and `group_note` columns are not carried over
+#' either. Rows built under
 #' `reader = "google"`, `"chatgpt"`, `"claude"` or `"gemini"` are `google` /
 #' `google` rows and convert; rows of the `bing`, `yandex` and `rfc9309` readers
 #' are refused, as every other ruleset or backend is.

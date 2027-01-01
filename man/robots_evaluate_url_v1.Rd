@@ -171,7 +171,8 @@ as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}; for any
 result is not a claim of compatibility with the named crawler.
 
 A row whose token is outside the RFC 9309 identifier rule is refused as
-input on every backend, as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, before any fetch: no
+input on every backend, as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, before any fetch:
+no
 request is made for it, its \code{source_id} is \code{NA}, an origin no valid row
 shares is not fetched at all, and an origin whose \verb{/robots.txt} would
 answer 404 does not turn it into \code{allow_all}. A valid row on the same

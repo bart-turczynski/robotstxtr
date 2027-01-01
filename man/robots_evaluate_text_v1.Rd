@@ -162,7 +162,8 @@ repository, \url{https://gitlab.com/bart-turczynski/robotstxtr}.
 \section{A crawler that no group names}{
 
 The catch-all group of a robots.txt file is \verb{User-agent: *}.
-\code{catch_all = TRUE} asks what a crawler may do when no group in the file names it. The \code{*} groups decide,
+\code{catch_all = TRUE} asks what a crawler may do when no group in the file names
+it. The \code{*} groups decide,
 and without one the file's rules allow everything. The engine's size limit
 and its answer to a failed fetch still apply. Leave
 \code{robots_product_token} out, or \code{NULL}. A group that the engine reads as
