@@ -21,9 +21,8 @@ the \code{sitemapr} package's job. \code{body_truncated}, \code{sitemap_cross_si
 the codes starting \code{acquisition_} or \code{redirect_} come only from
 \code{\link[=robots_validate_url]{robots_validate_url()}}; a \code{redirect_} row follows the body's own rows.
 
-\tabular{lll}{
-\strong{Code} \tab \strong{Severity} \tab \strong{Meaning} \cr
-\code{compressed_body} \tab error \tab
+\describe{
+\item{\code{compressed_body} (error)}{
 The body starts with a compression signature: gzip (\code{1f 8b}),
 Zstandard (\code{28 b5 2f fd}), or a zlib header (\code{78} then
 \code{01}, \code{5e}, \code{9c} or \code{da}) whose second byte and
@@ -44,22 +43,22 @@ lines: this row replaces every line, group and rule check,
 \code{active_line_count} and \code{malformed_lines} are 0; on a body
 cut at \code{max_bytes}, the byte facts describe the stored bytes as
 cut, no partial line dropped. Decode the body first; the body is not
-decompressed, and raw deflate and brotli bodies are not detected. \cr
-\code{byte_order_mark} \tab warning \tab
+decompressed, and raw deflate and brotli bodies are not detected.}
+\item{\code{byte_order_mark} (warning)}{
 The document starts with a UTF-8 byte-order mark. The parser skips it;
 the message says Bing Webmaster Tools' tester read it as part of line
 1, and names the directive there that the tester lost, if any. Where
 the file without the mark would have more lines inside the first
 512,000 bytes, all that is read as Google and Bing, the message says so
-and leaves open what those lines change. \cr
-\code{misplaced_byte_order_mark} \tab warning \tab
+and leaves open what those lines change.}
+\item{\code{misplaced_byte_order_mark} (warning)}{
 A UTF-8 byte-order mark after the start of the file begins a line, so
 the parser reads it as part of the key and ignores that line's
 directive. A hidden User-agent line starts no group: the lines after
-it stay with the group before it until the next User-agent line. \cr
-\code{nul_byte} \tab error \tab
-A line holds NUL bytes, which can truncate parsing. \cr
-\code{invalid_utf8} \tab error \tab
+it stay with the group before it until the next User-agent line.}
+\item{\code{nul_byte} (error)}{
+A line holds NUL bytes, which can truncate parsing.}
+\item{\code{invalid_utf8} (error)}{
 A line holds bytes that are not well-formed UTF-8 before the line's
 first \code{#}. A NUL byte counts as a character of its own, so a
 NUL inside a multi-byte sequence breaks it. When every bad byte lies
@@ -69,16 +68,16 @@ bad bytes sit in the value Google's parser reads of an Allow or
 Disallow in a group, led by \code{/} or \code{*}, the message gives
 the percent-escaped value Google's matcher compares, and says that
 the package's Bing, Yandex and RFC 9309 matchers do not match URLs
-written that way. \cr
-\code{invalid_utf8_comment} \tab warning \tab
+written that way.}
+\item{\code{invalid_utf8_comment} (warning)}{
 A line's bytes that are not well-formed UTF-8 all sit in its comment,
 after the first \code{#}; no rule changes for Google, Bing or Yandex.
 The package's RFC 9309 matcher skips the line, which the message says
 where the line holds a rule or a name. A \code{#} after a NUL
 counts: the package's Bing and Yandex matchers read past the NUL, and
 Google's matcher reads nothing after it, which the message then
-says. \cr
-\code{bing_rule_inert_unicode} \tab warning \tab
+says.}
+\item{\code{bing_rule_inert_unicode} (warning)}{
 A well-formed UTF-8 Allow or Disallow value holds a character in
 the package's Bing backend's adopted inert set: U+0081, U+008D,
 U+008F, U+0090, U+009D, U+00A0--U+00FF, U+0110, U+0301, U+0304,
@@ -98,8 +97,8 @@ where Bingbot or AdIdxBot
 obeys it, in a group that crawler follows; the message names it),
 comment boundaries and full physical lines; values with malformed
 UTF-8 keep their existing encoding diagnostics. No automatic
-percent-encoding repair is recommended. \cr
-\code{bing_rule_raw_non_ascii} \tab warning \tab
+percent-encoding repair is recommended.}
+\item{\code{bing_rule_raw_non_ascii} (warning)}{
 A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 \code{*}, without a NUL, holds a raw non-ASCII character and none
 from \code{bing_rule_inert_unicode}'s set, in a group Bingbot or
@@ -117,8 +116,8 @@ character, invisible or formatting character, trailing space or
 separator, or possible mojibake, it asks you to check the intended
 URL before changing the rule instead. Reads Bing's field
 names, with the misspellings and lines without a colon its crawlers
-obey. \cr
-\code{yandex_rule_inert_unicode} \tab warning \tab
+obey.}
+\item{\code{yandex_rule_inert_unicode} (warning)}{
 A well-formed UTF-8 Allow or Disallow value led by \code{/} or
 \code{*} holds a raw non-ASCII character. The package's Yandex
 backend matches such a rule to no URL. Names each character's code
@@ -131,42 +130,42 @@ Cyrillic letters, U+00E9, U+0301 or U+1F600; other characters, Allow
 and wildcard forms are inferred. This is not verified crawler
 behavior. Reads Yandex's field names, comment boundaries and full
 physical lines; values with malformed UTF-8 keep their existing
-encoding diagnostics. \cr
-\code{malformed_line} \tab error \tab
-An active line is not a key-value directive. \cr
-\code{line_too_long} \tab error \tab
-A line exceeds the parser's 16,663-byte buffer and is truncated. \cr
-\code{accepted_missing_colon} \tab warning \tab
+encoding diagnostics.}
+\item{\code{malformed_line} (error)}{
+An active line is not a key-value directive.}
+\item{\code{line_too_long} (error)}{
+A line exceeds the parser's 16,663-byte buffer and is truncated.}
+\item{\code{accepted_missing_colon} (warning)}{
 A directive without a colon that Google's parser accepts. For a rule
 or User-agent line in a file of at most 512,000 bytes, the warning
 says which readers recognize it as such and which do not. A reader
-that refuses the file is left out. \cr
-\code{accepted_directive_typo} \tab warning \tab
+that refuses the file is left out.}
+\item{\code{accepted_directive_typo} (warning)}{
 A spelling that Google's parser accepts. For rules and User-agent
 lines, the same check applies as for a missing colon. When both
-warnings apply, only the first reports the comparison. \cr
-\code{accepted_directive_prefix} \tab warning \tab
+warnings apply, only the first reports the comparison.}
+\item{\code{accepted_directive_prefix} (warning)}{
 A key such as \code{DisallowAITraining} or \code{User-agents} that
 only starts with \code{allow}, \code{disallow} or \code{user-agent},
 which the parser reads as that directive. A Disallow key gets one of
-the next three codes instead where what it does on Google is known. \cr
-\code{accepted_directive_prefix_live} \tab warning \tab
+the next three codes instead where what it does on Google is known.}
+\item{\code{accepted_directive_prefix_live} (warning)}{
 A key read as \code{Disallow} by prefix, such as
-\code{DisallowAITraining: /}, whose rule Google applies now. \cr
-\code{accepted_directive_prefix_canceled} \tab warning \tab
+\code{DisallowAITraining: /}, whose rule Google applies now.}
+\item{\code{accepted_directive_prefix_canceled} (warning)}{
 Such a key whose rule only an identical Allow cancels: without that
-Allow, the line would block. \cr
-\code{accepted_directive_prefix_redundant} \tab info \tab
+Allow, the line would block.}
+\item{\code{accepted_directive_prefix_redundant} (info)}{
 Such a key whose rule a \code{Disallow} line (or a typo of one),
 before or after it, or an earlier such key already gives the same
-crawlers. \cr
-\code{unsupported_directive} \tab warning \tab
-A known directive this profile ignores, such as \code{crawl-delay}. \cr
-\code{content_signal_directive} \tab warning \tab
+crawlers.}
+\item{\code{unsupported_directive} (warning)}{
+A known directive this profile ignores, such as \code{crawl-delay}.}
+\item{\code{content_signal_directive} (warning)}{
 A \code{Content-Signal} line, from an expired Internet-Draft that no
 crawler operator documents honoring; it counts as an unsupported
-directive. \cr
-\code{rsl_license_directive} \tab info or warning \tab
+directive.}
+\item{\code{rsl_license_directive} (info or warning)}{
 A \code{License} line, the directive of Really Simple Licensing (RSL
 1.0 section 4.4) that points to licensing terms; it counts as an
 unsupported directive. The message says the line changes no crawl
@@ -178,8 +177,8 @@ ones, and a group of only empty User-agent lines reaches no crawler.
 A warning only when the value is not an absolute URI
 (RFC 3986 section 4.3); the value is read up to the line's first
 \code{#}, so it holds no fragment. \code{X-RSL} and other keys stay
-\code{unknown_directive}. \cr
-\code{unknown_directive} \tab warning \tab
+\code{unknown_directive}.}
+\item{\code{unknown_directive} (warning)}{
 A directive this profile does not recognize. A key that is valid
 UTF-8 and holds a look-alike character, as \code{user_agent_cut}
 lists them, names it and gives the ASCII spelling
@@ -207,10 +206,10 @@ or, for \code{User-agent}, the line starts no group, worded as for a
 near miss and ending the same way. One only before the colon of
 those four keys is no unknown key, as Google reads them by their
 start. A U+FEFF that starts the line is named by
-\code{misplaced_byte_order_mark}, and the key is read past it. \cr
-\code{empty_user_agent} \tab error \tab
-A User-agent line with an empty value. \cr
-\code{user_agent_cut} \tab warning or info \tab
+\code{misplaced_byte_order_mark}, and the key is read past it.}
+\item{\code{empty_user_agent} (error)}{
+A User-agent line with an empty value.}
+\item{\code{user_agent_cut} (warning or info)}{
 A User-agent value Google's matcher reads only up to its first
 character outside letters, \code{_} and \code{-}, such as
 \code{Foo Bot} or \code{Googlebot/2.1}; the message names the token
@@ -343,8 +342,8 @@ written, and a code that names a cut value adds a sentence pointing
 to this row; \code{duplicate_rule} names the token read. A line
 whose value holds a second directive key gets
 \code{directive_in_value} instead, and the sentence points there.
-A line past the first 512,000 bytes gets no such sentence. \cr
-\code{directive_in_value} \tab warning \tab
+A line past the first 512,000 bytes gets no such sentence.}
+\item{\code{directive_in_value} (warning)}{
 A User-agent, Allow, Disallow, Sitemap, Crawl-delay or Host value
 that holds a second directive key followed by a colon, as when a
 line break was lost (\code{User-agent: * Disallow: /private/}):
@@ -379,8 +378,8 @@ the rows that name crawlers (the wildcard codes,
 \code{empty_disallow_with_full_block}, \code{user_agent_joined_*},
 \code{ai_training_token_stacked} and the crawler lists of other rows)
 name it as no crawler; otherwise they name the token Google reads
-(\code{Foo} for \code{Foo Disallow: /x}). \cr
-\code{user_agent_near_miss} \tab warning or info \tab
+(\code{Foo} for \code{Foo Disallow: /x}).}
+\item{\code{user_agent_near_miss} (warning or info)}{
 A User-agent value that looks like a misspelling of a listed crawler
 (\code{Googlebot-Imag}, \code{ChatGPTUser}), so the group does not
 name that crawler. The list is the package's own, read from the
@@ -416,8 +415,8 @@ for ClaudeBot in a file that also names it with a version
 changes, where the corrected name would move a line into or out of the
 first 512,000 bytes, all that is read as Google and Bing.
 A cut value Google reads keeps its \code{user_agent_cut} row, and one
-holding a second directive key draws no row of this code. \cr
-\code{user_agent_product_name} \tab info \tab
+holding a second directive key draws no row of this code.}
+\item{\code{user_agent_product_name} (info)}{
 A User-agent value that is exactly \code{Claude}, in any ASCII case:
 Anthropic's product name, not a crawler's. The crawler is called
 \code{ClaudeBot}, and \code{Claude-User} and \code{Claude-SearchBot} are
@@ -429,8 +428,8 @@ says to keep the line. One row per group, on its first such line. No
 other product name is reported. A line holding a NUL byte before any
 comment does not get this row, and neither does one that
 gets \code{user_agent_near_miss}, which only a name in
-\code{extra_crawlers} can cause here. \cr
-\code{rule_without_user_agent} \tab error \tab
+\code{extra_crawlers} can cause here.}
+\item{\code{rule_without_user_agent} (error)}{
 An Allow or Disallow outside a group for Google, or one that some
 readers keep and others leave outside a group after an empty User-agent.
 For example, a Crawl-delay before the empty line ends the Yandex
@@ -443,44 +442,44 @@ a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
 suggests naming a crawler or deleting empty User-agent lines when
-a reader leaves the rule outside a group because of an empty line. \cr
-\code{allow_all_disallow} \tab info \tab
+a reader leaves the rule outside a group because of an empty line.}
+\item{\code{allow_all_disallow} (info)}{
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the
 message adds that those crawlers follow this group, merged with any
 other group naming them, and not the \code{User-agent: *} group
-when the file has one. \cr
-\code{empty_rule_value} \tab warning \tab
+when the file has one.}
+\item{\code{empty_rule_value} (warning)}{
 An empty Allow value, which the matcher ignores, or an empty Disallow
 value outside any group or on a line holding a NUL byte. When a NUL
 byte right after the colon hides the path, the message says that the
 first NUL ends the line, so the directive imposes no restriction and
-the text after the NUL is ignored. \cr
-\code{rule_missing_leading_slash} \tab warning \tab
+the text after the NUL is ignored.}
+\item{\code{rule_missing_leading_slash} (warning)}{
 A pattern not led by \code{/} or \code{*}; it never matches. A full
 \code{http} or \code{https} URL gets a message naming the path and
 query to write instead; under \code{\link[=robots_validate_url]{robots_validate_url()}} it also says
 when the URL's origin differs from the robots.txt origin, naming a
 non-ASCII host by its A-label (punycode). A value that reads as a path
 without its first \code{/}, such as \code{private/} or
-\code{index.php}, gets that path as a guess. \cr
-\code{rule_cut_by_comment} \tab warning \tab
+\code{index.php}, gets that path as a guess.}
+\item{\code{rule_cut_by_comment} (warning)}{
 A \code{#} with no space or tab before it starts a comment inside an
 Allow or Disallow value, cutting the rule at the \code{#}. A vertical
-tab or form feed before the \code{#} still counts as no space. \cr
-\code{rule_cut_by_nul} \tab warning \tab
+tab or form feed before the \code{#} still counts as no space.}
+\item{\code{rule_cut_by_nul} (warning)}{
 A NUL byte inside an Allow or Disallow value: Google's matcher ends
 the line at its first NUL, so the rule is cut there, while the
 package's Bing and Yandex matchers read the NUL as a byte of the rule,
 even one at the value's end. A NUL in a comment, which every engine
 ignores, right after the colon (\code{empty_rule_value}) or past the
-line buffer is not reported. \cr
-\code{rule_inner_dollar} \tab warning \tab
-A \code{$} before a pattern's end; it matches a literal \code{$}. \cr
-\code{rule_inner_whitespace} \tab warning \tab
+line buffer is not reported.}
+\item{\code{rule_inner_dollar} (warning)}{
+A \code{$} before a pattern's end; it matches a literal \code{$}.}
+\item{\code{rule_inner_whitespace} (warning)}{
 A pattern holds a space, tab, vertical tab or form feed; crawlers
-request URLs with it percent-encoded, so the rule never matches. \cr
-\code{rule_dot_segment} \tab warning \tab
+request URLs with it percent-encoded, so the rule never matches.}
+\item{\code{rule_dot_segment} (warning)}{
 A pattern holds a \code{.} or \code{..} path segment, after a
 \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
 URL parsers remove dot segments before requesting (RFC 3986 section
@@ -488,16 +487,16 @@ URL parsers remove dot segments before requesting (RFC 3986 section
 \code{url_normalization = "rfc3986"} removes the segment from the URL
 too. Not checked past a \code{?} or a \code{*}; an escaped
 \code{\%2E} is not a dot here; \code{rule_escaped_unreserved} notes a
-whole escaped segment instead. One per rule line. \cr
-\code{rule_control_character} \tab warning \tab
+whole escaped segment instead. One per rule line.}
+\item{\code{rule_control_character} (warning)}{
 A pattern holds an ASCII control byte, 0x01 to 0x08 or 0x0E to 0x1F.
 RFC 9309 section 2.2 excludes it from a path pattern and RFC 3986 bars
 it from a URL, so crawlers request it percent-encoded, and Google's
 matcher, which compares the pattern as written, matches no URL they
 send. NUL, tab, VT and FF have their own codes; DEL (0x7F) is allowed
 and gets none. One per rule line; a byte the parser never reads, such
-as one after a NUL or in a comment, is not reported. \cr
-\code{rule_unencoded_character} \tab warning \tab
+as one after a NUL or in a comment, is not reported.}
+\item{\code{rule_unencoded_character} (warning)}{
 A pattern holds a raw \code{\{}, \code{|} or \code{\}}. RFC 3986 bars
 them from a URI, so a client that encodes one sends \code{\%7B},
 \code{\%7C} or \code{\%7D}, which the matchers do not match: the
@@ -507,15 +506,15 @@ line, naming each byte with its escape. A value shaped like an unfilled
 \code{\{\{name\}\}} or \code{*|NAME|*} placeholder says so, naming the
 first one. A value written as a full URL gets its
 \code{rule_missing_leading_slash} row alone, which says it matches no
-URL. \cr
-\code{rule_escaped_unreserved} \tab warning \tab
+URL.}
+\item{\code{rule_escaped_unreserved} (warning)}{
 A pattern percent-escapes an unreserved character, such as \code{\%7E}
 for \code{~}. Google matches only the escape, never the character,
 though RFC 9309 section 2.2.2 decodes it. An escaped \code{\%2E} that is
 a whole path segment, bounded as \code{rule_dot_segment} bounds a
 literal dot, also gets a sentence on the URL parsers that remove it.
-One per rule line. \cr
-\code{rule_invalid_percent_escape} \tab warning \tab
+One per rule line.}
+\item{\code{rule_invalid_percent_escape} (warning)}{
 A pattern holds a \code{\%} that starts no two-hex-digit escape. The
 package's Google, Bing and Yandex matchers compare it as written, and
 a URL writes a literal \code{\%} as \code{\%25}, so the rule matches
@@ -542,8 +541,8 @@ Bing and Yandex matchers read the NUL as a byte of the rule. One per
 rule line, naming up to ten \code{\%} with the two bytes after each,
 quoted as
 written in the file; a control or non-ASCII byte, or a single quote,
-is shown by its hex code. \cr
-\code{rule_lowercase_escape} \tab warning \tab
+is shown by its hex code.}
+\item{\code{rule_lowercase_escape} (warning)}{
 A pattern holds a lower-case percent-escape, such as \code{\%3c}.
 Google upper-cases the escape in a pattern but not in the URL, so a URL
 written with it never matches the rule; Bing upper-cases it too, and
@@ -551,8 +550,8 @@ the package's Yandex matcher compares the pattern as written but
 upper-cases the URL's escapes, so there the rule matches no URL. One per
 rule line. A line whose group already has the rule in upper case gets
 \code{rule_lowercase_escape_twin} instead, and a line reported as
-\code{accepted_directive_prefix_redundant} gets neither. \cr
-\code{rule_lowercase_escape_twin} \tab info \tab
+\code{accepted_directive_prefix_redundant} gets neither.}
+\item{\code{rule_lowercase_escape_twin} (info)}{
 A pattern with a lower-case percent-escape whose own group has the
 same rule with the escape in upper case, as Shopify's default writes
 \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
@@ -562,17 +561,17 @@ pattern as written but upper-cases the URL's escapes, so there the line
 matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
 NUL byte, nor for or against a key such as \code{DisallowAITraining},
-whose own row says what it repeats. \cr
-\code{rule_replacement_character} \tab info \tab
+whose own row says what it repeats.}
+\item{\code{rule_replacement_character} (info)}{
 A pattern holds U+FFFD, the
 replacement character a decoder writes for bytes it could not read.
-One per rule line. \cr
-\code{rule_invisible_character} \tab info \tab
+One per rule line.}
+\item{\code{rule_invisible_character} (info)}{
 A pattern holds an
 invisible or formatting character, such as U+200B or U+2066. One per
 rule line, naming up to ten. One that ends a pattern led by \code{/}
-or \code{*} is left to \code{rule_trailing_invisible_character}. \cr
-\code{rule_trailing_invisible_character} \tab warning \tab
+or \code{*} is left to \code{rule_trailing_invisible_character}.}
+\item{\code{rule_trailing_invisible_character} (warning)}{
 A pattern that starts with \code{/} or \code{*} ends, after the ASCII
 whitespace the parser trims and before a final \code{$}, in an
 invisible, space or separator character as \code{user_agent_cut}
@@ -583,19 +582,19 @@ such a Disallow does not block \code{/private/x}. The message names
 each distinct such character once by code point and first byte, up
 to ten, and says that Bing and
 Yandex may read the rule differently. Not for a value that is not
-valid UTF-8 or that the line buffer cuts. \cr
-\code{rule_possible_mojibake} \tab info \tab
+valid UTF-8 or that the line buffer cuts.}
+\item{\code{rule_possible_mojibake} (info)}{
 A pattern holds two or
 more sequences that read like UTF-8 decoded as Latin-1 and encoded
-again. One per rule line, naming up to ten. \cr
-\code{empty_sitemap_value} \tab warning \tab
-A Sitemap line with an empty value. \cr
-\code{invalid_sitemap_url} \tab warning \tab
+again. One per rule line, naming up to ten.}
+\item{\code{empty_sitemap_value} (warning)}{
+A Sitemap line with an empty value.}
+\item{\code{invalid_sitemap_url} (warning)}{
 A Sitemap value that is not a valid absolute URL, or holds a space,
-tab or control byte. \cr
-\code{unsupported_sitemap_scheme} \tab warning \tab
-A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}. \cr
-\code{sitemap_internal_host} \tab warning \tab
+tab or control byte.}
+\item{\code{unsupported_sitemap_scheme} (warning)}{
+A Sitemap scheme other than \code{http}, \code{https} or \code{ftp}.}
+\item{\code{sitemap_internal_host} (warning)}{
 A valid Sitemap URL whose host is probably an internal one left in
 the file: a single-label host (not an IPv6 literal) or
 \code{localhost} or a name under it, which the public cannot reach,
@@ -604,8 +603,8 @@ included (its message says only a private or loopback one cannot be
 reached). Read on the host case-folded, its root dot dropped; other
 names of two or more labels, such as under \code{.internal},
 \code{.local} or \code{.lan}, are not flagged. A port alone never
-raises it; the message names an internal host's port. \cr
-\code{sitemap_cross_site} \tab info \tab
+raises it; the message names an internal host's port.}
+\item{\code{sitemap_cross_site} (info)}{
 A valid Sitemap URL on another registrable domain than the robots.txt
 URL as requested (the Public Suffix List, as for
 \code{redirect_cross_site}); another host of the same site, the scheme
@@ -615,15 +614,15 @@ site than \code{shop.example}). Hosting a sitemap elsewhere is
 allowed, but Google documents that a robots.txt reference lets it
 list only the referring site's URLs. Only from
 \code{\link[=robots_validate_url]{robots_validate_url()}}: supplied text has no robots.txt URL. Not on a
-line that has \code{sitemap_internal_host}. \cr
-\code{sitemap_escaped_whitespace} \tab info \tab
+line that has \code{sitemap_internal_host}.}
+\item{\code{sitemap_escaped_whitespace} (info)}{
 A valid Sitemap URL whose path, as written, holds an escaped space or
 other whitespace byte (\code{\%20}, \code{\%09} to \code{\%0D}, hex in
 either case); the message names the first. A valid URL, but unusual
 in a sitemap URL. The query, the fragment, \code{+},
 \code{\%2520} and \code{\%C2\%A0} are not read. Not on a line that has
-\code{sitemap_internal_host} or \code{sitemap_cross_site}. \cr
-\code{wildcard_disallows_not_inherited} \tab warning or info \tab
+\code{sitemap_internal_host} or \code{sitemap_cross_site}.}
+\item{\code{wildcard_disallows_not_inherited} (warning or info)}{
 A named User-agent group lacks \code{User-agent: *} Disallows that
 block a path its own rules allow, so its crawlers may crawl it: the
 group replaces \code{User-agent: *} for them instead of adding to it.
@@ -638,8 +637,8 @@ block, nor for
 or a crawler that always ignores robots.txt, says Google
 (\code{APIs-Google}, \code{Google-Safety}). Anchored on the group's
 first User-agent line. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{allow_reopens_wildcard_disallow} \tab warning or info \tab
+\code{max_bytes}.}
+\item{\code{allow_reopens_wildcard_disallow} (warning or info)}{
 An Allow in a named User-agent group reopens a path that
 \code{User-agent: *} disallows and the group's own Disallows block
 (\code{Disallow: /} with \code{Allow: /company}, where
@@ -652,8 +651,8 @@ the crawlers \code{wildcard_disallows_not_inherited} leaves out.
 Anchored on the group's first User-agent line. Past a fixed amount of
 work, as for \code{rule_slash_split}, a path for one of Yandex's or
 Bing's crawlers is not named and \code{rule_check_stopped} says so.
-Not reported for a body cut at \code{max_bytes}. \cr
-\code{wildcard_rules_not_inherited} \tab info \tab
+Not reported for a body cut at \code{max_bytes}.}
+\item{\code{wildcard_rules_not_inherited} (info)}{
 A named User-agent group lacks some \code{User-agent: *} rules, which
 its crawlers therefore do not obey; rules
 \code{wildcard_disallows_not_inherited} and
@@ -665,8 +664,8 @@ not for a crawler of Yandex where they also hold an empty
 remaining rules share one row, anchored on the earliest group's first
 User-agent line. Not reported for a body cut at \code{max_bytes}. On a
 body that is not valid UTF-8, which Claude-User reads with each invalid
-sequence as U+FFFD, none of these three codes names Claude-User. \cr
-\code{named_group_not_obeyed} \tab warning \tab
+sequence as U+FFFD, none of these three codes names Claude-User.}
+\item{\code{named_group_not_obeyed} (warning)}{
 A group names a crawler token whose reader obeys another group: a
 group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
 ChatGPT's page fetches follow only a group naming
@@ -680,8 +679,8 @@ are read as Google's matcher reads them, ignoring ASCII case; a
 User-agent line that ends past Google's 512,000 bytes is not counted. One
 per file, on the first such group's first \code{ChatGPT-User} line, with
 a count of the other such groups. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{wildcard_group_not_obeyed} \tab warning or info \tab
+\code{max_bytes}.}
+\item{\code{wildcard_group_not_obeyed} (warning or info)}{
 The \code{User-agent: *} groups hold a non-empty Disallow and no group
 names \code{OAI-SearchBot}, so they do not stop ChatGPT's page
 fetches (\code{ChatGPT-User}), which follow only such a group. A
@@ -697,8 +696,8 @@ group that names it; in a file that names \code{OAI-SearchBot} it says
 only that, as info. A User-agent line that ends past Google's 512,000
 bytes is not counted. One per file, on the \code{User-agent: *} line
 of the group holding the first such Disallow. Not reported for a body
-cut at \code{max_bytes}. \cr
-\code{agent_family_partial} \tab info \tab
+cut at \code{max_bytes}.}
+\item{\code{agent_family_partial} (info)}{
 The file names some of one vendor's AI crawler names and not the
 others, by the list of \code{\link{robots_ai_crawlers_v1}}. A line
 names a crawler when its whole value is the name, in upper or lower
@@ -711,8 +710,8 @@ own name; where a group names \code{Google-Extended}, the row on
 Google's names says that this group also binds it. It is no advice to
 add a name. A User-agent line that ends past Google's 512,000 bytes is
 not counted. One per vendor, on the first line naming one of its
-crawlers. Not reported for a body cut at \code{max_bytes}. \cr
-\code{query_slash_encoded} \tab warning \tab
+crawlers. Not reported for a body cut at \code{max_bytes}.}
+\item{\code{query_slash_encoded} (warning)}{
 A Disallow whose query, the pattern text after its first written
 \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
 that applies to Claude-User: a group naming it when any group does,
@@ -731,40 +730,40 @@ on the first such Disallow, with a count of the other such lines. Not
 reported for a body cut at \code{max_bytes}, nor for a body that is
 not valid UTF-8, which Claude-User reads with each invalid sequence
 as U+FFFD (\code{reader = "claude"} of
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). \cr
-\code{ai_training_preference} \tab info \tab
+\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}).}
+\item{\code{ai_training_preference} (info)}{
 A User-agent line names the AI-training policy token
 \code{__usage_ai-training}; the message lists its group's own rules.
-One per group, on its first such line. \cr
-\code{ai_training_token_near_miss} \tab warning \tab
+One per group, on its first such line.}
+\item{\code{ai_training_token_near_miss} (warning)}{
 A User-agent value close to the policy token that does not match it
 exactly, such as \code{__usage_ai_training} or
-\code{__usage_ai-training/1.0}. \cr
-\code{ai_training_group_extra_line} \tab warning \tab
+\code{__usage_ai-training/1.0}.}
+\item{\code{ai_training_group_extra_line} (warning)}{
 A directive such as \code{Crawl-delay} in a group that names only the
 policy token, before its last rule or anywhere in the file's last
 group; file-level Sitemap, Host and \code{Clean-param} lines are left
 out.
-\cr
-\code{ai_training_token_stacked} \tab warning \tab
+}
+\item{\code{ai_training_token_stacked} (warning)}{
 A policy-token User-agent line (\code{__usage_}, or a near miss)
 shares a group with \code{User-agent: *}, or with a crawler or other
 policy token from which a directive line separates it, so the group's
-rules reach them too. \cr
-\code{user_agent_joined_across_directive} \tab warning \tab
+rules reach them too.}
+\item{\code{user_agent_joined_across_directive} (warning)}{
 A User-agent line joins the open group across a directive such as
 Sitemap or Crawl-delay, so that group's rules also reach the agents
 before it; the message names those agents, the rule lines, a full
 block, and where Bing and Yandex end the group, or that their reading
 of a line is untested (for a colon-less Disallow, with the similar line
 Bing's tester saw).
-Anchored on the joined line. \cr
-\code{user_agent_joined_across_blank} \tab info \tab
+Anchored on the joined line.}
+\item{\code{user_agent_joined_across_blank} (info)}{
 A User-agent line shares a group with the agents before it across
 blank or comment lines only: Google and Bing join them, Yandex ends
 the group at the first such line, but skips one with only a form feed
-or vertical tab. Anchored on the joined line. \cr
-\code{user_agent_repeated_group} \tab info or warning \tab
+or vertical tab. Anchored on the joined line.}
+\item{\code{user_agent_repeated_group} (info or warning)}{
 A crawler (or \code{*}) is named in a later group as well as an
 earlier one, so Google, Bing and Yandex merge the groups. Anchored on
 the later group's first line naming it; the message lists the earlier
@@ -772,8 +771,8 @@ lines. A warning where one of the groups has an Allow and another a
 Disallow with the same pattern, and the Disallow still binds another
 crawler: the Allow wins, and the message says for whom. A name on
 line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
-read that line as User-agent. \cr
-\code{user_agent_duplicate_in_group} \tab info \tab
+read that line as User-agent.}
+\item{\code{user_agent_duplicate_in_group} (info)}{
 A User-agent line repeats a name, in any case or \code{*}, already in
 its own group, which changes nothing (RFC 9309 section 2.2.1). Anchored
 on the repeated line; the message names the first line naming it and,
@@ -786,30 +785,30 @@ line 1 behind a UTF-8 byte-order mark is left out, as for
 \code{user_agent_repeated_group}. On a body that is not valid UTF-8,
 which Claude-User reads with each invalid sequence as U+FFFD and so may
 read a line fewer, neither this code nor
-\code{user_agent_repeated_group} reports a line naming Claude-User. \cr
-\code{user_agent_groups_same_rules} \tab info \tab
+\code{user_agent_repeated_group} reports a line naming Claude-User.}
+\item{\code{user_agent_groups_same_rules} (info)}{
 Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent
 lines could be stacked in one group (RFC 9309 section 2.2.1).
 Optional cleanup. Anchored on the first group's first line; the
 message names the other groups and the stacked group. Not reported
-for a body cut at \code{max_bytes}. \cr
-\code{empty_disallow_with_full_block} \tab warning \tab
+for a body cut at \code{max_bytes}.}
+\item{\code{empty_disallow_with_full_block} (warning)}{
 The rules one crawler follows hold an empty \code{Disallow:} and
 \code{Disallow: /}: Google and Bing block every path that no Allow
 opens, Yandex allows the paths no longer Disallow matches. Not
 reported beside an Allow of every path, such as \code{Allow: /}.
 Anchored on the full-block line. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{disallow_tied_by_allow} \tab warning \tab
+\code{max_bytes}.}
+\item{\code{disallow_tied_by_allow} (warning)}{
 A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
 Disallow line; the message names the Allow line. Not reported for a
 line with an \code{accepted_directive_prefix_canceled} or
 \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 work, shared with \code{duplicate_rule}, patterns get no row and
-\code{rule_check_stopped} says so. \cr
-\code{disallow_tied_for_some} \tab warning \tab
+\code{rule_check_stopped} says so.}
+\item{\code{disallow_tied_for_some} (warning)}{
 An Allow with the pattern of a Disallow cancels it for some readers
 only: the others do not apply the Allow, so they block what the first
 ones allow (\code{Allow /} with no colon before
@@ -819,8 +818,8 @@ and RFC 9309 matchers allow the path and which block it, and, where an
 edit is known to make them agree, that edit. Past a fixed amount of
 work, as for \code{rule_slash_split}, Allows are not checked and
 \code{rule_check_stopped} says so. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{allow_opens_for_some} \tab warning \tab
+\code{max_bytes}.}
+\item{\code{allow_opens_for_some} (warning)}{
 An Allow opens part of a Disallow with another pattern for some
 readers only: the others do not apply the Allow, so they block what
 the first ones allow (\code{Allow /ab} with no colon beside
@@ -828,8 +827,8 @@ the first ones allow (\code{Allow /ab} with no colon beside
 path, the Disallow line, which matchers allow the path and which block
 it, and the edit, as for \code{disallow_tied_for_some}, with the same
 limits. An Allow that gets a \code{disallow_tied_for_some} row does
-not get this one too. \cr
-\code{duplicate_rule} \tab info \tab
+not get this one too.}
+\item{\code{duplicate_rule} (info)}{
 An Allow or Disallow repeats an earlier rule of the same type and
 pattern for the same crawlers, so it has no effect. Anchored on the
 repeat; the message names the earlier line. When the groups share
@@ -837,8 +836,8 @@ the crawler only because Google's matcher cuts two written User-agent
 values to one token, the message says the repeat is Google's only and
 names the values, and that a matcher comparing the whole value keeps
 those groups apart. No other line is said to repeat a key such as
-\code{DisallowAITraining}, whose own row says what it repeats. \cr
-\code{rule_query_parameter_position} \tab info \tab
+\code{DisallowAITraining}, whose own row says what it repeats.}
+\item{\code{rule_query_parameter_position} (info)}{
 An Allow or Disallow pattern names a query parameter right after its
 first \code{?} (\code{/items/*?sort=}), so it may miss URLs where that
 parameter follows another one (\code{/items/x?a=1&sort=}). An
@@ -847,8 +846,8 @@ one such URL. Not reported when the same crawlers also have the rule
 with that \code{?} written \code{*&}, or written \code{&} when a
 \code{*} stands right before that \code{?} (\code{/*?sort=}, not
 \code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
-\cr
-\code{allow_end_anchor_query} \tab info \tab
+}
+\item{\code{allow_end_anchor_query} (info)}{
 An \code{Allow} for one path that ends in \code{$} (\code{Allow: /$})
 opens \code{/} but not \code{/?utm_source=x}, which the \code{Disallow}
 for the whole site still blocks. Reported only when that Allow decides
@@ -859,8 +858,8 @@ for any query (\code{Allow: /?}) does. One row per group of crawlers, on
 its first User-agent line, listing five Allows at most, then a count.
 Past a fixed amount of work, as for \code{rule_slash_split}, Allows get
 no row and \code{rule_check_stopped} says so. Not reported for a body
-cut at \code{max_bytes}. \cr
-\code{allow_index_opens_folder} \tab warning or info \tab
+cut at \code{max_bytes}.}
+\item{\code{allow_index_opens_folder} (warning or info)}{
 An \code{Allow} of an index page (\code{Allow: /d/index.html}) also opens
 its folder \code{/d/} for Google's matcher, and the package's Yandex or
 RFC 9309 matcher or Claude-User blocks that folder. A warning where the
@@ -875,8 +874,8 @@ readers, blocking Disallow and advice, those with a \code{*} apart, on
 the first such Allow, listing five at most, then a count. Past a fixed
 amount of work, as for \code{rule_slash_split}, Allows get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
-\code{max_bytes}, one over 512,000 bytes or one with a NUL. \cr
-\code{rule_query_parameter_valueless} \tab info \tab
+\code{max_bytes}, one over 512,000 bytes or one with a NUL.}
+\item{\code{rule_query_parameter_valueless} (info)}{
 A Disallow pattern ends in a query parameter and its \code{=}, with
 nothing after the \code{=} but \code{*} (\code{/*?s=},
 \code{/*?s=*}, \code{/*&s=}), so it blocks the parameter with a value
@@ -894,16 +893,16 @@ URLs and suggests no rewrite. A line can also get
 rows stand. Past a fixed amount of work, as for
 \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{rule_query_crawl_not_index} \tab info \tab
+\code{max_bytes}.}
+\item{\code{rule_query_crawl_not_index} (info)}{
 A Disallow pattern holds \code{?}, \code{=} or \code{&}, so it may
 target URL parameters. The note says robots.txt controls crawling,
 not indexing: a blocked URL may still be indexed without its content,
 a page-level noindex works only on a page the crawler may fetch, and
 \code{rel=canonical} consolidates rather than excludes. One row per
 file, on the first such line, listing five lines at most, then a
-count. A heuristic on the pattern text. \cr
-\code{rule_star_led_pattern} \tab info \tab
+count. A heuristic on the pattern text.}
+\item{\code{rule_star_led_pattern} (info)}{
 An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
     *UTF8-char-noctl} (section 2.2). Google's matcher lets a \code{*}
@@ -914,8 +913,8 @@ differently. Only rules of a group with a non-empty User-agent
 count. One row per file, on the first such line, listing five lines
 at most, then a count; it suggests no rewrite, since the added byte
 of a \code{/*} form can change which rule wins. A body cut at
-\code{max_bytes} is checked on the lines read. \cr
-\code{rule_wildcard_length_split} \tab warning \tab
+\code{max_bytes} is checked on the lines read.}
+\item{\code{rule_wildcard_length_split} (warning)}{
 An Allow and a Disallow of one group that Yandex's crawlers select
 decide a path one way for Google and Bing and the other for Yandex
 (\code{Allow: /} with \code{Disallow: /*} blocks \code{/} on Google
@@ -926,15 +925,15 @@ shows it, a path, and which of the package's Google, Bing, Yandex and
 RFC 9309 matchers allow it and which block it. Past a fixed amount of
 work, as for \code{rule_slash_split}, Disallows get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{rule_slash_pair} \tab info \tab
+\code{max_bytes}.}
+\item{\code{rule_slash_pair} (info)}{
 The same crawlers have a literal Allow or Disallow pattern both
 without and with a trailing \code{/} (\code{/notes} and
 \code{/notes/}). The bare pattern also matches every path the slash
 pattern matches, the bare URL and paths that go on without a
 \code{/}. Anchored on the later line; the message names the earlier
-one and calls neither redundant. \cr
-\code{rule_slash_split} \tab info or warning \tab
+one and calls neither redundant.}
+\item{\code{rule_slash_split} (info or warning)}{
 A crawler gets a different decision for the bare URL \code{P} than
 for the slash URL \code{P/} of a literal rule \code{P/}, which a
 server redirect between them makes matter. An Allow that opens
@@ -959,8 +958,8 @@ first Allow, or its row gets the sentence. On a file whose rules and
 crawlers would make the check costly, candidates past a fixed amount of
 work, linear in the file's rules, get no row, and
 \code{rule_check_stopped} says so. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{rule_end_anchor_query} \tab info \tab
+\code{max_bytes}.}
+\item{\code{rule_end_anchor_query} (info)}{
 A Disallow whose pattern ends in \code{$} and holds no \code{?}
 (\code{/x/edit$}) blocks its path but not the same path with a query
 added (\code{/x/edit?x=1}): the \code{$} ends the match at the end of
@@ -977,8 +976,8 @@ for any, before any note on the crawlers or a NUL.
 Past a fixed amount
 of work, as for \code{rule_slash_split}, candidates get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{allow_reopens_through_query} \tab warning \tab
+\code{max_bytes}.}
+\item{\code{allow_reopens_through_query} (warning)}{
 An Allow that opens with \code{*} or \code{/*} and then names a path
 (\code{*/x/}) also matches inside a query, so it allows
 \code{/c?q=/x/} while a Disallow blocks \code{/c}. Reported only when
@@ -994,8 +993,8 @@ their own that says so. A warning, as it reopens access the file
 tried to close, whatever its frequency.
 Past a fixed amount of work, as for \code{rule_slash_split}, Allows
 get no row and \code{rule_check_stopped} says so. Not reported for a
-body cut at \code{max_bytes}. \cr
-\code{rule_render_resource_blocked} \tab info \tab
+body cut at \code{max_bytes}.}
+\item{\code{rule_render_resource_blocked} (info)}{
 A Disallow whose pattern ends in a file type a page may load
 (\code{.js}, \code{.mjs}, \code{.cjs}, \code{.css}, \code{.json},
 \code{.wasm}) for every file of that type, such as \code{/*.js} or
@@ -1009,8 +1008,8 @@ with a file it blocks, then the lines of the other rules, four at
 most, then a count. Past a fixed amount of work, as for
 \code{rule_slash_split}, rules get no row and
 \code{rule_check_stopped} says so. Not reported for a body cut at
-\code{max_bytes}. \cr
-\code{rule_prefix_sibling} \tab info \tab
+\code{max_bytes}.}
+\item{\code{rule_prefix_sibling} (info)}{
 A literal rule with no trailing \code{/} or \code{$}
 (\code{Disallow: /feed}) also matches a longer path the same
 crawlers' rules list separately with the same type
@@ -1024,8 +1023,8 @@ count;
 a sibling listed for fewer crawlers names them. Past a
 fixed amount of work, as for \code{rule_slash_split}, rules get no
 row and \code{rule_check_stopped} says so. Not reported for a body
-cut at \code{max_bytes}. \cr
-\code{rule_check_stopped} \tab info \tab
+cut at \code{max_bytes}.}
+\item{\code{rule_check_stopped} (info)}{
 The file is too large for \code{disallow_tied_for_some} and
 \code{allow_opens_for_some} (one check), \code{duplicate_rule} and
 \code{disallow_tied_by_allow} (one check, which counts patterns),
@@ -1044,20 +1043,20 @@ skipped ones may have the same problem. At most one row per check,
 for the whole file (no line); each row's message says which check
 stopped by saying what that check looks for, and ends by naming
 \code{\link[=robots_validate_full]{robots_validate_full()}}, which
-checks them all. \cr
-\code{missing_user_agent} \tab error \tab
+checks them all.}
+\item{\code{missing_user_agent} (error)}{
 Allow or Disallow rules exist but no line names a non-empty
-User-agent. \cr
-\code{html_body} \tab warning \tab
+User-agent.}
+\item{\code{html_body} (warning)}{
 The body looks like an HTML page, not a robots.txt. The message counts
 the lines a robots.txt reader acts on and the other lines, which set
 no rule for any reader (blank and comment lines not counted) and are
 left out of the report unless \code{per_line = TRUE}. Such a line can
-still keep two User-agent groups apart. See "HTML bodies". \cr
-\code{html_body_active_line} \tab warning \tab
+still keep two User-agent groups apart. See "HTML bodies".}
+\item{\code{html_body_active_line} (warning)}{
 A line of an HTML body that at least one robots.txt reader acts on; the
-message names the readers and what they read the line as. \cr
-\code{xml_body} \tab warning \tab
+message names the readers and what they read the line as.}
+\item{\code{xml_body} (warning)}{
 The body starts with markup (\code{<}), such as XML, not a robots.txt;
 its lines are still read and reported one by one. A body that opens
 with a markup comment (\code{<!--}) is treated as a robots.txt that
@@ -1067,15 +1066,15 @@ sniffed. A body whose reads are binary (a NUL byte, or mostly invalid
 UTF-8, in those bytes) draws neither \code{xml_body} nor
 \code{json_body}; a body cut at \code{max_bytes} is also sniffed on its
 stored bytes: binary bytes in the cut-off part alone do not hide markup
-or JSON in the readable lines. \cr
-\code{json_body} \tab warning \tab
+or JSON in the readable lines.}
+\item{\code{json_body} (warning)}{
 The body looks like a JSON object or array, such as an API error, not a
 robots.txt; its lines are still read and reported one by one. Only the
 first 4,096 bytes are sniffed, and a binary read draws neither
 \code{json_body} nor \code{xml_body}, as described for \code{xml_body}.
 At most one of \code{html_body}, \code{xml_body} and \code{json_body} is
-reported per document, in that order of precedence. \cr
-\code{utf16_or_utf32_encoding} \tab warning \tab
+reported per document, in that order of precedence.}
+\item{\code{utf16_or_utf32_encoding} (warning)}{
 A raw or fetched body is UTF-16 or UTF-32, not UTF-8 (RFC 9309 section
 2.3): it starts with the byte-order mark of that encoding (a UTF-32
 mark is tested before the UTF-16 mark it starts with), or, with no
@@ -1084,13 +1083,13 @@ more of them one ASCII character each, and no byte but zero, printable
 ASCII, tab, carriage return or line feed. The message says which
 basis it is; the byte
 pattern is a heuristic and cannot know the intended encoding. Not
-reported for character input. \cr
-\code{no_rules} \tab info \tab
+reported for character input.}
+\item{\code{no_rules} (info)}{
 The parser read no Allow or Disallow rule, so the document restricts
 nothing; when NUL bytes hide rules, \code{rules_after_nul_removal} is
 reported instead.
-Not reported for a body cut at \code{max_bytes}. \cr
-\code{rules_after_nul_removal} \tab warning \tab
+Not reported for a body cut at \code{max_bytes}.}
+\item{\code{rules_after_nul_removal} (warning)}{
 The NUL bytes hide Allow or Disallow rules: with them removed, the
 body holds rules that the parser and Google's matcher, which both end
 a line at its first NUL, never read. When the parser read no rule,
@@ -1099,8 +1098,8 @@ re-saved as UTF-8; reported in place of \code{no_rules}. Otherwise
 only grouped rules (after a User-agent line) on lines the parser does
 not read as rules, or in a group the NUL changes, are counted; a value
 the NUL only shortens is not. Reported even for a body cut at
-\code{max_bytes}. \cr
-\code{file_over_size_limit} \tab warning \tab
+\code{max_bytes}.}
+\item{\code{file_over_size_limit} (warning)}{
 The file is longer than a crawler takes. Google reads its first 512,000
 bytes, and the message names the last line in them: the group and rule
 codes above read the lines up to there and no later one, also where they
@@ -1118,109 +1117,109 @@ above that size no row says what it may fetch. No
 \code{bing_rule_raw_non_ascii} or \code{rule_end_anchor_query} row says
 to add lines that could take the file past that size. One per file. Not
 reported for an HTML body in the default view, whose rows name the
-readers of each line. \cr
-\code{body_truncated} \tab warning \tab
+readers of each line.}
+\item{\code{body_truncated} (warning)}{
 The body exceeded \code{max_bytes}; only lines before the cut were read
 (beside \code{compressed_body}, none was, and the row says so). The
 message also names, in plain words, every check skipped on such a
 body because lines past the cut could change its result: the codes
-above marked as not reported for a body cut at \code{max_bytes}. \cr
-\code{acquisition_input_invalid} \tab error \tab
-An input URL could not be turned into a robots.txt origin. \cr
-\code{acquisition_missing} \tab info \tab
+above marked as not reported for a body cut at \code{max_bytes}.}
+\item{\code{acquisition_input_invalid} (error)}{
+An input URL could not be turned into a robots.txt origin.}
+\item{\code{acquisition_missing} (info)}{
 A 404 or 410: no robots.txt; what that means for crawling is in
-\code{message}. \cr
-\code{acquisition_http_4xx} \tab warning \tab
+\code{message}.}
+\item{\code{acquisition_http_4xx} (warning)}{
 Another 4xx; \code{message} names the status and what Google, Yandex
-and Bing may do. \cr
-\code{acquisition_http_429} \tab error \tab
+and Bing may do.}
+\item{\code{acquisition_http_429} (error)}{
 A 429 Too Many Requests, with each engine's reading in
-\code{message}. \cr
-\code{acquisition_http_5xx} \tab error \tab
-A 5xx, with each engine's reading in \code{message}. \cr
-\code{acquisition_http_protocol} \tab error \tab
-A 1xx or a status outside 100 to 599. \cr
-\code{acquisition_http_other_2xx} \tab info \tab
+\code{message}.}
+\item{\code{acquisition_http_5xx} (error)}{
+A 5xx, with each engine's reading in \code{message}.}
+\item{\code{acquisition_http_protocol} (error)}{
+A 1xx or a status outside 100 to 599.}
+\item{\code{acquisition_http_other_2xx} (info)}{
 A 2xx other than 200, such as 203 or 204; the body is still validated.
-\code{message} names how Google, Yandex and Bing read the status. \cr
-\code{acquisition_limit_exceeded} \tab error \tab
+\code{message} names how Google, Yandex and Bing read the status.}
+\item{\code{acquisition_limit_exceeded} (error)}{
 A body with a 3xx status, an unknown status, or a 2xx whose libcurl and
 status-line statuses disagree exceeded \code{max_bytes} and was refused
-whole. \cr
-\code{acquisition_partial_response} \tab error \tab
-A partial HTTP response was rejected. \cr
-\code{acquisition_redirect_over_budget} \tab error \tab
+whole.}
+\item{\code{acquisition_partial_response} (error)}{
+A partial HTTP response was rejected.}
+\item{\code{acquisition_redirect_over_budget} (error)}{
 The redirect chain went past \code{redirect_limit}, five by default,
 and the fetch stopped before testing the next target. \code{message}
 says which of Google, Yandex and Bing stops there and which could go
-on, unless the limit was under five. \cr
-\code{acquisition_redirect_no_location} \tab error \tab
-A 3xx named no target to follow; no engine documents what it does. \cr
-\code{acquisition_redirect_loop} \tab error \tab
+on, unless the limit was under five.}
+\item{\code{acquisition_redirect_no_location} (error)}{
+A 3xx named no target to follow; no engine documents what it does.}
+\item{\code{acquisition_redirect_loop} (error)}{
 A redirect led back to a URL already requested; no engine documents
-what it does. \cr
-\code{acquisition_redirect_empty_authority} \tab error \tab
+what it does.}
+\item{\code{acquisition_redirect_empty_authority} (error)}{
 A 3xx named a Location with an empty authority followed by a path,
 such as \code{https:///host/robots.txt}, which was not followed;
-Google was observed to crawl as if there were no robots.txt. \cr
-\code{acquisition_redirect_downgrade} \tab error \tab
+Google was observed to crawl as if there were no robots.txt.}
+\item{\code{acquisition_redirect_downgrade} (error)}{
 An \code{https} to \code{http} redirect was refused for safety, which
-no engine documents doing. \cr
-\code{acquisition_redirect_non_http} \tab error \tab
+no engine documents doing.}
+\item{\code{acquisition_redirect_non_http} (error)}{
 A redirect to a scheme other than \code{http} or \code{https} was
-refused for safety. \cr
-\code{redirect_past_engine_limit} \tab warning \tab
+refused for safety.}
+\item{\code{redirect_past_engine_limit} (warning)}{
 Under a \code{redirect_limit} above five, the fetch followed more than
 five redirects to this file. Google stops after five and reads the
 site as having no robots.txt; \code{message} says what is known of
-Yandex and Bing. \cr
-\code{redirect_other_path} \tab info \tab
+Yandex and Bing.}
+\item{\code{redirect_other_path} (info)}{
 The fetch redirected to another path on the same host, such as the
-home page; a warning when the page reached is HTML. \cr
-\code{redirect_same_site} \tab info \tab
+home page; a warning when the page reached is HTML.}
+\item{\code{redirect_same_site} (info)}{
 The fetch redirected to another host of the same registrable domain,
 such as \code{www} and the bare domain; a warning when the page
-reached is HTML. \cr
-\code{redirect_cross_site} \tab warning \tab
+reached is HTML.}
+\item{\code{redirect_cross_site} (warning)}{
 The fetch redirected to another registrable domain, whose file is
-applied to this host. \cr
-\code{redirect_downgrade_followed} \tab info \tab
+applied to this host.}
+\item{\code{redirect_downgrade_followed} (info)}{
 Under \code{safety_level = "crawler"}, the fetch followed an
 \code{https} to \code{http} redirect, so part of the redirect chain
-went over plain \code{http}; \code{message} names each such hop. \cr
-\code{content_type_malformed} \tab warning \tab
+went over plain \code{http}; \code{message} names each such hop.}
+\item{\code{content_type_malformed} (warning)}{
 The fetched response's \code{Content-Type} is not one
 \code{type/subtype} media type with \code{name=value} parameters (RFC
 9110 section 8.3.1), or holds a comma outside a quoted string, as
 repeated fields joined with \code{", "} do (the same media type sent
 twice gets advice to send one field). \code{raw_text} holds the
-header as received. A missing header gives no row. \cr
-\code{content_type_not_text_plain} \tab warning \tab
+header as received. A missing header gives no row.}
+\item{\code{content_type_not_text_plain} (warning)}{
 The fetched response's media type is not \code{text/plain} (RFC 9309
 section 2.3), compared ignoring ASCII case. The body is still read and
 validated (beside \code{compressed_body}, it was not, and the row says
-so); crawlers may still read it as a robots.txt. \cr
-\code{content_type_charset_unsupported} \tab warning \tab
+so); crawlers may still read it as a robots.txt.}
+\item{\code{content_type_charset_unsupported} (warning)}{
 The \code{Content-Type} declares a \code{charset} other than
 \code{utf-8} or \code{us-ascii} and its aliases (a nonstandard UTF-8
 label such as \code{utf8} included), an empty one, or two different
 ones. The body is read as UTF-8 regardless, without conversion (beside
-\code{compressed_body}, it was not read, and the row says so). \cr
-\code{content_type_charset_conflict} \tab warning \tab
+\code{compressed_body}, it was not read, and the row says so).}
+\item{\code{content_type_charset_conflict} (warning)}{
 The \code{Content-Type} declares \code{charset=us-ascii}, or one of its
 registered aliases such as \code{ascii}, over a body holding a byte of
 0x80 or above. Not reported for a UTF-16 or UTF-32 body, which
-\code{utf16_or_utf32_encoding} reports. \cr
-\code{acquisition_transport_failed} \tab error \tab
+\code{utf16_or_utf32_encoding} reports.}
+\item{\code{acquisition_transport_failed} (error)}{
 A timeout, TLS, network or malformed-response failure, with each
 engine's reading in
-\code{message}. \cr
-\code{acquisition_safety_refused} \tab error \tab
+\code{message}.}
+\item{\code{acquisition_safety_refused} (error)}{
 The guard refused the origin or a redirect target; \code{message}
-names the \code{safety_block_reason}. \cr
-\code{acquisition_failed} \tab error \tab
+names the \code{safety_block_reason}.}
+\item{\code{acquisition_failed} (error)}{
 Any other outcome that left no body; the reason is in
-\code{message}.
+\code{message}.}
 }
 }
 

@@ -69,7 +69,9 @@ host_gates:
 # each policy-source `design/<doc>#x` that R/ names has its `<a id="x">` in
 # that document (scripts/check-policy-anchors.R). Then the URL standard:
 # each rurl call in R/ that can name one does (scripts/check-url-standard.R).
-# Then every
+# Then the characters of
+# man/, since no machine here builds the PDF manual
+# (scripts/check-pdf-characters.R). Then every
 # declared URL: the gate's R CMD check runs with remote incoming, and
 # so its URL check, off; t2-ascran runs it with incoming on.
 cheap_gates:
@@ -87,6 +89,7 @@ cheap_gates:
   - Rscript tools/ci/security-audit/run.R security-allowlist
   - Rscript scripts/check-policy-anchors.R
   - Rscript scripts/check-url-standard.R
+  - Rscript scripts/check-pdf-characters.R
   - Rscript scripts/check-urls.R
 
 # The case-folding legs of test-r-encoding-locale.R switch LC_CTYPE

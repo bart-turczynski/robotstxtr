@@ -137,13 +137,14 @@ as RFC 3986 §3.2.2 requires an IDNA transform before lookup. Case, width
 and compatibility variants of a name therefore share one robots.txt origin
 (\code{BÜCHER.example} and \code{bücher.example} both give \code{xn--bcher-kva.example}),
 and ideographic full stops separate labels. The deviation characters \code{ß}
-and \code{ς} are kept, as IDNA2008 keeps them, rather than mapped as IDNA2003
-(RFC 3490) did. ZWJ and ZWNJ are kept only where UTS #46's \code{CONTEXTJ} rules
-allow them; anywhere else the host is invalid input. A host UTS #46
-rejects is invalid input, and so,
+and the Greek final sigma (U+03C2) are kept, as IDNA2008 keeps them, rather
+than mapped as IDNA2003 (RFC 3490) did. ZWJ and ZWNJ are kept only where
+UTS #46's \code{CONTEXTJ} rules allow them; anywhere else the host is
+invalid input. A host UTS #46 rejects is invalid input, and so,
 as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
 mapped host holding a URL delimiter, space or control character (a
-fullwidth \verb{／}, \verb{＠} or \verb{：} does not split the host). ASCII hosts are only
+fullwidth slash, U+FF0F, at sign, U+FF20, or colon, U+FF1A, does not split
+the host). ASCII hosts are only
 lower-cased. The URL itself is read as the WHATWG URL Standard reads it:
 a short or numeric IPv4 host such as \code{127.1} is the address it names
 (\verb{127.0.0.1}). A URL that reading and the raw string split apart is
