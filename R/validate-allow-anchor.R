@@ -31,7 +31,8 @@ allow_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   }
   read <- end_anchor_reads(as_one, at, written, budget, by = first)
   filler_pair_rows(groups, at, read, own, allow_anchor_claims,
-                   allow_anchor_message)
+                   allow_anchor_message,
+                   valueless = claude_valueless_ends(rules$value[at], "$"))
 }
 
 # The line of each of `rules`, but that of the first candidate of `at` for a

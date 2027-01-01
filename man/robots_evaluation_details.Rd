@@ -396,29 +396,100 @@ ChatGPT-User row says so in \code{group_note}. OpenAI itself says of it:
 apply" (\url{https://developers.openai.com/api/docs/bots}). It puts the
 hex digits of every \verb{\%HH} escape in the URL in upper case, which was
 seen in the request but, before matching, is inferred from one verdict;
-and it keeps a \code{/} in the
-query, which one case saw sent raw. \code{"claude"} is Claude-User
+it reads an escaped letter or digit and an escaped
+\verb{! $ & ' ( ) * , - : ; = @ _ ~} in the path as the plain
+character, and a \code{+} there as \verb{\%2B} (below); and it rebuilds the query
+(below), where it keeps a \code{/}. \code{"claude"} is Claude-User
 behind the Claude API \code{web_fetch} tool (\code{web_fetch_20260309}), not the
 ClaudeBot crawler: it selects its own group, else \code{*}, and, as edge logs
 show, puts \verb{\%HH} hex digits in upper case, encodes each \code{/} in the query as
-\verb{\%2F}, and strips one trailing \code{/} from a path other than \code{/} when the
+\verb{\%2F}, rebuilds the query (below),
+and strips one trailing \code{/} from a path other than \code{/} when the
 URL has no query or fragment, so \verb{Allow: /dir/index.html} with
 \verb{Disallow: /} disallows \verb{/dir/} for Claude-User and allows it for
-ChatGPT-User. Nothing in the URL is decoded, and a \verb{\%} without two hex
-digits is left as it is. So both readers read \verb{\%24} and \verb{\%2A} as Google's
-matcher does, as written. In a first live test, on one host on 31 December
-2026, both agents requested them as a plain \code{$} and \code{*}, and some pages were
-fetched or refused against these readers' answer; they don't model that
-yet. No other byte is changed: a raw space or byte
-outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
-excludes (\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a
-second \verb{#}, a \verb{\%} without two hex digits, an encoded \code{/} in the path
-(\verb{\%2f}, \verb{\%2e\%2e\%2f}, \verb{..\%2f}; only its hex digits change case), a
-literal or percent-encoded dot segment, a \verb{//} run, userinfo, and the
-trailing-slash cases not listed are read as given. Raw non-ASCII and
-spaces were observed escaped on 2026-11-29, and target dot resolution
-inferred, on both APIs: these steps remain unmodeled, and the note says
-\verb{measured but not modeled}. Other classes remain unmeasured.
+ChatGPT-User. It reads the same escapes in the path as the plain character,
+but for \verb{\%3B} (\verb{;}), and checks more than that form (below).
+
+Both readers read the escapes in a path as both agents were seen to on two
+test hosts (31 December 2026 and 1 January 2027):
+\itemize{
+\item \code{"chatgpt"} checks only the URL with the plain characters.
+\verb{Disallow: /a$b} stops \verb{/a\%24b} too, and \verb{Disallow: /a\%24b} stops neither
+\verb{/a\%24b} nor \verb{/a$b}.
+\item \code{"claude"} checks the URL with the plain characters and the URL with the
+escapes as written, and disallows it if either is blocked.
+\verb{Disallow: /a$b} stops \verb{/a\%24b} too, and \verb{Disallow: /a\%24b} stops \verb{/a\%24b}
+but not \verb{/a$b}.
+}
+
+For \code{"claude"}, \code{matcher_url}, \code{matched_line} and the rule are those of the
+form that decided. That is the plain one, also where both are blocked. Where
+only the URL as written is blocked, it is that one, and
+\code{url_preprocessing_note} says so.
+
+To close a page to both agents, write the rule with the plain character; for
+a \code{$} at its end, which means the end of the URL, write \verb{$*}. Two
+characters need two rules, one with the character and one with its escape:
+\code{+}, as ChatGPT-User asks for \verb{/a+b} as \verb{/a\%2Bb} and checks that, and \verb{;}, as
+Claude-User doesn't decode \verb{\%3B}.
+
+The check itself was seen for some of the characters. For the others it is
+inferred from the request (\code{behaviors}: \code{decode_path_escapes},
+\code{decode_path_semicolon}, \code{decode_path_unreserved}, \code{encode_path_plus} and
+\code{escapes_as_written}). What the check does with a \verb{\%2E} that makes no dot
+segment is not known: it is read as written, with a note.
+
+Both readers also rebuild a query from its parameters, as both agents were
+seen to on the same two dates, and compare only the rebuilt one:\tabular{lll}{
+   URL \tab \code{"claude"} \tab \code{"chatgpt"} \cr
+   \verb{/q?b=2&a=1} \tab \verb{/q?a=1&b=2} \tab \verb{/q?a=1&b=2} \cr
+   \verb{/q?x=2&x=1} \tab \verb{/q?x=2} \tab \verb{/q?x=1&x=2} \cr
+   \verb{/q?x=} \tab \verb{/q} \tab \verb{/q?x=} \cr
+   \verb{/q?flag} \tab \verb{/q} \tab \verb{/q?flag=} \cr
+   \verb{/q?x=a:b}, \verb{/q?x=a\%3Ab} \tab \verb{/q?x=a\%3Ab} \tab \verb{/q?x=a:b} \cr
+   \verb{/q?x=a/b} \tab \verb{/q?x=a\%2Fb} \tab \verb{/q?x=a/b} \cr
+   \verb{/q?x=a;b} \tab \verb{/q?x=a} \tab \verb{/q?x=a\%3Bb} \cr
+   \verb{/q?x=a\%20b} \tab \verb{/q?x=a+b} \tab \verb{/q?x=a+b} \cr
+}
+
+
+These were seen on 1 January 2027 alone, in the request:\tabular{lll}{
+   URL \tab \code{"claude"} \tab \code{"chatgpt"} \cr
+   \verb{/q?b_c=1&B=1&b=1} \tab \verb{/q?B=1&b=1&b_c=1} \tab \verb{/q?B=1&b=1&b_c=1} \cr
+   \verb{/q?f[c]=1} \tab \verb{/q?f\%5Bc\%5D=1} \tab not known \cr
+   \verb{/q?\%62=1} \tab \verb{/q?b=1} \tab \verb{/q?b=1} \cr
+   \verb{/q?u=a\%2Fb\%3Fc} \tab \verb{/q?u=a\%2Fb\%3Fc} \tab \verb{/q?u=a/b?c} \cr
+   \verb{/q?u=a=b} \tab \verb{/q?u=a\%3Db} \tab \verb{/q?u=a\%3Db} \cr
+   \verb{/q?x=50\%} \tab \verb{/q?x=50\%25} \tab \verb{/q?x=50\%25} \cr
+   \verb{/q?x=&x=2&&=4} \tab \verb{/q?x=2} \tab \verb{/q?=4&x=&x=2} \cr
+}
+
+
+\verb{,}, \code{$} and \code{*} go as \code{:} does. So at \verb{/q?x=a:b} and \verb{/q?x=a\%3Ab},
+\verb{Disallow: /q?x=a:b} doesn't stop Claude-User and \verb{Disallow: /q?x=a\%3Ab}
+doesn't stop ChatGPT-User, and \verb{Disallow: /q?x=1} stops neither at
+\verb{/q?x=1&a=1}. \verb{Disallow: /q?*x=1} closes that one too, and with it others,
+such as \verb{/q?max=1}.
+
+Not every query got an answer. Not known are a \verb{'} in a query for both
+agents, \verb{! ( ) [ ]} in one for ChatGPT-User, and what happens to a long one.
+A query with such a part, or with another one that was not measured, stays
+as it is but for the \code{/} above and the case of its escapes, and
+\code{url_preprocessing_note} says that the answer is approximate (\code{behaviors}:
+\code{query_parts_not_asked}).
+
+Apart from that, no other escape is decoded, and a \verb{\%} without two hex
+digits is left as it is. No other byte is changed: where the query is not
+rebuilt, and in the rest of the URL, a raw space or byte outside ASCII, a
+tab or other control byte, a backslash, a character RFC 3986 excludes
+(\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a second \verb{#},
+a \verb{\%} without two hex digits, an encoded \code{/} in the path (\verb{\%2f},
+\verb{\%2e\%2e\%2f}, \verb{..\%2f}; only its hex digits change case), a literal or
+percent-encoded dot segment, a \verb{//} run, userinfo, and the trailing-slash
+cases not listed are read as given. Raw non-ASCII and spaces were observed
+escaped on 2026-11-29, and target dot resolution inferred, on both APIs:
+these steps remain unmodeled, and the note says \verb{measured but not modeled}.
+Other classes remain unmeasured.
 \code{url_preprocessing_note} names these classes
 only, and a byte class not listed here gets no note
 (\verb{left as given, unmeasured for <reader>: ...}, the inputs joined by
@@ -454,7 +525,7 @@ each refused source, which adds that the refusal is assumed for a token
 other than Claude-User when one is refused. A body of exactly 500,000
 bytes reads its rules.
 The size is the body's bytes after the text encoding (see \code{robots_txt} in
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}), so a
+[robots_evaluate_text_v1()]), so a
 two-byte character counts
 twice. The gzip twins support counting decoded bytes (inferred,
 2026-12-07). Refusal for an encoded-only oversized gzip body was also
@@ -515,6 +586,10 @@ refusing it, and its verdict
 comes from a stored copy or a later check (inferred: no robots.txt read
 came near the asks). In one test, a new Disallow took effect between about
 2 minutes and 41 hours after the change. None of this is modeled.
+
+[ ]: R:\%20
+[\code{or}]: R:\%60\%20or\%20\%60
+[robots_evaluate_text_v1()]: R:robots_evaluate_text_v1()
 }
 
 \section{What a robots.txt over the limit does}{

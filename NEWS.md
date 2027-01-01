@@ -30,7 +30,7 @@
 
 * The v1 `bing` matcher reads misspelled keys such as `Dissallow`, rules without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
 
-* Like `google`, the v1 `bing` and `yandex` matchers end a line at a lone carriage return. Such files can now block a URL that 0.3.1 allowed.
+* The v1 `bing` and `yandex` matchers also end a line at a lone carriage return, as `google` does. Rules in such a file can now block a URL that 0.3.1 allowed.
 
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; the limit was 500,000.
 
@@ -102,6 +102,12 @@
 
 * `reader` in the v1 functions names a ruleset and matcher in one word: `"google"`, `"bing"`, `"yandex"`, `"rfc9309"`, or the AI user agents `"chatgpt"`, `"claude"` and `"gemini"`.
 
+* `reader = "claude"` and `"chatgpt"` decode escapes such as `%24` and `%2C` in a URL's path, as both agents were seen to. `Disallow: /a%24b` doesn't stop ChatGPT-User at `/a%24b` (#246).
+
+* Both readers also rebuild a URL's query as the agents do. `Disallow: /q?x=1` stops neither at `/q?x=1&a=1`. Where the result is not known, `url_preprocessing_note` calls the answer approximate (#251).
+
+* `vignette("introduction")` shows how Claude-User and ChatGPT-User change a URL before they check robots.txt (#256).
+
 * `catch_all = TRUE` in the v1 functions asks what a crawler may do when no group names it (#50).
 
 * `url_normalization` in the v1 functions chooses how a URL is read before matching: `"rfc3986"`, `"whatwg"` or `"none"`. `url_steps` (experimental) does so step by step.
@@ -119,8 +125,6 @@
 ## Matchers and results
 
 * The `rfc9309` matcher now answers. `rfc9309_basis` says whether RFC 9309 requires, recommends or leaves open each answer.
-
-* The `chatgpt` and `claude` readers read `%24` and `%2A` as Google does. In a first live test both fetchers turned them into `$` and `*`, so they can decide otherwise (#246).
 
 * The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.6.0. Both take any crawler name.
 
@@ -150,7 +154,7 @@
 
 * `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`; `"*"` is still an error there. It has two new columns and new values of `group_selection`. `token_policy` is now `recorded_profiles` there.
 
-* The contract's schema revision is `2027-01-01.1`; it was `2026-08-25.1`.
+* The contract's schema revision is `2027-01-01.2`; it was `2026-08-25.1`.
 
 ## Fetching
 
@@ -191,6 +195,8 @@
 * When a bare `User-agent:` follows a `*` group, the validator suggests checking Bingbot's reading before editing the file.
 
 * `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
+
+* For Claude-User, the validator checks a path with escapes such as `%24` both decoded and as written, as far as its work limit permits (#257).
 
 * The validator says what to write when one rule lists several paths, names who reads `Crawl-delay`, `Clean-param` and `Host`, and warns less about lines that do no harm (#267).
 

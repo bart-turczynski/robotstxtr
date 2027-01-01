@@ -393,9 +393,9 @@ NULL
 #'     that one line holds one name, what Google's matcher reads, and what
 #'     to write (no advice where a bare \code{User-agent:} follows a
 #'     \code{*} group). The report can lack rows, from any check, that go by the
-#'     names on such a line: most checks would take the whole value for one
-#'     crawler. Validate the file again once each name has a line of its
-#'     own.
+#'     names on such a line, or that count crawlers, also those of another
+#'     group: most checks would take the whole value for one crawler. Validate
+#'     the file again once each name has a line of its own.
 #'     A value that is valid UTF-8 and holds
 #'     a look-alike character, from a closed list of common ones (Unicode
 #'     hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -1075,7 +1075,9 @@ NULL
 #'     one such URL. Not reported when the same crawlers also have the rule
 #'     with that \code{?} written \code{*&}, or written \code{&} when a
 #'     \code{*} stands right before that \code{?} (\code{/*?sort=}, not
-#'     \code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
+#'     \code{/a*b?sort=}). Claude-User and ChatGPT-User sort a URL's
+#'     parameters first, so for them the rule can also miss a URL that has
+#'     the parameter first. Not reported for a body cut at \code{max_bytes}.
 #'}
 #'   \item{\code{allow_end_anchor_query} (info)}{
 #'     An \code{Allow} for one path that ends in \code{$} (\code{Allow: /$})
@@ -1634,6 +1636,14 @@ NULL
 #' very long file a check can end there, and its `rule_check_stopped` row says
 #' so.
 #'
+#' For Claude-User these checks and `allow_index_opens_folder` first try the
+#' plain form of a path, with escapes such as `%24` read as the characters
+#' they stand for. If that form is open, they also try the path as written.
+#' Like the `claude` reader, they treat the URL as blocked if either form is
+#' blocked. Near the work limit, some paths get only the plain check.
+#' To check one URL, use
+#' [robots_evaluate_text_v1()] with `reader = "claude"`.
+#'
 #' The `ai_training_` codes follow
 #' draft-kelley-aipref-training-preference-signal-00 (dated 2026-10-30), an
 #' Internet-Draft: a `User-agent: __usage_ai-training` group states an
@@ -2058,6 +2068,19 @@ NULL
 #' rule the package's Bing and Yandex matchers read still misses the URL.
 #' The message says only what the rule may miss, with its example, and
 #' suggests no rewrite.
+#'
+#' Claude-User and ChatGPT-User write a URL's query anew before they check it,
+#' and both sort the parameters (see [robots_evaluation_details]). So
+#' `Disallow: /page?x=1` stops neither at `/page?x=1&a=1`, while
+#' `Disallow: /page?*x=1` stops both there, and matches other URLs too, such as
+#' `/page?max=1`. And at `/page?x=a:b` and `/page?x=a%3Ab`,
+#' `Disallow: /page?x=a:b` doesn't stop Claude-User, nor
+#' `Disallow: /page?x=a%3Ab` ChatGPT-User; the two lines together stop both. No
+#' row says this, and the example of a `rule_query_parameter_position` row is
+#' the URL as written: `Disallow: /page?a=1` does stop both at
+#' `/page?b=2&a=1`, as they check `/page?a=1&b=2`. To know the answer for one
+#' URL, ask [robots_evaluate_text_v1()] with `reader = "claude"` or `"chatgpt"`.
+#'
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
 #' case, so a twin only Google's cut merge supplies keeps the row, as a
 #' matcher that compares the whole value, such as the package's Yandex
@@ -2231,7 +2254,10 @@ NULL
 #' for every crawler; a rule an Allow keeps open for some crawlers only
 #' stays in the pattern and gets its sentence even when it is not listed,
 #' five such sentences at most, then a count. A list of rules that all end
-#' in `?$` says that each blocks only the URL with an empty query. The
+#' in `?$` says that each blocks only the URL with an empty query. Claude-User
+#' checks a URL whose parameters all have no value (`/x?flag`) as the one
+#' without a query, `/x`, so `Disallow: /x?` does not stop it there; the row for
+#' a rule that ends in `?$` says so where the group names it. The
 #' package's tests add each line to the group and check on
 #' Google's matcher that every query URL the row shows becomes disallowed
 #' and that only URLs the added pattern matches change.
@@ -2244,7 +2270,9 @@ NULL
 #' part of the site (`Disallow: /search` with `Allow: /search$`) decides, there
 #' is no row, as the file then says on purpose what the note would say. A path
 #' with a `.` or `..` segment, or one no URL carries, is left out, as for
-#' `rule_end_anchor_query`.
+#' `rule_end_anchor_query`. For Claude-User the Allow opens the path with
+#' parameters that all have no value too (`/?flag`), as it checks that URL as
+#' the one without a query; the row says so where the group names it.
 #'
 #' `allow_index_opens_folder` reads an Allow whose last part starts with
 #' `index.htm`. Its folder is the value up to the last `/`, asked for as a path
@@ -5636,17 +5664,26 @@ user_agent_near_miss_compare <- function(raw_lines, bytes, line, value,
     who <- crawler[asked][of]
     path <- unlist(paths)
     url <- user_agent_near_miss_urls(path, crawlers[who])
+    written <- attr(url, "written")
     # A path is read once per crawler in the file as written.
     pair <- paste(who, path)
     once <- which(!duplicated(pair))
-    open <- user_agent_near_miss_ask(
-      kind, c(list(bytes), fixed), c(rep(1L, length(once)), of + 1L),
-      crawlers[who[c(once, seq_along(of))]],
-      c(view$token[who[once]],
-        vapply(crawlers[who], `[[`, "", "token")),
-      url[c(once, seq_along(of))],
-      fallback = view$token[who[c(once, seq_along(of))]]
-    )$allowed
+    at <- c(once, seq_along(of))
+    body <- c(rep(1L, length(once)), of + 1L)
+    token <- c(view$token[who[once]],
+               vapply(crawlers[who], `[[`, "", "token"))
+    allowed <- function(k, url) {
+      user_agent_near_miss_ask(
+        kind, c(list(bytes), fixed), body[k], crawlers[who[at[k]]], token[k],
+        url[at[k]], fallback = view$token[who[at[k]]]
+      )$allowed
+    }
+    open <- allowed(seq_along(at), url)
+    # A second URL is open only if it is allowed too.
+    again <- which(open & !is.na(written[at]))
+    if (length(again) > 0L) {
+      open[again] <- allowed(again, written)
+    }
     before <- open[seq_along(once)][match(pair, pair[once])]
     after <- open[length(once) + seq_along(of)]
     closes <- which(before & !after)
@@ -5694,9 +5731,10 @@ user_agent_near_miss_rule_cost <- function(value, kind) {
 # that `strips` one trailing `/`, as Claude's does, a path ending in `/` is
 # then also tried with a second one: only `/a//` reaches `Disallow: /a/$`
 # there. A path of P bytes costs `once` + `each` * P of the `left` units, and
-# one with a `/.` its URL steps. In each pass the cheapest rules are taken
-# first, the paths keeping the file's order; a rule that does not fit has no
-# path built. `all`: whether none was left out.
+# one with a `/.` its URL steps. That reader also asks about a path with an
+# escape twice (user_agent_near_miss_urls()). In each pass the cheapest rules
+# are taken first, the paths keeping the file's order; a rule that does not fit
+# has no path built. `all`: whether none was left out.
 user_agent_near_miss_paths <- function(mine, got, left, once, each,
                                        strips = FALSE) {
   mine <- unique(mine)
@@ -5707,8 +5745,9 @@ user_agent_near_miss_paths <- function(mine, got, left, once, each,
   dots <- grepl("/[*]*[.]", rules, useBytes = TRUE)
   more <- ifelse(endsWith(rules, "$"), 1, 3) +
     (strips & grepl("/[*]*[$]?$", rules, useBytes = TRUE))
+  twice <- 1 + (strips & grepl("%", rules, fixed = TRUE))
   charge <- function(count, size) {
-    count * (once + each * size + dots * (6e4 + 300 * size))
+    count * twice * (once + each * size + dots * (6e4 + 300 * size))
   }
   fits <- function(cost, left) {
     by <- order(cost)
@@ -5757,18 +5796,25 @@ user_agent_near_miss_corrected <- function(raw_lines, bytes, line, value,
 # The URL each crawler's reader matches for each path: an agent reader applies
 # its own URL steps, and any other removes dot segments, as
 # robots_evaluate_text_v1() does by default. Nothing else in a witness path
-# changes there, so only a path with a `/.` is sent through.
+# changes there, so only a path with a `/.` is sent through. `written`, an
+# attribute: the second URL that Claude-User's reader checks, NA where there is
+# none (agent_matcher_urls_v1()).
 user_agent_near_miss_urls <- function(path, readers) {
   url <- paste0("https://example.com", path)
   steps <- vapply(readers, function(r) {
     if (is.null(r$preset)) "rfc3986" else r$preset
   }, "")
   steps[steps == "rfc3986" & !grepl("/.", path, fixed = TRUE)] <- ""
+  written <- rep(NA_character_, length(url))
   for (step in setdiff(steps, "")) {
     rows <- steps == step
-    url[rows] <- preprocess_matcher_url_v1(url[rows], step)$matcher_url
+    read <- preprocess_matcher_url_v1(url[rows], step)
+    url[rows] <- read$matcher_url
+    if (!is.null(read$written_url)) {
+      written[rows] <- read$written_url
+    }
   }
-  url
+  structure(url, written = written)
 }
 
 # Puts each row's URL to the matcher of `kind`, for the crawler `readers[[i]]`
@@ -13121,10 +13167,13 @@ slash_redirect <- function() {
 # `at`, the rows gain `mark_line`, the line of each set's first marked
 # Disallow (NA for none). Rules that do not hold for the same crawlers (`out`,
 # own_left_out(), of the readers
-# `own`) get rows of their own.
+# `own`) get rows of their own. `valueless`: whether each of `at` gets the
+# sentence of claude_valueless_note(), which ends the row of a group that names
+# Claude-User.
 slash_open_rows <- function(groups, at, cap = 5L,
                             message = slash_open_message, mark = NULL,
-                            own = NULL, out = character(length(at))) {
+                            own = NULL, out = character(length(at)),
+                            valueless = logical(length(at))) {
   rules <- groups$rules
   if (length(at) == 0L) {
     out <- slash_rows(character())
@@ -13143,13 +13192,13 @@ slash_open_rows <- function(groups, at, cap = 5L,
   text <- vapply(sets, function(k) {
     message(rules$value[at[k]], rules$line[at[k]], cap)
   }, "", USE.NAMES = FALSE)
+  claude <- slash_claude_named(groups, group[first])
+  ends <- claude & vapply(sets, function(k) any(valueless[k]), NA)
   out <- slash_rows(
     rep("disallow", length(sets)), anchor,
     paste0(text, slash_crawler_note(
-      groups$agents, group[first],
-      !is.null(mark) & slash_claude_named(groups, group[first]),
-      own, out[first]
-    )),
+      groups$agents, group[first], !is.null(mark) & claude, own, out[first]
+    ), ifelse(ends, claude_valueless_note(), "")),
     directive = "user-agent"
   )
   if (!is.null(mark)) {
@@ -13159,6 +13208,24 @@ slash_open_rows <- function(groups, at, cap = 5L,
     }, 0L, USE.NAMES = FALSE)
   }
   out
+}
+
+# What a row says of Claude-User where its advice is on the URL with a query and
+# on the one without: a query of parameters without a value is none to it
+# (agent_rebuilt_queries_v1(), #251).
+claude_valueless_note <- function() {
+  paste0(" Claude-User leaves out each parameter without a value before it ",
+         "checks a URL (observed 2026-12-31 and 2027-01-01). So, but for a ",
+         "folder such as '/a/', it checks a URL whose query is only '?flag' ",
+         "as the URL without a query, and no rule tells the two apart for it.")
+}
+
+# Whether each rule `value` ends in `end`, and claude_valueless_note() holds for
+# the path before it. Not for a folder: Claude-User checks `/a/` as `/a`, and
+# its reader keeps the `/` of `/a/?flag`, as that one wasn't measured.
+claude_valueless_ends <- function(value, end) {
+  path <- substr(value, 1L, nchar(value) - nchar(end))
+  endsWith(value, end) & (path == "/" | !endsWith(path, "/"))
 }
 
 # The set of crawler classes (whole-value merge) of each of `group`, as a
@@ -13271,8 +13338,13 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
     end_anchor_message(value, line, cap, pair[hit][k],
                        fix[k, , drop = FALSE])
   }
+  # The line for a rule `/x$` closes `/x?flag` to Claude-User too, as the rule
+  # blocks `/x`; the one for `/x?$` doesn't.
   out <- slash_open_rows(groups, at[hit], message = message, own = own,
-                         out = held$out)
+                         out = held$out,
+                         valueless = claude_valueless_ends(
+                           rules$value[at[hit]], "?$"
+                         ))
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }
@@ -13384,8 +13456,9 @@ filler_pair_reads <- function(at, n, budget, read_pair) {
 # pair that passed (`read`, filler_pair_reads()): `claims(rules, at, pair)`
 # gives what the findings say (own_claims()), for the readers `own`, and
 # `message(value, line, cap, pair)` a row's text. With slash_stop()'s counts as
-# "stopped".
-filler_pair_rows <- function(groups, at, read, own, claims, message) {
+# "stopped". `valueless`: as for slash_open_rows().
+filler_pair_rows <- function(groups, at, read, own, claims, message,
+                             valueless = logical(length(at))) {
   rules <- groups$rules
   # Candidates count as checked in line order up to the first one whose
   # reading did not finish; a row past it would contradict the stop row.
@@ -13399,7 +13472,7 @@ filler_pair_rows <- function(groups, at, read, own, claims, message) {
   hit_line <- rules$line[at[hit]]
   out <- slash_open_rows(groups, at[hit], message = function(value, line, cap) {
     message(value, line, cap, pair[hit][match(line, hit_line)])
-  }, own = own, out = held$out)
+  }, own = own, out = held$out, valueless = valueless[hit])
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }

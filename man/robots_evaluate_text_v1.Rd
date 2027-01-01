@@ -272,8 +272,15 @@ one, with steps named from one catalog, published in catalog order as
 whatever order they are given in, and a name given twice runs once:
 \code{whatwg_serialize} (the \code{"whatwg"} reading), \code{remove_dot_segments} (the
 \code{"rfc3986"} reading), \code{escape_high_bytes}, \code{uppercase_escapes},
-\code{strip_trailing_slash} and \code{encode_query_slash} (the last three as under
-\code{reader = "claude"}). An unknown name raises
+\code{decode_path_escapes}, \code{decode_path_semicolon}, \code{decode_path_unreserved} and
+\code{encode_path_plus} (these four as under \code{reader = "chatgpt"}),
+\code{strip_trailing_slash} and \code{encode_query_slash} (these two as under
+\code{reader = "claude"}), \code{rebuild_query_claude} and \code{rebuild_query_chatgpt}.
+These two write a query anew from its parameters, as \code{reader = "claude"} and
+\code{reader = "chatgpt"} do; a query with a part that was not measured stays as
+it is, and the answer is marked as approximate.
+The second check of \code{"claude"} is no step: it runs with
+the reader's own list only. An unknown name raises
 \code{robotstxtr_invalid_url_steps}, and \code{url_steps} beside
 \code{url_normalization} raises \code{robotstxtr_reader_conflict}, on any reader.
 
