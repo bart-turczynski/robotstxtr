@@ -182,6 +182,8 @@
 
 * `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
 
+* For Claude-User, the validator also checks paths with escapes as written when the work limit permits (#257).
+
 * The validator says what to write when one rule lists several paths, names who reads `Crawl-delay`, `Clean-param` and `Host`, and warns less about lines that do no harm (#267).
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.

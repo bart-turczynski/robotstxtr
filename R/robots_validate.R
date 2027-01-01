@@ -1534,15 +1534,12 @@ NULL
 #' very long file a check can end there, and its `rule_check_stopped` row says
 #' so.
 #'
-#' For Claude-User these checks ask only about the plain form of a path, in
-#' which an escape such as `%24` is the character it stands for. The `claude`
-#' reader asks about the path as written too, and blocks the URL if either form
-#' is blocked (see [robots_evaluation_details]). So where only the escaped form
-#' is blocked, as `/c%24d` is by `Disallow: /c%24d`, a check takes the URL as
-#' open for Claude-User although the `claude` reader says blocked, and its rows
-#' can be wrong or missing for Claude-User there. Only `user_agent_near_miss`,
-#' and `rule_slash_split` where it says what Claude-User does with a last `/`,
-#' ask about both forms. To know the answer for one URL, ask
+#' For Claude-User these checks and `allow_index_opens_folder` first try the
+#' plain form of a path, with escapes such as `%24` read as the characters
+#' they stand for. If that form is open, they also try the path as written.
+#' Like the `claude` reader, they treat the URL as blocked if either form is
+#' blocked. Near the work limit, some paths get only the plain check.
+#' To check one URL, use
 #' [robots_evaluate_text_v1()] with `reader = "claude"`.
 #'
 #' The `ai_training_` codes follow
