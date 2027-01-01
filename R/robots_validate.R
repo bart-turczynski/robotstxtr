@@ -731,7 +731,13 @@ NULL
 #'     reached). Read on the host case-folded, its root dot dropped; other
 #'     names of two or more labels, such as under \code{.internal},
 #'     \code{.local} or \code{.lan}, are not flagged. A port alone never
-#'     raises it; the message names an internal host's port.}
+#'     raises it; the message names an internal host's port. Where the URL
+#'     starts with \code{http://} or \code{https://} twice, as in
+#'     \code{https://https://example.com/}, also if the second one lacks its
+#'     colon, that one is read as its host. The message says so if the address
+#'     without the first one is valid and on no internal host. It gives that
+#'     address, or only its scheme if the address is longer than 200 bytes or
+#'     not in ASCII.}
 #'   \item{\code{sitemap_cross_site} (info)}{
 #'     A valid Sitemap URL on another registrable domain than the robots.txt
 #'     URL as requested (the Public Suffix List, as for
@@ -17817,9 +17823,10 @@ sitemap_invalid_url <- function() {
 # then that host's form and site (sitemap_host_findings()). Whether the
 # sitemap exists is not checked (that is sitemapr's job). Returns at most one
 # finding, or NULL; a finding may carry a `severity`, else it is a warning.
-# One value, one rurl call: the validator checks a document's values with
-# sitemap_value_diagnostics(), and this is its fallback and the tests' oracle
-# (ROBO-qjynmmzw). `robots` is sitemap_robots_site() of the robots.txt URL.
+# One value, one rurl call, and a second where its scheme stands there twice:
+# the validator checks a document's values with sitemap_value_diagnostics(),
+# and this is its fallback and the tests' oracle (ROBO-qjynmmzw).
+# `robots` is sitemap_robots_site() of the robots.txt URL.
 sitemap_value_diagnostic <- function(value, robots = NULL) {
   pre <- sitemap_value_precheck(value)
   if (is.null(pre$scheme)) {
@@ -17919,6 +17926,10 @@ sitemap_host_findings <- function(values, hosts, ports, robots) {
   }
   lapply(seq_along(folded), function(k) {
     if (!is.na(form[[k]])) {
+      twice <- sitemap_scheme_twice_finding(values[[k]])
+      if (!is.null(twice)) {
+        return(twice)
+      }
       sitemap_internal_host_finding(folded[[k]], ports[[k]], form[[k]])
     } else if (!is.na(sites[[k]]) && !identical(sites[[k]], robots_site)) {
       sitemap_cross_site_finding(folded[[k]], robots$host)
@@ -18008,6 +18019,57 @@ sitemap_internal_host_form <- function(hosts) {
   out[ok & (hosts == "localhost" | endsWith(hosts, ".localhost"))] <-
     "localhost"
   out
+}
+
+# The finding for a value that starts with its scheme twice, as in
+# `https://https://example.com/s.xml`, also where the second one has lost its
+# colon: its host is then read as `https`. NULL for any other value, and where
+# the address without the first scheme is itself invalid or on an internal host.
+sitemap_scheme_twice_finding <- function(value) {
+  start <- regmatches(value, regexec("^(https?://)(https?):?//", value,
+                                     ignore.case = TRUE, perl = TRUE,
+                                     useBytes = TRUE))[[1L]]
+  if (length(start) == 0L) {
+    return(NULL)
+  }
+  rest <- charToRaw(value)[-seq_len(nchar(start[[1L]], type = "bytes"))]
+  meant <- rawToChar(c(charToRaw(paste0(start[[3L]], "://")), rest))
+  Encoding(meant) <- Encoding(value)
+  if (!sitemap_is_public_url(meant)) {
+    return(NULL)
+  }
+  list(
+    code = "sitemap_internal_host",
+    message = paste0(
+      "Sitemap URL starts with its scheme twice ('", start[[1L]], "'), so '",
+      ascii_lower(start[[3L]]), "' is read as its host. ",
+      # An address is shown whole or not at all.
+      if (grepl("^[!-~]{1,200}$", meant, perl = TRUE, useBytes = TRUE)) {
+        sprintf("It was probably meant to be '%s'.", meant)
+      } else {
+        sprintf("It probably has to start with '%s://' alone.", start[[3L]])
+      }
+    )
+  )
+}
+
+# Whether a value is a valid Sitemap URL whose host has no internal form, by
+# the same checks as the value of a Sitemap line.
+sitemap_is_public_url <- function(value) {
+  scheme <- sitemap_value_precheck(value)$scheme
+  if (is.null(scheme)) {
+    return(FALSE)
+  }
+  parsed <- catch_error(
+    rurl::safe_parse_url(value, host_encoding = "idna",
+                         url_standard = "whatwg"),
+    function(e) NULL
+  )
+  if (!is.null(sitemap_parse_verdict(scheme, parsed$scheme, parsed$host))) {
+    return(FALSE)
+  }
+  host <- sitemap_folded_hosts(value, parsed$host)
+  !is.na(host) && is.na(sitemap_internal_host_form(host))
 }
 
 sitemap_internal_host_finding <- function(host, port, form) {

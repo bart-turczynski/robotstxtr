@@ -611,7 +611,13 @@ included (its message says only a private or loopback one cannot be
 reached). Read on the host case-folded, its root dot dropped; other
 names of two or more labels, such as under \code{.internal},
 \code{.local} or \code{.lan}, are not flagged. A port alone never
-raises it; the message names an internal host's port.}
+raises it; the message names an internal host's port. Where the URL
+starts with \code{http://} or \code{https://} twice, as in
+\code{https://https://example.com/}, also if the second one lacks its
+colon, that one is read as its host. The message says so if the address
+without the first one is valid and on no internal host. It gives that
+address, or only its scheme if the address is longer than 200 bytes or
+not in ASCII.}
 \item{\code{sitemap_cross_site} (info)}{
 A valid Sitemap URL on another registrable domain than the robots.txt
 URL as requested (the Public Suffix List, as for
