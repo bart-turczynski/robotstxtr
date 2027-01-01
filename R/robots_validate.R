@@ -621,7 +621,7 @@ NULL
 #'     A pattern holds a space, tab, vertical tab or form feed; crawlers
 #'     request URLs with it percent-encoded, so the rule never matches. Of a
 #'     rule that lists paths (\code{/a/, /b/}), the row says to write one line
-#'     for each.}
+#'     for each, if the file has room for them.}
 #'   \item{\code{rule_dot_segment} (warning)}{
 #'     A pattern holds a \code{.} or \code{..} path segment, after a
 #'     \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
@@ -699,7 +699,10 @@ NULL
 #'     same rule with the escape in upper case, as Shopify's default writes
 #'     \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 #'     so the line repeats that rule and a URL written with the lower-case
-#'     escape matches neither; the package's Yandex matcher compares the
+#'     escape matches neither. The message says so of Google alone where one of
+#'     Bing's crawlers does not read both lines as the same rule, for instance
+#'     because one writes a character raw and the other as an escape.
+#'     The package's Yandex matcher compares the
 #'     pattern as written but upper-cases the URL's escapes, so there the line
 #'     matches no URL. The message names the twin's line, and the line
 #'     gets no \code{duplicate_rule} row. Not reported for a line holding a
@@ -1346,7 +1349,9 @@ NULL
 #'     \code{allow_reopens_wildcard_disallow},
 #'     \code{named_group_not_obeyed}, \code{user_agent_product_name},
 #'     \code{bing_rule_raw_non_ascii} or \code{rule_end_anchor_query} row says
-#'     to add lines that could take the file past that size. One per file. Not
+#'     to add lines that could take the file past that size, or past the 16,384
+#'     Allow and Disallow lines that the package's Bing matcher reads. One per
+#'     file. Not
 #'     reported for an HTML body in the default view, whose rows name the
 #'     readers of each line.}
 #'   \item{\code{body_truncated} (warning)}{
@@ -6005,9 +6010,9 @@ ai_reader_tokens <- function() {
 # Each is a pass over the lines and rules, so linear in both. A cut body is
 # skipped by the caller: a line past the cut could name the missing token.
 # named_group_not_obeyed says to add no line where the file, of `size` bytes and
-# lines of `line_bytes`, could pass a reader's size limit with them
-# (chatgpt_advice_fits(), #229). `folded`: the lines whose family rows another
-# row stands for (cloudflare_folding()).
+# lines of `line_bytes`, could pass a reader's size limit, or Bing's limit of
+# rules, with them (chatgpt_advice_fits(), #229, #285). `folded`: the lines
+# whose family rows another row stands for (cloudflare_folding()).
 ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
                                         line_bytes = integer(),
                                         folded = NULL) {
@@ -6024,7 +6029,7 @@ ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
            function(n) {
              !any(user_groups %in% groups$marked) &&
                chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
-                                   line_bytes)
+                                   line_bytes, views)
            }
          )),
     list(wildcard_group_row(groups, agents, views,
@@ -6163,14 +6168,16 @@ within_a_prefix <- function(values) {
 
 # Whether each of `n` ChatGPT-User groups can take a line that names
 # OAI-SearchBot and, where no group names it yet (`leaves_star`), every
-# `User-agent: *` rule (lines_fit_size_limits()).
-chatgpt_advice_fits <- function(n, groups, leaves_star, size, line_bytes) {
+# `User-agent: *` rule (lines_fit_size_limits(), rules_fit_bing_limit()).
+chatgpt_advice_fits <- function(n, groups, leaves_star, size, line_bytes,
+                                views) {
   star <- groups$groups$group[groups$groups$global]
   rules <- groups$rules[leaves_star & groups$rules$group %in% star, ]
   each <- c(nchar("User-agent: OAI-SearchBot"),
             repeated_rule_bytes(rules, line_bytes))
   # The groups' lines counted as one, with the line ends between them.
-  lines_fit_size_limits(size, bytes = n * sum(each + 2) - 2)
+  lines_fit_size_limits(size, bytes = n * sum(each + 2) - 2) &&
+    rules_fit_bing_limit(views, n * nrow(rules))
 }
 
 # The crawlers besides ChatGPT-User that never follow `User-agent: *`:
@@ -7618,9 +7625,15 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
   # naming it the engine does not read as User-agent (ROBO-krwiccrm).
   reach <- engine_reach(groups, views)
   whole <- c(NA, "all")
+  # A rule Yandex reads and puts in no group is no crawler's there: a
+  # User-agent line without a name ended the group above it (#291).
+  unheld <- views("yandex")$native$diagnostics
+  unheld <- unheld$line[unheld$code == "orphan_directive"]
+  unheld <- groups$rules$group[groups$rules$line %in% unheld]
   merged <- list(
     bing = reach$bing_reads & reach$bing %in% whole & reach$bingbot %in% whole,
-    yandex = reach$yandex_reads & reach$yandex %in% whole
+    yandex = reach$yandex_reads & reach$yandex %in% whole &
+      !groups$agents$group %in% unheld
   )
   split_from <- lapply(c(Bing = "bing", Yandex = "yandex"), function(engine) {
     merges <- merged[[engine]][match(line, groups$agents$line)]
@@ -13220,13 +13233,14 @@ slash_open_message <- function(value, line, cap) {
 # matcher shows that it blocks the witness (end_anchor_open()); lines in
 # `nul_cut` (rule_cut_by_nul) get none, since what the file meant past the
 # NUL is unknown. No row names a line where a file of `size` bytes could pass
-# a reader's size limit with the lines of all rows added
-# (lines_fit_size_limits(), #226). `own` as in slash_split_diagnostics().
+# a reader's size limit, or Bing's limit of rules in `views` (engine_views()),
+# with the lines of all rows added (lines_fit_size_limits(), #226;
+# rules_fit_bing_limit(), #285). `own` as in slash_split_diagnostics().
 # `skip`: lines that are no candidates, as they are no plain pattern
 # (regex_rule_diagnostics()).
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
                                    nul_cut = integer(), own = NULL,
-                                   size = 0L, skip = integer()) {
+                                   size = 0L, skip = integer(), views) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
@@ -13246,7 +13260,8 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   hit <- which(!is.na(pair))
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
   if (length(hit) > 0L && (isTRUE(groups$bing_bare) ||
-        !lines_fit_size_limits(size, paste("Disallow:", fix$fix)))) {
+        !lines_fit_size_limits(size, paste("Disallow:", fix$fix)) ||
+        !rules_fit_bing_limit(views, length(hit)))) {
     fix$state[] <- "cut"
   }
   fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
@@ -13457,8 +13472,8 @@ end_anchor_candidates <- function(rules) {
 # a line past 40 bytes, which the message would have to cut, so it gives
 # the pattern instead, or "cut" for a line in `nul_cut`, whose written
 # value past the NUL is unknown; end_anchor_diagnostics() also sets "cut" on
-# every line of a file near a size limit. end_anchor_open() fills `allow_line`,
-# `allow_value`, `open_by` and `closes`.
+# every line of a file near a limit of its size. end_anchor_open() fills
+# `allow_line`, `allow_value`, `open_by` and `closes`.
 end_anchor_fixes <- function(rules, at, written = NULL, nul_cut = integer()) {
   value <- rules$value[at]
   if (!is.null(written)) {
@@ -16608,21 +16623,23 @@ rule_paths_unclear <- function(value) {
 }
 
 # The rule_inner_whitespace message of a rule that lists `paths`: one line for
-# each. The lines are written out where each path is one a crawler can send and
-# not the whole site, which a slip of a space can name (`/ /b/`), and with
-# `write`: where it is clear how to split the value, and the file has room.
-rule_several_paths_message <- function(type, paths, write) {
+# each, where the file has room for them (`fits`). The lines are written out
+# where each path is one a crawler can send and not the whole site, which a slip
+# of a space can name (`/ /b/`), and where it is `clear` how to split the value.
+rule_several_paths_message <- function(type, paths, clear, fits) {
   key <- if (type == "allow") "Allow: " else "Disallow: "
   whole <- grepl("^[/*]+[$]?$", paths, useBytes = TRUE)
-  lines <- if (write && !any(whole) &&
+  lines <- if (clear && !any(whole) &&
                  all(vapply(paths, rule_value_sendable, NA))) {
     paste0(" in its place: ", several_shown(paste0(key, paths)))
   } else {
     " you mean"
   }
-  sprintf(paste0("One rule holds one path. This one lists several, apart by ",
-                 "white space, so it matches no URL that crawlers send. ",
-                 "Write one line for each path%s."), lines)
+  paste0(
+    "One rule holds one path. This one lists several, apart by white space, ",
+    "so it matches no URL that crawlers send.",
+    if (fits) sprintf(" Write one line for each path%s.", lines)
+  )
 }
 
 # `x` in backticks, all of it up to a limit no list of paths comes near.
@@ -17521,23 +17538,34 @@ rule_lowercase_escape_twins <- function(rules, escapes, raw_lines,
   twin
 }
 
-# By line, whether Bing's matcher reads the line and its `twin`
-# (rule_lowercase_escape_twins()) as rules of one group, or neither as a rule,
-# for each of `readers` (`views`). TRUE where there is no twin.
+# By line, whether the line and its `twin` (rule_lowercase_escape_twins()) are
+# one rule to Bing: each of `readers` (`views`) that reads one of them in a
+# group reads both there, as the same pattern, and one of them does. Bing's
+# matcher keeps a raw byte and its escape apart, so `/\u044f%2b` is not
+# `/%D1%8F%2B` there (#286). TRUE where there is no twin.
 rule_escape_twin_on_bing <- function(twin, views, readers) {
   out <- rep(TRUE, length(twin))
   lines <- which(!is.na(twin))
-  for (reader in if (length(lines) > 0L) readers) {
-    held <- views(reader)$native$rules
-    # 0 for a line that is no rule to it, and -1 for one in no group.
-    group <- function(at) {
-      id <- held$group_id[match(at, held$line)]
-      id[is.na(id)] <- -1L
-      id[!at %in% held$line] <- 0L
-      id
-    }
-    out[lines] <- out[lines] & group(lines) == group(twin[lines])
+  if (length(lines) == 0L) {
+    return(out)
   }
+  one <- logical(length(lines))
+  apart <- one
+  for (reader in readers) {
+    held <- views(reader)$native$rules
+    # NA for a line that is no rule to it, or one in no group.
+    grouped <- replace(held$line, is.na(held$group_id), NA_integer_)
+    a <- match(lines, grouped)
+    b <- match(twin[lines], grouped)
+    both <- which(!is.na(a) & !is.na(b))
+    spelled <- function(at) bing_rule_spellings(held$value_raw[at[both]])
+    same <- logical(length(lines))
+    same[both] <- held$group_id[a[both]] == held$group_id[b[both]] &
+      spelled(a) == spelled(b)
+    one <- one | same
+    apart <- apart | (!same & !(is.na(a) & is.na(b)))
+  }
+  out[lines] <- one & !apart
   out
 }
 
@@ -17562,7 +17590,7 @@ rule_lowercase_escape_twin_message <- function(escapes, twin, bing = TRUE) {
         "Line %d has this rule with the %s in upper case. Google and Bing ",
         "upper-case the %s %s in a pattern, so a URL written with %s matches ",
         "neither line. To Google, this line is the same rule as line %d, but ",
-        "not all of Bing's crawlers read both lines as rules of one group. ",
+        "not to all of Bing's crawlers. ",
         "The package's Yandex matcher compares the pattern as written but ",
         "upper-cases the escapes in the URL, so there this line matches no URL."
       ),

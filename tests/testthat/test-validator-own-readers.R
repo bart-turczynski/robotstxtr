@@ -1030,7 +1030,12 @@ test_that("a check ends at the first finding a matcher is not asked about", {
   })
   stops <- function(check, ..., held = c("", NA, NA)) {
     txt <- yandex_names_body("User-agent: YandexBot", ...)
-    out <- check(own_document(txt)$groups, own = held)
+    doc <- own_document(txt)
+    out <- if ("views" %in% names(formals(check))) {
+      check(doc$groups, own = held, views = doc$views)
+    } else {
+      check(doc$groups, own = held)
+    }
     c(attr(out, "stopped")$found, attr(out, "stopped")$checked)
   }
   expect_identical(stops(slash_split_diagnostics, "Disallow: /a/",

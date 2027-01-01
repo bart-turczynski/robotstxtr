@@ -500,7 +500,7 @@ A \code{$} before a pattern's end; it matches a literal \code{$}.}
 A pattern holds a space, tab, vertical tab or form feed; crawlers
 request URLs with it percent-encoded, so the rule never matches. Of a
 rule that lists paths (\code{/a/, /b/}), the row says to write one line
-for each.}
+for each, if the file has room for them.}
 \item{\code{rule_dot_segment} (warning)}{
 A pattern holds a \code{.} or \code{..} path segment, after a
 \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
@@ -578,7 +578,10 @@ A pattern with a lower-case percent-escape whose own group has the
 same rule with the escape in upper case, as Shopify's default writes
 \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 so the line repeats that rule and a URL written with the lower-case
-escape matches neither; the package's Yandex matcher compares the
+escape matches neither. The message says so of Google alone where one of
+Bing's crawlers does not read both lines as the same rule, for instance
+because one writes a character raw and the other as an escape.
+The package's Yandex matcher compares the
 pattern as written but upper-cases the URL's escapes, so there the line
 matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
@@ -1225,7 +1228,9 @@ above that size no row says what it may fetch. No
 \code{allow_reopens_wildcard_disallow},
 \code{named_group_not_obeyed}, \code{user_agent_product_name},
 \code{bing_rule_raw_non_ascii} or \code{rule_end_anchor_query} row says
-to add lines that could take the file past that size. One per file. Not
+to add lines that could take the file past that size, or past the 16,384
+Allow and Disallow lines that the package's Bing matcher reads. One per
+file. Not
 reported for an HTML body in the default view, whose rows name the
 readers of each line.}
 \item{\code{body_truncated} (warning)}{

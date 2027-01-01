@@ -280,18 +280,22 @@ bing_rule_readers <- function(selected, line) {
 
 # For each crawler in `reads` (as bing_rule_selection() takes them), whether,
 # for each of lines 1 to `n`, a rule it reads in the same group, of the same
-# directive, holds the escaped form of the raw rule on that line. Each value is
-# spelled once and all are looked up together, so the work grows with the file
-# and not with the square of a group's rules (#132).
+# directive, holds the escaped form of the raw rule on that line. The case of an
+# escape makes no difference, as Bing's matcher upper-cases those of a rule
+# (#287). Each value is spelled once and all are looked up together, so the work
+# grows with the file and not with the square of a group's rules (#132). A rule
+# with a NUL is no escaped form: bing_escaped_form() writes the NUL as `%00`.
 bing_escaped_twins <- function(reads, n) {
   lapply(reads, function(own) {
     rules <- own$rules
     raw <- vapply(rules$value_raw, function(value) {
       any(value >= as.raw(0x80))
     }, NA)
+    nul <- vapply(rules$value_raw, function(value) any(value == 0), NA)
     escaped <- vapply(rules$value_raw, bing_escaped_form, "")
+    escaped <- gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", escaped, perl = TRUE)
     key <- paste(rules$group_id, rules$type, escaped)
-    seq_len(n) %in% rules$line[raw & key %in% key[!raw]]
+    seq_len(n) %in% rules$line[raw & key %in% key[!raw & !nul]]
   })
 }
 

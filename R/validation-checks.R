@@ -668,7 +668,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # row names no line to add (ROBO-yhkaugan).
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
     groups, written = written, budget = budget, nul_cut = nul_cut,
-    own = own, size = size, skip = regular_lines
+    own = own, size = size, skip = regular_lines, views = views
   )))
   # An Allow that ends in `$` under a full block, which opens its path without a
   # query only (#41).

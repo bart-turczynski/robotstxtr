@@ -25,7 +25,7 @@ wildcard_advice_known <- function(rules, groups, global, star, views, sure,
   agents <- groups$agents
   list(
     rules = rules, groups = groups, global = global, star = star, sure = sure,
-    most = most, size = size,
+    most = most, size = size, views = views,
     repeated = replace(numeric(max(0L, rules$line)), rules$line,
                        repeated_rule_bytes(rules, line_bytes)),
     rule_group = replace(integer(max(0L, rules$line)), rules$line,
@@ -55,8 +55,9 @@ wildcard_question <- function(members, n, rows, id = rows(), drop = integer(),
 # remove; and `keep`, whether an empty `Allow:` has to take their place. The
 # group must name no other crawler, and every reader must have its User-agent
 # lines in one group as Google does, or the change would reach others too. No
-# answer repeats a rule where the file could pass a reader's size limit with
-# the lines of all answers added (lines_fit_size_limits(), #229).
+# answer repeats a rule where the file could pass a reader's size limit, or
+# Bing's limit of rules, with the lines of all answers added
+# (lines_fit_size_limits(), #229; rules_fit_bing_limit(), #285).
 wildcard_advice <- function(questions, known) {
   out <- vector("list", length(questions))
   at <- if (known$sure) {
@@ -78,7 +79,8 @@ wildcard_advice <- function(questions, known) {
   }
   added <- lapply(out, function(fix) c(fix$disallows, fix$allows))
   if (!lines_fit_size_limits(known$size,
-                             bytes = known$repeated[unlist(added)])) {
+                             bytes = known$repeated[unlist(added)]) ||
+        !rules_fit_bing_limit(known$views, sum(lengths(added)))) {
     out[lengths(added) > 0L] <- list(NULL)
   }
   out
