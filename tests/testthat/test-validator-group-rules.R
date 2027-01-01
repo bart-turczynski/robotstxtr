@@ -2358,3 +2358,50 @@ test_that("a raw and an escaped rule are no escape twins to Bing (#286)", {
                    "disallow 2")
   expect_match(text("AllowX: /%2b", "AllowX: /%2B"), apart, fixed = TRUE)
 })
+
+test_that("a repeated group names Yandex only if it keeps the rules (#291)", {
+  row <- function(lines) vg_text(lines, "user_agent_repeated_group")
+  follows <- function(lines, reader, token) {
+    paste(vg_decide(lines, reader, token, c("/x", "/a")), collapse = " ")
+  }
+  all_merge <- "Google, Bing and Yandex merge every group"
+  two_merge <- "Google and Bing merge these groups, so there"
+  for (name in c("*", "Foo")) {
+    lines <- function(between) {
+      c(paste("User-agent:", name), between, "Disallow: /x", "",
+        paste("User-agent:", name), "Disallow: /a")
+    }
+    # Yandex ends the group at the line without a name after any line with a
+    # colon, and after a blank line or a comment.
+    for (field in c("Content-signal: search=yes", "Crawl-delay: 5",
+                    "Sitemap: https://example.com/s.xml", "Other: b", "",
+                    "# c")) {
+      file <- lines(c(field, "User-agent:"))
+      expect_match(row(file), two_merge, fixed = TRUE, info = field)
+      expect_identical(follows(file, "yandex", "Foo"), "allow disallow",
+                       info = field)
+      for (reader in c("google", "bing")) {
+        expect_identical(follows(file, reader, "Foo"), "disallow disallow",
+                         info = field)
+      }
+    }
+    for (between in list("Content-signal: search=yes", "User-agent:",
+                         c("Other", "User-agent:"))) {
+      file <- lines(between)
+      expect_match(row(file), all_merge, fixed = TRUE, info = between[[1L]])
+      for (reader in c("google", "bing", "yandex")) {
+        expect_identical(follows(file, reader, "Foo"), "disallow disallow",
+                         info = between[[1L]])
+      }
+    }
+  }
+  # The same in text marked as Cloudflare's.
+  file <- c("# BEGIN Cloudflare Managed content", "User-agent: *",
+            "Content-signal: search=yes,ai-train=no", "User-agent:",
+            "Allow: /", "Disallow: /x",
+            "# END Cloudflare Managed Content", "", "User-agent: *",
+            "Disallow: /a")
+  expect_identical(follows(file, "yandex", "Foo"), "allow disallow")
+  expect_identical(follows(file, "google", "Foo"), "disallow disallow")
+  expect_no_match(row(file), "Yandex merge|Yandex follow")
+})

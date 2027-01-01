@@ -7621,9 +7621,15 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
   # naming it the engine does not read as User-agent (ROBO-krwiccrm).
   reach <- engine_reach(groups, views)
   whole <- c(NA, "all")
+  # A rule Yandex reads and puts in no group is no crawler's there: a
+  # User-agent line without a name ended the group above it (#291).
+  unheld <- views("yandex")$native$diagnostics
+  unheld <- unheld$line[unheld$code == "orphan_directive"]
+  unheld <- groups$rules$group[groups$rules$line %in% unheld]
   merged <- list(
     bing = reach$bing_reads & reach$bing %in% whole & reach$bingbot %in% whole,
-    yandex = reach$yandex_reads & reach$yandex %in% whole
+    yandex = reach$yandex_reads & reach$yandex %in% whole &
+      !groups$agents$group %in% unheld
   )
   split_from <- lapply(c(Bing = "bing", Yandex = "yandex"), function(engine) {
     merges <- merged[[engine]][match(line, groups$agents$line)]
