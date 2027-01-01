@@ -814,7 +814,8 @@ Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent
 lines could be stacked in one group (RFC 9309 section 2.2.1).
 Optional cleanup. Anchored on the first group's first line; the
-message names the other groups and the stacked group. Not reported
+message names the other groups and the stacked group, or says that one
+of them is in text marked as Cloudflare's. Not reported
 for a body cut at \code{max_bytes}.}
 \item{\code{empty_disallow_with_full_block} (warning)}{
 The rules one crawler follows hold an empty \code{Disallow:} and

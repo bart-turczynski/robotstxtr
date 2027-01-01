@@ -252,7 +252,64 @@ test_that("what the row says of the site's rules holds in every matcher", {
     }
   }
   # Every kind of text came up, and the empty one.
-  expect_length(unique(gsub("line [0-9]+", "line", texts)), 10L)
+  expect_length(unique(gsub("line [0-9]+", "line", texts)), 11L)
+})
+
+test_that("nothing is said of the site's rules where a reader differs", {
+  allow <- c(cf_first, "User-agent: *", "Allow: /", cf_last)
+  block <- c(cf_first, "User-agent: GPTBot", "Disallow: /", cf_last)
+  pair <- c(cf_first, "# Training crawlers", "User-agent: GPTBot",
+            "User-agent: ClaudeBot", "Disallow: /", cf_last)
+  star <- "User-agent: *"
+  gptbot <- "User-agent: GPTBot"
+  facts <- list(
+    # Bing doesn't read a rule without its colon, or GPTBot/1 as GPTBot.
+    c(allow, star, "Disallow /*"),
+    c(block, gptbot, "Allow /"),
+    c(block, gptbot, "Disallow: /", "User-agent: GPTBot/1", "Allow: /"),
+    # An inner `$` has no length for the RFC 9309 matcher.
+    c(allow, star, "Disallow: /$*"),
+    c(block, gptbot, "Allow:"),
+    # The first rule after the marked text belongs to its last group.
+    c(pair, "Allow: /", gptbot, "Disallow: /")
+  )
+  for (lines in facts) {
+    rows <- cf_rows(lines, "user_agent_repeated_group")
+    expect_match(rows$message[[1L]], "merge the two groups[.]$")
+  }
+  # No way to block again where Bing reads the groups otherwise.
+  for (apart in list(c("UserAgent: *", "User-agent: Fox"),
+                     c(star, "Crawl-delay: 5", "User-agent: Fox"))) {
+    rows <- cf_rows(c(allow, apart, "Disallow: /"))
+    expect_in("user_agent_repeated_group", rows$code)
+    expect_no_match(rows$message, "To block", fixed = TRUE)
+  }
+  # Nor by one rule where another still opens paths.
+  for (rule in c("Disallow:", "Allow: /a")) {
+    row <- cf_rows(c(block, gptbot, "Allow: /", rule),
+                   "user_agent_repeated_group")
+    expect_match(row$message, "nothing needs to change[.]$")
+  }
+  # A longer line can pass a reader's size limit.
+  long <- c(block, gptbot, "Disallow: /a")
+  long <- c(long, paste0("#", strrep("x", 499995L - sum(nchar(long) + 1L))))
+  expect_match(cf_rows(long, "user_agent_repeated_group")$message,
+               "merge the two groups[.]$")
+})
+
+test_that("no row asks to put marked groups or lines together", {
+  twice <- cf_rows(c(cf_first, "User-agent: GPTBot", "User-agent: GPTBot",
+                     "Disallow: /", cf_last), "user_agent_duplicate_in_group")
+  expect_match(twice$message, paste(
+    "with or without this line. It is in text marked as Cloudflare's.$"
+  ))
+  same <- cf_rows(c(cf_first, "# x", "User-agent: GPTBot", "Disallow: /",
+                    cf_last, "User-agent: Fox", "Disallow: /"),
+                  "user_agent_groups_same_rules", per_line = TRUE)
+  expect_identical(same$message, paste(
+    "The group at line 3 and the group at line 6 give their crawlers the same",
+    "rules, as written. Line 3 is in text marked as Cloudflare's."
+  ))
 })
 
 test_that("no advice is given that would not block", {

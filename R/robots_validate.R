@@ -934,7 +934,8 @@ NULL
 #'     give their crawlers the same rules, as written, so their User-agent
 #'     lines could be stacked in one group (RFC 9309 section 2.2.1).
 #'     Optional cleanup. Anchored on the first group's first line; the
-#'     message names the other groups and the stacked group. Not reported
+#'     message names the other groups and the stacked group, or says that one
+#'     of them is in text marked as Cloudflare's. Not reported
 #'     for a body cut at \code{max_bytes}.}
 #'   \item{\code{empty_disallow_with_full_block} (warning)}{
 #'     The rules one crawler follows hold an empty \code{Disallow:} and
@@ -7506,8 +7507,8 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
       isTRUE(rank[[i]] >= others_from[[id[[i]]]]),
       said[[k]],
       if (beside) line[[of[[marked_from[[id[[i]]]]]]]],
-      if (beside && !any(splits[[k]]) && is.null(bing) && claude_user) {
-        effect(unique(group[of]), crawler)
+      if (beside && claude_user) {
+        effect(unique(group[of]), crawler, id[[i]])
       }
     )
   }, "")
@@ -7654,6 +7655,8 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
     }
     ifelse(apart, paste0(". ", engine_groups_note), user_agent_delete(groups))
   }
+  ending[agents$group[repeated] %in% groups$marked] <-
+    ". It is in text marked as Cloudflare's."
   message <- sprintf(
     paste0("`User-agent: %s` (line %d) repeats `User-agent: %s` (line %d) ",
            "in the same group. Product tokens match case-insensitively (RFC ",
@@ -7817,7 +7820,8 @@ same_rules_group_diagnostics <- function(groups, parsed, written, raw_lines,
     own <- own[!duplicated(member[own])]
     same_rules_message(
       info$first_line[[first]], info$first_line[m[-1L]],
-      agents$name[rows], vapply(kept[own], same_rules_shown, ""), cap
+      agents$name[rows], vapply(kept[own], same_rules_shown, ""), cap,
+      info$first_line[m][info$group[m] %in% groups$marked]
     )
   }, "")
   line <- info$first_line[vapply(members, `[[`, 0L, 1L)]
@@ -7931,9 +7935,20 @@ same_rules_shown <- function(written) {
 
 # The message of one same-rules row: the first group's line `at`, the other
 # groups' first lines `others`, the crawler names to stack and the shared
-# rules as shown.
-same_rules_message <- function(at, others, names, rules, cap = 5L) {
+# rules as shown. `marked`: the first lines of those groups in text marked as
+# Cloudflare's: nobody can put these groups together in the site's own file.
+same_rules_message <- function(at, others, names, rules, cap = 5L,
+                               marked = NULL) {
   several <- length(others) > 1L
+  if (length(marked) > 0L) {
+    return(sprintf(
+      "The group at line %d and the %s %s give their crawlers the same rules, %s",
+      at, if (several) "groups at lines" else "group at line",
+      same_rules_list(as.character(others), cap, "group"),
+      sprintf("as written. Line %d is in text marked as Cloudflare's.",
+              marked[[1L]])
+    ))
+  }
   sprintf(
     paste0("The group at line %d and the %s %s give their crawlers the same ",
            "rules, as written. Consecutive User-agent lines share one group ",

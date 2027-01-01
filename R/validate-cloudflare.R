@@ -80,24 +80,61 @@ cloudflare_group_message <- function(token, at, crawler, shown, n, splits,
   ), collapse = " ")
 }
 
-# A function of the groups `of` a crawler, with its name or NULL for a `*`
-# line: what the one rule for every path in the marked text does to the site's
-# own rules, and what to change. NULL where that isn't sure, as in a file with
-# lines nobody read. Only for groups that every engine merges.
+# A function of groups: whether every engine reads them as Google does, so that
+# what Google's rules show holds for all. It asks for a file whose User-agent,
+# Allow and Disallow lines all have their plain spelling
+# (same_rules_line_kind()), and names with nothing but letters, `-` and `_`.
+# Nothing is read before the first question.
+cloudflare_agree <- function(doc) {
+  agents <- doc$groups$agents
+  rules <- doc$groups$rules
+  delayedAssign("plain", {
+    raw <- doc$raw_lines
+    !any(agents$hidden) && !doc$has_bom &&
+      all(grepl("^([*]|[A-Za-z_-]+)$", agents$value, useBytes = TRUE)) &&
+      all(grepl("^[!-~]*$", rules$value, perl = TRUE, useBytes = TRUE)) &&
+      all(same_rules_line_kind(raw[agents$line]) == "agent") &&
+      all(same_rules_line_kind(raw[rules$line]) == "rule")
+  })
+  delayedAssign("apart", {
+    reach <- engine_reach(doc$groups, doc$views)
+    same <- reach$bing_reads & reach$yandex_reads
+    for (rule in reach[c("bing", "bingbot", "yandex")]) {
+      same <- same & rule %in% c(NA, "all")
+    }
+    unique(agents$group[!same])
+  })
+  function(of) plain && !any(of %in% apart)
+}
+
+# A function of the groups `of` a crawler, its name or NULL for a `*` line, and
+# its token: what the one rule for every path in the marked text does to the
+# site's own rules, and what to change. NULL where that isn't sure: in a file
+# with lines nobody read or that is near a size limit, where the readers differ
+# on the groups (cloudflare_agree(), own_short_reader()), or where a rule of the
+# site's own follows the marked text at once and so belongs to its last group.
 cloudflare_effect <- function(doc) {
   rules <- doc$groups$rules
   agents <- doc$groups$agents
   there <- cloudflare_holds(doc$marked, rules$line)
   again <- cloudflare_block_again(doc, brief = TRUE)
-  # What is left of a pattern where `*` and a final `$` don't count. One of two
-  # bytes or more is longer than `/` in every matcher.
-  long <- nchar(gsub("*", "", sub("[$]$", "", rules$value), fixed = TRUE),
-                "bytes") > 1L
-  sure <- !doc$body_truncated && !doc$over_window && !any(agents$hidden)
-  function(of, crawler) {
-    mine <- which(rules$group %in% of & !there)
-    theirs <- which(rules$group %in% of & there)
-    if (!sure || length(theirs) != 1L || rules$value[[theirs]] != "/") {
+  agree <- cloudflare_agree(doc)
+  # What is left of a pattern without `*` and `$`. One of two bytes or more is
+  # longer than `/` in every matcher.
+  long <- nchar(gsub("[*$]", "", rules$value), "bytes") > 1L
+  # The longest line that the advice adds.
+  sure <- !doc$body_truncated && !doc$over_window &&
+    lines_fit_size_limits(length(doc$stored_bytes), "Allow: /")
+  by_group <- split(seq_along(there), rules$group)
+  named <- split(agents$line, agents$group)
+  said <- function(of, crawler, id) {
+    at <- sort(unlist(by_group[as.character(of)], use.names = FALSE))
+    mine <- at[!there[at]]
+    theirs <- at[there[at]]
+    if (length(theirs) != 1L || rules$value[[theirs]] != "/" ||
+          any(rules$group[mine] %in% doc$groups$marked) || !agree(of) ||
+          !all(is.na(own_short_reader(doc$own, rep(id, length(of)), of,
+                                      rules)))) {
       return(NULL)
     }
     who <- if (is.null(crawler)) "these crawlers" else crawler
@@ -108,13 +145,22 @@ cloudflare_effect <- function(doc) {
         rules[short[rules$type[short] == "disallow"], ], line, who, again
       ))
     }
-    if (!all(rules$value[short] == "/")) {
+    if (!all(rules$value[short] == "/") ||
+          any(rules$empty[mine] & rules$type[mine] == "allow")) {
       return(NULL)
     }
     group <- setdiff(of, doc$groups$marked)
-    alone <- length(group) == 1L && sum(agents$group %in% group) == 1L
+    alone <- unlist(named[as.character(group)], use.names = FALSE)
     cloudflare_block_effect(rules[mine, ], line, who,
-                            if (alone) agents$line[agents$group %in% group])
+                            if (length(alone) == 1L) alone)
+  }
+  # The rows on one crawler share the answer.
+  known <- new.env(parent = emptyenv())
+  function(of, crawler, id) {
+    if (sure && is.null(known[[id]])) {
+      known[[id]] <- list(said(of, crawler, id))
+    }
+    if (sure) known[[id]][[1L]]
   }
 }
 
@@ -156,7 +202,9 @@ cloudflare_block_effect <- function(mine, line, who, alone) {
     return(c(sprintf(paste(
       "`Allow: /` on line %d wins over `Disallow: /` on line %d. If %s should",
       "be let in, nothing needs to change."
-    ), opens[[1L]], line, who), if (!is.null(alone) && length(opens) == 1L) {
+    ), opens[[1L]], line, who), if (!is.null(alone) &&
+                                      sum(mine$type == "allow") == 1L &&
+                                      length(empty) == 0L) {
       sprintf("To block %s, change line %d to `Disallow: /`.", who, opens)
     }))
   }
@@ -182,7 +230,8 @@ cloudflare_block_effect <- function(mine, line, who, alone) {
 # marked text, wins the tie. NULL where that isn't known. `/*` is longer than
 # `/` for Google and Bing. The package's Yandex and RFC 9309 matchers omit
 # the `*`. A longer Allow of every path would tie it, and one can follow what
-# was read of the file. `brief`: without the reason and the setting, for the row
+# was read of the file. Nor where Bing or Yandex reads the groups otherwise
+# (cloudflare_agree()). `brief`: without the reason and the setting, for the row
 # on the groups; the row on the Disallow has them.
 cloudflare_block_again <- function(doc, brief = FALSE) {
   rules <- doc$groups$rules
@@ -191,9 +240,11 @@ cloudflare_block_again <- function(doc, brief = FALSE) {
   known <- !doc$body_truncated && !doc$over_window &&
     !any(wildcard_every_path(exceptions)) &&
     lines_fit_size_limits(length(doc$stored_bytes), bytes = 1)
+  agree <- cloudflare_agree(doc)
   function(allow, disallow, value, who) {
     if (!known || value != "/" || !cloudflare_holds(doc$marked, allow) ||
-          cloudflare_holds(doc$marked, disallow)) {
+          cloudflare_holds(doc$marked, disallow) ||
+          !agree(rules$group[match(c(allow, disallow), rules$line)])) {
       return(NULL)
     }
     sprintf(paste(

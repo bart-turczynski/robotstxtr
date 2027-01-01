@@ -191,7 +191,7 @@ repeated_tie_text <- function(rules, pair, crawler, still, limited,
   names <- still$names
   hidden <- max(0L, length(names) - cap)
   root <- pair[match("/", rules$value[pair$disallow]), ]
-  fix <- if (!is.null(again) && !is.na(root$disallow)) {
+  fix <- if (!limited && !is.null(again) && !is.na(root$disallow)) {
     again(rules$line[[root$allow]], rules$line[[root$disallow]], "/",
           if (is.null(crawler)) "those crawlers" else crawler)
   }
