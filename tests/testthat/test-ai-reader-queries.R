@@ -344,7 +344,8 @@ test_that("a rebuilt query comes out of a second pass unchanged", {
   piece <- c("a", "b", "x", "1", "9", "-", "~", "+", ":", ",", "$", "*", "/",
              ";", ".", "_", "?", "@", "%", "%3D", "%3f", "%40", "%26", "%23",
              "%25", "%5c", "%7B", "%2E", "%20",
-             "%2B", "%3b", "%3B", "%3A", "%2c", "%24", "%2A", "%2f", "%7E", "%41", "%7a", "%C3%A9", "%e6%9d%b1")
+             "%2B", "%3b", "%3B", "%3A", "%2c", "%24", "%2A",
+             "%2f", "%7E", "%41", "%7a", "%C3%A9", "%e6%9d%b1")
   one <- function(k) paste(sample(piece, k, TRUE), collapse = "")
   query <- vapply(sample(1:4, 4000L, TRUE), function(n) {
     paste0(sample(c("a", "b", "x", "xy", "", "A", "a_", "%61", "a%23", "%25b",

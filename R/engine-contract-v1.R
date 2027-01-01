@@ -1502,8 +1502,9 @@ agent_preset_behaviors_build_v1 <- function() {
               )
             },
             "a raw space, a raw byte outside ASCII, an escape that is not",
-            "UTF-8, `%22`, `%3C` or `%3E`, or another character that the row of",
-            "the step doesn't name; nothing but `&`; or more than 2,048 bytes"
+            "UTF-8, `%22`, `%3C` or `%3E`, or another character that the row",
+            "of the step doesn't name; nothing but `&`; or more than 2,048",
+            "bytes"
           )),
           unmeasured(preset, "dot_escapes", "none", paste(
             "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded"
