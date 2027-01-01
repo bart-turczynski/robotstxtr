@@ -38,7 +38,9 @@
 
 * `timeout` is one budget per site, redirects included, rounded up to whole seconds.
 
-* A robots.txt packed in anything but one whole layer of `gzip`, such as `br`, is a `network_error` (#110).
+* A robots.txt packed in anything but one whole layer of `gzip`, such as `br`, is a `network_error` when the status is 2xx (#110).
+
+* A 404 whose body can't be unpacked keeps its status and counts as a missing file; it could be a `network_error`.
 
 * The validator has about 100 new checks, so a file that was `valid` can now get `warning`, such as one with `Disallow: /` under `User-agent: *`, which ChatGPT does not obey.
 
