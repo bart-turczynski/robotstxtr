@@ -14,19 +14,21 @@
 
 * `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` refuse a product token with anything but letters, `_` and `-`, so also `"*"`, `"360Spider"` and `"Googlebot/2.1"`: `NA`, `input_invalid` (RFC 9309 §2.2.1).
 
-* The v1 functions remove `/./` and `/../` and a user name from a URL before matching, so answers can change. `url_normalization = "none"` keeps the URL as given (RFC 3986 §5.2.4).
+* The v1 functions resolve `/./` and `/../` in a URL before matching, so answers can change. `url_normalization = "none"` keeps the URL as given (RFC 3986 §5.2.4).
 
 * The v1 `google` ruleset gives `Googlebot-Image` and similar crawlers the `Googlebot` group when they have none of their own, and lets the AdsBot family ignore `User-agent: *`.
 
-* The v1 `yandex` matcher now matches the rule `/a` to the URL `/%61`, but no URL to a rule with a lower-case escape, an escape such as `%7E`, or raw non-ASCII letters.
+* The v1 `yandex` matcher now compares decoded: the rule `/a` matches the URL `/%61`, and `/caf%C3%A9` matches `/café`.
+
+* The v1 `yandex` matcher matches no URL to a rule with a lower-case escape, an escape such as `%7E`, or raw non-ASCII letters. Write `/caf%C3%A9` and `/~me`.
 
 * The v1 `bing` matcher matches no URL to a rule with a raw accented letter such as `é`. Write it as `%C3%A9`.
 
-* The v1 `yandex` matcher ends a list of `User-agent` lines at a blank line, a comment or another directive. Names above it do not get the rules below.
+* The v1 `yandex` matcher ends a list of `User-agent` lines at a blank line, a comment or another directive. Names above it do not get the rules of the names below it.
 
 * The v1 `yandex` matcher counts a `YandexBot` group for `Yandex`, reads `Disallow :` with a space, and skips a byte-order mark at the start of a file.
 
-* The v1 `bing` matcher reads misspelled keys such as `Dissallow`, lines without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
+* The v1 `bing` matcher reads misspelled keys such as `Dissallow`, rules without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
 
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; the limit was 500,000.
 
