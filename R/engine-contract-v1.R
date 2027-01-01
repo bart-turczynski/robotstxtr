@@ -2610,8 +2610,9 @@ engine_policy_table_v1 <- function() {
 #'       only recommends (`id`, `clause`, `keyword`), the `readings` that differ
 #'       there, those of them that follow every SHOULD (`readings_in_r`), and
 #'       the one that the matcher takes (`p`).
-#' * `matcher_identity`: the library, source commit, profiles and test data
-#'   behind the Yandex and Bing matchers.
+#' * `matcher_identity`: for the Yandex and the Bing matcher, the library, its
+#'   source commit and its profiles; for Yandex also the test corpus and the
+#'   evidence snapshot, for Bing also the checksum of the release manifest.
 #' * `robots_policy_rulesets`, `matcher_backends`, `safety_levels`,
 #'   `url_normalizations`, `url_steps`: the values that the arguments take. The
 #'   default of `url_normalization` comes first, and `url_steps` (experimental)
@@ -2621,8 +2622,9 @@ engine_policy_table_v1 <- function() {
 #'       measured crawler name, URL steps, size limit and whose limit that is,
 #'       the service that was tested (`surface`), and whether it takes
 #'       `catch_all = TRUE`. Over the limit of `"claude"`, 500,000 bytes, every
-#'       URL of the host is disallowed; for the others the file is read up to
-#'       theirs or, under the `yandex` ruleset, a fetched one is ignored.
+#'       URL of the host is disallowed. Under the `yandex` ruleset, a fetched
+#'       file over the limit is ignored, and a text that you supply is read in
+#'       full. For the others, the file is read up to their limit.
 #'     * `group_selection`: for each reader and crawler name, and for all other
 #'       names together, whose group is used (`matcher_token`, such as
 #'       `OAI-SearchBot` for ChatGPT-User), the parent name, how the group is
@@ -4739,8 +4741,9 @@ NULL
 #' The `"chatgpt"` and `"claude"` readers read the file as one AI user agent
 #' was seen to do in our live tests: we asked each agent to fetch pages of test
 #' sites with many different robots.txt files, and compared what it fetched with
-#' what the file allows. The full set of tests ran on one API each, from
-#' 2026-11-12 to 2026-11-26. `robots_engine_contract_v1()$readers` gives, for
+#' what the file allows. The first tests ran on one API each, from
+#' 2026-11-12 to 2026-11-26; later ones added more behaviors.
+#' `robots_engine_contract_v1()$readers` gives, for
 #' each behavior, how well it is known (`evidence_tier`), the source and the
 #' dates.
 #' Either reader fixes the `"google"` ruleset and backend, the URL steps
@@ -4858,8 +4861,9 @@ NULL
 #'
 #' `"gemini"` is
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
-#' `url_context` tool. Only which group it obeys was measured, in our live
-#' tests (2026-12-08 to 2026-12-10 on the Gemini app, `gemini.google.com` and
+#' `url_context` tool. Which group it obeys is the only measured behavior that
+#' this reader models. It comes from our live tests (2026-12-08 to 2026-12-10 on
+#' the Gemini app, `gemini.google.com` and
 #' the API, and 2026-11-20 on the API): it obeys a `Google-Extended` group, else
 #' `*`,
 #' and not a group naming only other vendors' agents (OAI-SearchBot and
@@ -4872,8 +4876,9 @@ NULL
 #' `"exact_else_wildcard"`, `observed`, source
 #' `"agent-view-research:rendering/google.md"` (a file in our notes on those
 #' tests, which are not public); the rule itself is inferred
-#' from those cases (`readers$behaviors`, `group_binding`). Nothing else was
-#' measured: it has no URL steps, so the URL is read as given, and
+#' from those cases (`readers$behaviors`, `group_binding`). How it
+#' reads a URL was not measured: it has no URL steps, so the URL is read as
+#' given, and
 #' `url_preprocessing_note` also names a lower-case `%HH` escape, a trailing
 #' `/` on a path other than `/` and a `/` in the query
 #' (`left as given, unmeasured for gemini: ...`); its row is not compared
@@ -4883,7 +4888,8 @@ NULL
 #' else `*` (`application_choice`). The fetcher requests the page before
 #' refusing it, and its verdict
 #' comes from a stored copy or a later check (inferred: no robots.txt read
-#' came near the asks); neither is modeled.
+#' came near the asks). In one test, a new Disallow took effect between about
+#' 2 minutes and 41 hours after the change. None of this is modeled.
 #'
 #' @section What a robots.txt over the limit does:
 #' What a robots.txt over the limit does, per reader, with its evidence

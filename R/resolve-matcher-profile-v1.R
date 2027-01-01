@@ -60,8 +60,9 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #' use. Every other token in RFC 9309's
 #' identifier grammar (one or more ASCII letters, `_` or `-`) gets a
 #' generic mode, `"exact_else_wildcard"`, labeled
-#' `project_behavior`: this package's reading of a token no vendor crawls as,
-#' not the vendor's behavior.
+#' `project_behavior`: this package's reading of a token for which that matcher
+#' has
+#' no recorded profile, not the vendor's behavior.
 #'
 #' A token outside that grammar, such as `"YandexBot/3.0"`, `"Bingbot/2.0"`,
 #' `"*"` or `"123"`, is refused by [robots_evaluate_text_v1()] and

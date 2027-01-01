@@ -29,8 +29,9 @@ only recommends (\code{id}, \code{clause}, \code{keyword}), the \code{readings} 
 there, those of them that follow every SHOULD (\code{readings_in_r}), and
 the one that the matcher takes (\code{p}).
 }
-\item \code{matcher_identity}: the library, source commit, profiles and test data
-behind the Yandex and Bing matchers.
+\item \code{matcher_identity}: for the Yandex and the Bing matcher, the library, its
+source commit and its profiles; for Yandex also the test corpus and the
+evidence snapshot, for Bing also the checksum of the release manifest.
 \item \code{robots_policy_rulesets}, \code{matcher_backends}, \code{safety_levels},
 \code{url_normalizations}, \code{url_steps}: the values that the arguments take. The
 default of \code{url_normalization} comes first, and \code{url_steps} (experimental)
@@ -41,8 +42,9 @@ are in the order in which they run.
 measured crawler name, URL steps, size limit and whose limit that is,
 the service that was tested (\code{surface}), and whether it takes
 \code{catch_all = TRUE}. Over the limit of \code{"claude"}, 500,000 bytes, every
-URL of the host is disallowed; for the others the file is read up to
-theirs or, under the \code{yandex} ruleset, a fetched one is ignored.
+URL of the host is disallowed. Under the \code{yandex} ruleset, a fetched
+file over the limit is ignored, and a text that you supply is read in
+full. For the others, the file is read up to their limit.
 \item \code{group_selection}: for each reader and crawler name, and for all other
 names together, whose group is used (\code{matcher_token}, such as
 \code{OAI-SearchBot} for ChatGPT-User), the parent name, how the group is

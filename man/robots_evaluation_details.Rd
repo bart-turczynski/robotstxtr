@@ -372,8 +372,9 @@ whose deciding case no test covered.
 The \code{"chatgpt"} and \code{"claude"} readers read the file as one AI user agent
 was seen to do in our live tests: we asked each agent to fetch pages of test
 sites with many different robots.txt files, and compared what it fetched with
-what the file allows. The full set of tests ran on one API each, from
-2026-11-12 to 2026-11-26. \code{robots_engine_contract_v1()$readers} gives, for
+what the file allows. The first tests ran on one API each, from
+2026-11-12 to 2026-11-26; later ones added more behaviors.
+\code{robots_engine_contract_v1()$readers} gives, for
 each behavior, how well it is known (\code{evidence_tier}), the source and the
 dates.
 Either reader fixes the \code{"google"} ruleset and backend, the URL steps
@@ -485,8 +486,9 @@ still reads the bytes as Google's C++ does.
 
 \code{"gemini"} is
 Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
-\code{url_context} tool. Only which group it obeys was measured, in our live
-tests (2026-12-08 to 2026-12-10 on the Gemini app, \code{gemini.google.com} and
+\code{url_context} tool. Which group it obeys is the only measured behavior that
+this reader models. It comes from our live tests (2026-12-08 to 2026-12-10 on
+the Gemini app, \code{gemini.google.com} and
 the API, and 2026-11-20 on the API): it obeys a \code{Google-Extended} group, else
 \code{*},
 and not a group naming only other vendors' agents (OAI-SearchBot and
@@ -499,8 +501,9 @@ GoogleAgent-URLContext row selects with \code{Google-Extended}
 \code{"exact_else_wildcard"}, \code{observed}, source
 \code{"agent-view-research:rendering/google.md"} (a file in our notes on those
 tests, which are not public); the rule itself is inferred
-from those cases (\code{readers$behaviors}, \code{group_binding}). Nothing else was
-measured: it has no URL steps, so the URL is read as given, and
+from those cases (\code{readers$behaviors}, \code{group_binding}). How it
+reads a URL was not measured: it has no URL steps, so the URL is read as
+given, and
 \code{url_preprocessing_note} also names a lower-case \verb{\%HH} escape, a trailing
 \code{/} on a path other than \code{/} and a \code{/} in the query
 (\verb{left as given, unmeasured for gemini: ...}); its row is not compared
@@ -510,7 +513,8 @@ Google's 512,000-byte window, labeled as Google's, and only the google
 else \code{*} (\code{application_choice}). The fetcher requests the page before
 refusing it, and its verdict
 comes from a stored copy or a later check (inferred: no robots.txt read
-came near the asks); neither is modeled.
+came near the asks). In one test, a new Disallow took effect between about
+2 minutes and 41 hours after the change. None of this is modeled.
 }
 
 \section{What a robots.txt over the limit does}{

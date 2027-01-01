@@ -69,8 +69,9 @@ of recorded selectors, whose group selection the vendor was observed to
 use. Every other token in RFC 9309's
 identifier grammar (one or more ASCII letters, \verb{_} or \code{-}) gets a
 generic mode, \code{"exact_else_wildcard"}, labeled
-\code{project_behavior}: this package's reading of a token no vendor crawls as,
-not the vendor's behavior.
+\code{project_behavior}: this package's reading of a token for which that matcher
+has
+no recorded profile, not the vendor's behavior.
 
 A token outside that grammar, such as \code{"YandexBot/3.0"}, \code{"Bingbot/2.0"},
 \code{"*"} or \code{"123"}, is refused by \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and
