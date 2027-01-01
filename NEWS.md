@@ -190,7 +190,7 @@
 
 * A check that would take too long on a large file stops and says so (`rule_check_stopped`).
 
-* The validator needs less time for a file with thousands of groups that name the same crawler (#221).
+* The validator runs more checks than in 0.3.1. A file of a few kilobytes can take several tenths of a second to check (#270).
 
 ## Documentation
 
