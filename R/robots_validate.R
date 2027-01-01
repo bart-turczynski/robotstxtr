@@ -14532,6 +14532,7 @@ render_resource_diagnostics <- function(groups, written = NULL,
   checked <- match(FALSE, read$finished, nomatch = length(at) + 1L) - 1L
   pair <- read$pair
   pair[seq_along(pair) > checked] <- NA_integer_
+  pair <- render_resource_spelling(groups, at, pair, checked, written, own)
   hit <- which(!is.na(pair))
   witness <- render_resource_witness(rules$value[at[hit]],
                                      end_anchor_fillers()$path[pair[hit]])
@@ -14570,6 +14571,39 @@ render_resource_diagnostics <- function(groups, written = NULL,
                          own = own, out = held$out)
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
+}
+
+# Google reads a raw letter and its escapes alike. In a group naming a
+# Yandex crawler, put the escaped line first: Yandex can confirm only that
+# spelling. Both lines have the same witness and removal reading. The raw
+# line goes through the usual check of other lines, including for Google.
+# Move the result only within the checked part, without another reading.
+render_resource_spelling <- function(groups, at, pair, checked, written, own) {
+  rules <- groups$rules
+  hit <- which(!is.na(pair))
+  if (is.null(own) || is.null(written) ||
+      !any(grepl("%", rules$value[at[hit]], fixed = TRUE))) {
+    return(pair)
+  }
+  agents <- groups$agents
+  reader <- crawler_reader(agents$key)
+  # Keep the first spelling for other readers and for unnamed crawlers.
+  other <- agents$global | !reader %in% c("google", "yandex")
+  eligible <- setdiff(agents$group[reader == "yandex"], agents$group[other])
+  non_ascii <- grepl("[^\x01-\x7f]", written[at], useBytes = TRUE)
+  raw <- hit[rules$group[at[hit]] %in% eligible & non_ascii[hit]]
+  if (length(raw) == 0L) {
+    return(pair)
+  }
+  ascii <- which(is.na(pair) & seq_along(pair) <= checked & !non_ascii)
+  value <- sub("^[^:]*:[ \t]*", "", written[at[ascii]], useBytes = TRUE)
+  escaped <- ascii[value == rules$value[at[ascii]]]
+  key <- paste(rules$group[at], rules$value[at])
+  twin <- escaped[match(key[raw], key[escaped])]
+  found <- !is.na(twin)
+  pair[twin[found]] <- pair[raw[found]]
+  pair[raw[found]] <- NA_integer_
+  pair
 }
 
 # What rule_render_resource_blocked says of the other rules a finding names
