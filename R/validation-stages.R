@@ -613,7 +613,7 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
-  later("crawl_delay", crawl_delay_names(groups))
+  later("crawl_delay", crawl_delay_names(groups, doc$views))
   # Whether the file has room for the lines the rules that list paths ask for.
   later("several_fit", {
     lists <- which(parsed$type %in% c("allow", "disallow") &
