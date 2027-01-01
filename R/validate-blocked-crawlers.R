@@ -270,9 +270,10 @@ ai_training_paths <- function(doc, token, rules) {
 
 # The text of that row: the crawler that `block` (whole_site_rule()) keeps out,
 # the one that may come in, and by which rules each, or that no group names it,
-# as in most of these files. With several groups it gives a line of each, as
-# the first one alone can block that crawler (Cloudflare's text, #279). Then the file that does the reverse, as a
-# description, since a rule to add could reach other crawlers of a group.
+# as in most of these files. With several groups it gives a line of each, as the
+# first one alone can block that crawler (Cloudflare's text, #279). Then the
+# file that does the reverse, as a description, since a rule to add could reach
+# other crawlers of a group.
 ai_answers_blocked_message <- function(groups, company, block) {
   agents <- groups$agents
   openai <- company$vendor == "OpenAI"
