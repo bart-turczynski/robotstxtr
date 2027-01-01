@@ -5263,7 +5263,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
                                    !missing(url_normalization),
                                  catch_all = FALSE) {
   validate_robots_txt(robots_txt)
-  validate_source_id(source_id)
+  source_id <- validate_source_id(source_id)
   reader <- validate_reader_v1(reader)
   url_steps <- validate_url_steps_v1(url_steps)
   url_steps_conflict_v1(url_steps, normalization_given)

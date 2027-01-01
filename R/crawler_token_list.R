@@ -271,6 +271,7 @@ validate_extra_crawlers <- function(extra_crawlers) {
   if (!is.character(extra_crawlers)) {
     refuse("must be a character vector, a crawler data frame or NULL.")
   }
+  extra_crawlers <- bare_strings(extra_crawlers)
   bad <- is.na(extra_crawlers) | !crawler_token_shaped(extra_crawlers)
   if (any(bad)) {
     first <- which(bad)[[1L]]

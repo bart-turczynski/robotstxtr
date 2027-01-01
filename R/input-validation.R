@@ -71,7 +71,8 @@ validate_robots_txt <- function(robots_txt) {
   invisible(robots_txt)
 }
 
-# `source_id` must be one non-empty, non-missing character scalar.
+# `source_id` must be one non-empty, non-missing character scalar. Returns the
+# string alone (bare_strings()).
 validate_source_id <- function(source_id) {
   if (!is_nonempty_string(source_id)) {
     robots_abort(
@@ -79,7 +80,7 @@ validate_source_id <- function(source_id) {
       "robotstxtr_invalid_source_id"
     )
   }
-  invisible(source_id)
+  invisible(bare_strings(source_id))
 }
 
 # The strings of an argument with one value per row, without names, dimensions

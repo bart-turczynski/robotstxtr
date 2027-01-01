@@ -2445,7 +2445,7 @@ robots_validate_full <- function(robots_txt, source_id = "supplied",
 validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
                                    per_line = FALSE,
                                    extra_crawlers = NULL) {
-  validate_source_id(source_id)
+  source_id <- validate_source_id(source_id)
   validate_per_line(per_line)
   extra_crawlers <- validate_extra_crawlers(extra_crawlers)
   bytes <- validation_body_bytes(robots_txt)

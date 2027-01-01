@@ -83,7 +83,7 @@ validate_fetch_user_agent <- function(fetch_user_agent) {
       )
     }
   )
-  invisible(fetch_user_agent)
+  invisible(bare_strings(fetch_user_agent))
 }
 
 # `max_bytes` must be one non-missing, finite, POSITIVE, WHOLE-NUMBER value no

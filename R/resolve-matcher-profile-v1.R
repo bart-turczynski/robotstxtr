@@ -158,8 +158,10 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #' @export
 robots_resolve_matcher_profile_v1 <- function(matcher_backend,
                                               robots_product_token) {
-  resolve_profile_check(matcher_backend, "matcher_backend")
-  resolve_profile_check(robots_product_token, "robots_product_token")
+  matcher_backend <- resolve_profile_check(matcher_backend, "matcher_backend")
+  robots_product_token <- resolve_profile_check(
+    robots_product_token, "robots_product_token"
+  )
 
   n <- max(length(matcher_backend), length(robots_product_token))
   backends <- resolve_profile_recycle(matcher_backend, n, "matcher_backend")
@@ -191,6 +193,7 @@ robots_resolve_matcher_profile_v1 <- function(matcher_backend,
   do.call(rbind, out)
 }
 
+# The strings of `x` alone (bare_strings()).
 resolve_profile_check <- function(x, arg) {
   if (!is.character(x) || anyNA(x) || length(x) == 0L) {
     robots_abort(
@@ -198,6 +201,7 @@ resolve_profile_check <- function(x, arg) {
       "robotstxtr_invalid_input"
     )
   }
+  bare_strings(x)
 }
 
 # Resolve one (backend, token) pair against one published capability entry.
