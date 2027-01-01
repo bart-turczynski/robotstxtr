@@ -35,7 +35,7 @@ engine_views <- function(bytes, rule_lines,
 # - `agent_line`, `agent_group`: the lines it reads as User-agent and the
 #   group it puts each in.
 # - `rule_group`: for each of `rule_lines`, the group it puts the line in; NA
-#   where it reads no rule there.
+#   where it reads no rule there or the rule belongs to no group.
 # - `grouping`: the group parts as the parse gives them, which the ones above
 #   and below are taken from.
 # - `ends`: by line, whether a line ends a run of User-agent lines there.
@@ -252,7 +252,8 @@ bing_inventory_kinds <- function(native, raw_lines) {
   kinds[unlist(native$groups$agent_lines)] <- "agent"
   kinds[native$rules$line] <- "rule"
   other <- native$other_lines
-  # A User-agent line with no value opens no group.
+  # A User-agent line with no value opens no group. A bare one can end
+  # Bingbot's star group. The rule group records that distinction.
   kinds[other$line] <- ifelse(other$type == "user_agent", "agent", "end")
   diagnosed <- function(codes) {
     native$diagnostics$line[native$diagnostics$code %in% codes]

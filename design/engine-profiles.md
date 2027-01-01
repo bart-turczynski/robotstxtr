@@ -336,11 +336,15 @@ under the google ruleset cites this section.
   groups only (`exact_or_suffix_only`). For both, a dot or a digit after the name counts too,
   whatever follows (`bingbot2`, `adidxbot.x`; tester, 2026-12-12 and 2026-12-16; robotstxtbing
   0.5.0, #127), while `adidxbot/2.0` names no AdIdxBot group. Both are recorded profiles of the
-  robotstxtbing 0.5.0 release manifest (`bingbot-2026-12-26.1`, `adidxbot-2026-12-26.1`; 45 and 38
+  robotstxtbing 0.6.0 release manifest (`bingbot-2027-01-01.1`, `adidxbot-2027-01-01.1`; 45 and 38
   of 83 accepted tester cells, none of which covers the dot or the digit). `bingbot` and `adidxbot` also obey a fixed list of misspelled field names, so a
   `Useragent: bingbot` line opens a bingbot group, and a few lines with no colon, such as
   `Disallow /x`; no other token obeys any (Bing Webmaster Tools tester readings on two dates, not
-  crawler logs; `design/robotstxtbing-v2-spec.md` section 9.2.4; ROBO-tteivedo, #86). Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
+  crawler logs; `design/robotstxtbing-v2-spec.md` section 9.2.4; ROBO-tteivedo, #86). Since 0.6.0 both
+  also try an index Allow as its folder with a final `$` and read `Disallow /a:/b` as
+  `Disallow: /b`. Only Bingbot reads `AllowAITraining` as `Allow` and can end a star group
+  at a bare `User-agent:` after a rule with a value. [The integration contract](robotstxtbing-integration-v7-spec.md)
+  gives the conditions. Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
   that tier is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`) and is
   historical guidance at most, so `msnbot` is not a recorded profile and a `msnbot` group never binds
   bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
@@ -941,7 +945,7 @@ never guessed, as in §5i.
 | `google` | **available** — vendored `robotstxt-cpp` (Google's production parser; intentionally non-strict-RFC, `src/robots.h:23-25`; PRD forbids RFC-correcting it, `design/PRD.md:75-76,202`). | `arbitrary_valid` — accepts any valid Google robots product token for group selection; the result is Google parsing/matching semantics for that token. Under the `google` ruleset, the tokens in `crawler_tokens` also select their group as Google documents for those crawlers (§5a Decision; a crawler-aware layer, read from Google's documentation); for any other token or ruleset the result is not a prediction of the named crawler. |
 | `rfc9309` | **available** — since schema revision `2026-12-04.1` (ROBO-tcgppljp): robotstxtr's own R matcher, specified in `design/rfc9309-matcher.md`; `google/robotstxt` is NOT an RFC reference impl and does not back it. It decides every row that reaches matching under one reading `p` of RFC 9309 and reports `rfc9309_basis` (`required`, `recommended`, `choice`), with the register of variant points published as `matcher_capability$rfc9309$variant_points`. | `rfc9309` — RFC 9309 behavior only, and only under this backend. |
 | `yandex` | **available** — as of schema revision `2026-07-18.2`; vendored, SHA-pinned `robotstxtyandex` payload, profile `yandex-0.4.0` (`YandexBot` with its alias `Yandex`, and `YandexAdditionalBot`). Independent, unofficial compatibility profile; no production-crawler parity claim. Yandex Allow/Disallow **precedence is equivalent to longest-match**, so the distinct matcher is justified by group-selection/parsing/Clean-param, not precedence. | `recorded_profiles` — the recorded Yandex profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
-| `bing` | **available** — since the atomic v2 activation (ROBO-qetsyvwv, `robots_engine_contract_v2()`); vendored, SHA-pinned `robotstxtbing` payload, profiles `bingbot-2026-12-26.1` and `adidxbot-2026-12-26.1` (product tokens `bingbot` and `adidxbot`). Independent, unofficial compatibility profile, not affiliated with Microsoft; no production-crawler parity claim. | `recorded_profiles` — the recorded Bing profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
+| `bing` | **available** — since the atomic v2 activation (ROBO-qetsyvwv, `robots_engine_contract_v2()`); vendored, SHA-pinned `robotstxtbing` payload, profiles `bingbot-2027-01-01.1` and `adidxbot-2027-01-01.1` (product tokens `bingbot` and `adidxbot`). Independent, unofficial compatibility profile, not affiliated with Microsoft; no production-crawler parity claim. | `recorded_profiles` — the recorded Bing profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
 
 Every backend is available since schema revision `2026-12-04.1`. A backend the registry marks
 unavailable would give `matcher_status = capability_unavailable` for matching/group-selection

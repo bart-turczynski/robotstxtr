@@ -24,7 +24,7 @@
 # R/bing-native.R.
 
 # An NA product token crosses the cpp11 boundary as the string "NA", which is
-# in RFC 9309's identifier grammar, so EvaluateToken would decide it. Send the
+# in RFC 9309's identifier grammar, so PrepareToken would decide it. Send the
 # empty string instead, which is outside the grammar: the core returns its
 # not-evaluated status (bing `unsupported_profile`, yandex
 # `unsupported_crawler`). Shared by match_bing_v1() and match_yandex_v1().
@@ -139,7 +139,7 @@ bing_map_native_v1 <- function(native, url_decision) {
 #'   single value recycled).
 #' @param product_tokens A character vector of robots product tokens, one per
 #'   row (or a single value recycled). Passed through to
-#'   `Policy::EvaluateToken` (ROBO-bqfdoimn): the recorded profiles (bingbot,
+#'   `Policy::PrepareToken` (ROBO-bqfdoimn): the recorded profiles (bingbot,
 #'   adidxbot) decide as `Policy::Evaluate` does, any other token in RFC 9309's
 #'   identifier grammar gets the core's generic mode, and a token outside it
 #'   returns the native `unsupported_profile` outcome. That boundary is engine

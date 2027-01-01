@@ -1,15 +1,16 @@
 # An Allow of an index page that opens its folder for some readers only
 # (allow_index_opens_folder, #207). Google's matcher tries `Allow:
 # /d/index.html` as `Allow: /d/$` too, whatever follows `index.htm`
-# (RobotsMatcher::HandleAllow(), src/robots.cc), and the package's Yandex and
+# (RobotsMatcher::HandleAllow(), src/robots.cc). Bingbot and AdIdxBot do
+# too (candidate_rules.cpp, winner.cpp). The package's Yandex and
 # RFC 9309 matchers do not. So beside `Disallow: /` the folder is open to one
 # crawler and closed to another.
 #
 # The text of a rule only picks the folders to ask about. What the row says of a
 # reader is what that reader answered (index_allow_ask()), for the crawlers of
 # the Allow's group, and so is its advice, the Allow that opens the folder for
-# every reader: it was added, and every reader asked again, Bing's too. The row
-# itself does not name Bing. For a folder that is not plain, or in a large file,
+# every reader. It was added and every reader asked again. For a folder that
+# is not plain, or in a large file,
 # it gives the facts alone (index_allow_advisable()).
 
 # --- Which Allows ------------------------------------------------------------
@@ -321,7 +322,7 @@ index_allow_all <- function(asked, which, test, n) {
   seen > 0L & good == seen
 }
 
-# The folders of `found` that Google's matcher opens by this Allow, for every
+# The folders that Google's or Bing's matcher opens by this Allow, for every
 # name of the group it is asked for, and would block without any, with `opens`,
 # those of index_allow_labels() that do the same, as text (index_allow_named()).
 # The rule that decides in the whole file is this Allow, or its equal in another
@@ -340,7 +341,7 @@ index_allow_opened <- function(table, groups, found, left) {
     folder %in% found$folder & folder == found$folder[own[[1L]]$finding]
   found$opens <- index_allow_named(own[[1L]], by_own, n,
                                    names(index_allow_labels))
-  found <- found[startsWith(found$opens, "google"), , drop = FALSE]
+  found <- found[grepl("^(google|bing)", found$opens), , drop = FALSE]
   structure(found, past = past)
 }
 
@@ -508,15 +509,18 @@ index_allow_batch <- function(table, groups, found, from, size, left) {
 }
 
 # `found` without a folder that an earlier Allow already gave all the crawlers
-# Google's matcher is asked for: two groups can name one crawler. `told`: as in
+# Google's or Bing's matcher is asked for. Two groups can name one crawler. `told`: as in
 # index_allow_limits().
 index_allow_once <- function(table, groups, found, told) {
-  sets <- table$sets[table$sets$reader == "google", , drop = FALSE]
-  reads <- split(sets$reads, sets$group)
+  sets <- table$sets
+  reads <- split(sets$reads, paste(sets$group, sets$reader))
+  openers <- strsplit(found$opens, " ", fixed = TRUE)
   group <- as.character(groups$rules$group[found$at])
   new <- vapply(seq_len(nrow(found)), function(k) {
     key <- as.character(found$key[[k]])
-    left <- setdiff(reads[[group[[k]]]], told[[key]])
+    who <- intersect(openers[[k]], c("google", "bing"))
+    own <- unlist(reads[paste(group[[k]], who)], use.names = FALSE)
+    left <- setdiff(own, told[[key]])
     assign(key, c(told[[key]], left), envir = told)
     length(left) > 0L
   }, NA)
@@ -541,7 +545,8 @@ index_allow_rows <- function(rules, found) {
 }
 
 # The names the row gives the readers that open a folder.
-index_allow_labels <- c(google = "Google's matcher", claude = "Claude-User",
+index_allow_labels <- c(google = "Google's matcher",
+                        bing = "the package's Bing matcher", claude = "Claude-User",
                         chatgpt = "ChatGPT-User")
 
 # The readers of `text` (index_allow_split()) in words, as list(text, many).
@@ -589,7 +594,7 @@ index_allow_message <- function(found, value, cap = 5L) {
     index_allow_advice(first, one),
     if (first$odd) {
       sprintf(paste0(
-        " Google's matcher does this whatever follows 'index.htm', here with ",
+        " This also happens whatever follows 'index.htm', here with ",
         "the pattern %s, which is not the index page alone."
       ), partial_allow_shown(value[[1L]]))
     }

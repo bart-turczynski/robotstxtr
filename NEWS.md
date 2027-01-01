@@ -122,7 +122,15 @@
 
 * The `chatgpt` and `claude` readers read `%24` and `%2A` as Google does. In a first live test both fetchers turned them into `$` and `*`, so they can decide otherwise (#246).
 
-* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
+* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.6.0. Both take any crawler name.
+
+* For Bingbot and AdIdxBot, `Allow: /d/index.html` and `Allow: /d/index.htm` also open `/d/`.
+
+* Bingbot reads `AllowAITraining` as `Allow` in that spelling alone.
+
+* For Bingbot, a bare `User-agent:` directly after a rule with a value ends a group named only by `*`.
+
+* Bingbot and AdIdxBot read `Disallow /a:/b` as `Disallow: /b`. The same goes for `Allow`.
 
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 

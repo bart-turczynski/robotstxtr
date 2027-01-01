@@ -3531,7 +3531,7 @@ google_group_token_v1 <- function(group, product_tokens, parents) {
 }
 
 # The selection tier the bing and yandex cores report from
-# `Policy::EvaluateToken` and `Policy::MatcherFor` (`named`, `wildcard`,
+# `Policy::PrepareToken` and `Policy::MatcherFor` (`named`, `wildcard`,
 # `none`; NA on a row the core did not evaluate) as `group_token`
 # (ROBO-bqfdoimn): the caller's token
 # where groups naming it decided, as google_group_token_v1() reads the own
@@ -5129,6 +5129,13 @@ NULL
 #' `catch_all` of `robots_engine_contract_v1()$readers$readers` says which
 #' readers take it.
 #'
+#' @section Index pages on Google and Bing:
+#' Google's matcher and the Bing matcher for Bingbot and AdIdxBot also
+#' try an `Allow` whose last segment starts with `index.htm` as the folder
+#' ending in `$`. For `/d/`, `Allow: /d/index.html` competes as `Allow: /d/$`
+#' (four bytes). If it wins, `matched_line` and `matched_rule_value` name the
+#' original rule. The value alone need not match the URL as a pattern.
+#'
 #' @section Limits of the Bing matcher:
 #' The `bing` backend gives no answer over the limits below, where the other
 #' three backends read the file. They are this package's, set to bound the
@@ -5144,7 +5151,9 @@ NULL
 #' * `record_limit_exceeded`: the file has more than 65,536 lines that Bing's
 #'   parser reads as a directive;
 #' * `rule_limit_exceeded`: the file has more than 16,384 `Allow` and
-#'   `Disallow` lines;
+#'   `Disallow` lines. Lines read as rules for either Bing crawler count
+#'   toward this limit for every token, including `AllowAITraining: /t/`
+#'   and `Disallow /a:/b`;
 #' * `request_target_limit_exceeded`: the URL's path and query have more than
 #'   65,536 bytes. Only that URL's row is affected; the other three take every
 #'   URL of the file.

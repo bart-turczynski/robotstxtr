@@ -999,11 +999,12 @@ NULL
 #'     cut at \code{max_bytes}.}
 #'   \item{\code{allow_index_opens_folder} (warning or info)}{
 #'     An \code{Allow} of an index page (\code{Allow: /d/index.html}) also opens
-#'     its folder \code{/d/} for Google's matcher, and the package's Yandex or
+#'     its folder \code{/d/} for Google's matcher or the package's Bing
+#'     matcher, and the package's Yandex or
 #'     RFC 9309 matcher or Claude-User blocks that folder. A warning where the
 #'     pattern is not the index page alone (\code{/d/index.html.bak},
-#'     \code{/d/index.html?x=1}), as Google's matcher does this whatever
-#'     follows \code{index.htm}; else info. The message names the readers on
+#'     \code{/d/index.html?x=1}), as both try the folder whatever follows
+#'     \code{index.htm}. Otherwise info. The message names the readers on
 #'     each side and, for a folder with a plain path in a file of at most
 #'     160,000 bytes, the Allow that opens it for all of them. Not reported
 #'     where the group has an Allow of the folder itself (\code{/d/},
@@ -1770,9 +1771,15 @@ NULL
 #' `User-agents` as `User-agent`, and `Allow` followed by U+00BA as `Allow`. It
 #' also obeys a few lines with no colon: `Disallow` with one space, one tab or
 #' three spaces before a path led by `/`, `Disalow` or `Allow` with one space
-#' before such a path, and the line `User-agent Other`. For any other crawler
-#' Bing's reading has none of them. They rest on Bing Webmaster Tools tester
-#' readings on two dates, not on crawler logs. Where such a line makes the two
+#' before such a path, and the line `User-agent Other`. Where an access name
+#' is followed by a space or slash and then text with a colon, both crawlers
+#' take the value after the first colon. For example, `Disallow /a:/b` blocks
+#' `/b`. Only Bingbot reads `AllowAITraining` as `Allow`, in that case alone.
+#' Only Bingbot ends a group named solely by `*` at a bare `User-agent:`
+#' directly after a rule with a value. Blank and comment lines between them
+#' do not count. A space or comment after the colon keeps the group open.
+#' These readings follow tests in Bing Webmaster Tools and inferences from
+#' them. Other tokens use the ordinary field names. Where such a line makes the two
 #' crawlers read a file otherwise, the rows about Bing read each in the groups
 #' it follows and name it.
 #'
@@ -2117,12 +2124,13 @@ NULL
 #'
 #' `allow_index_opens_folder` reads an Allow whose last part starts with
 #' `index.htm`. Its folder is the value up to the last `/`, asked for as a path
-#' with each run of `*` written `x`. The row names Google's matcher where it
-#' opens the folder by this Allow for every name of the group it is asked for,
+#' with each run of `*` written `x`. The row names Google's matcher and the
+#' package's Bing matcher where each opens the folder by this Allow for
+#' every crawler of the group it is asked for (Bingbot or AdIdxBot on Bing),
 #' and the RFC 9309 matcher, asked for the same names but Google's own
 #' crawlers, and Yandex's where they block it for all of theirs. Claude-User is
 #' named where it follows the group, and ChatGPT-User only where the group
-#' names `OAI-SearchBot`. The row does not speak of Bing. It says what to add
+#' names `OAI-SearchBot`. The row says what to add
 #' to open the folder for every reader, `Allow: /d/$`, only where the folder
 #' has at most 60 characters, each a letter, a digit, `-`, `_`, `.` or `/`, and
 #' no part that starts with `index.htm`. The rule was tried first: with it,
@@ -3865,9 +3873,8 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 # - `bing`: how the package's Bing matcher reads each line for a token other
 #   than Bing's own crawlers (bing_inventory_kinds()); NULL, with
 #   `bing_unavailable` TRUE, where Bing's parser refuses the body at a limit.
-# - `bing_crawlers`: the same for Bingbot and AdIdxBot, where a line's kind
-#   differs for one of them (a misspelled field name, or a line with no
-#   colon); else NULL.
+# - `bing_crawlers`: the same for Bingbot and AdIdxBot, where the kind or group
+#   of a line differs for one of them, else NULL.
 # - `yandex_malformed`: the lines Yandex reads as malformed, and which of them
 #   it skips (yandex_malformed_lines()).
 # - `n_lines`: the number of `raw_lines`.
@@ -3900,7 +3907,11 @@ add_native_kinds <- function(groups, raw_lines, views) {
   kinds <- lapply(c(bing = "bing", bingbot = "bingbot", adidxbot = "adidxbot"),
                   function(reader) views(reader)$kinds)
   own <- kinds[c("bingbot", "adidxbot")]
-  if (all(vapply(own, identical, NA, kinds$bing))) {
+  # A bare User-agent can leave Bingbot's following rules in no group
+  # even when every line has the same kind for all three readings.
+  if (all(vapply(own, identical, NA, kinds$bing)) &&
+        identical(views("bingbot")$native$rules$group_id,
+                  views("bing")$native$rules$group_id)) {
     own <- NULL
   }
   # list() keeps a NULL as an element, so `$bing` never partially matches.
@@ -12684,8 +12695,8 @@ slash_pairs_upto <- function(near, far, paths, last) {
 # Each rule's pattern as Google's matcher reads it against a candidate path,
 # split for slash_split_bodies(): `head`, the literal bytes before the first
 # `*`, and `frag`, the longest literal run after it ("" when none). An
-# Allow ending in `/index.htm...` is cut after its last `/`, which Google's
-# matcher also reads as that path with `$`; only a final `$` anchors. A `$`
+# Allow ending in `/index.htm...` is cut after its last `/`. Google and Bing's
+# own crawlers also try that path with `$`. Only a final `$` anchors. A `$`
 # elsewhere, a `?` and a `%` are literal bytes to Google's matcher, which
 # compares the path and query byte by byte, so a head or fragment holding
 # one is kept only for a path that holds it too.
@@ -16422,10 +16433,11 @@ rule_missing_slash_advice <- function(value, written) {
 }
 
 # The value rows that say which URLs a rule matches, and what an Allow whose
-# path ends in an `index.htm` page adds to them: Google's matcher tries such an
+# path ends in an `index.htm` page adds to them. Google's matcher tries such an
 # Allow again as its folder with a `$` (RobotsMatcher::HandleAllow(),
 # src/robots.cc), whatever follows `index.htm` (#135). "" for another rule, or
-# where the folder holds something no URL does.
+# where the folder holds something no URL does. Bing's own crawlers also try
+# the folder, but the whole rule can be inert there, so say this for Google only.
 rule_index_allow_codes <- c("rule_inner_whitespace", "rule_control_character",
                             "rule_unencoded_character")
 rule_index_allow_note <- function(type, value) {
