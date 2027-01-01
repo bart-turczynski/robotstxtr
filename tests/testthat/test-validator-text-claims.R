@@ -32,6 +32,83 @@ test_that("the ChatGPT-User row says what naming OAI-SearchBot changes", {
   expect_match(claims(c(within, "", under[1:2]), code), star, fixed = TRUE)
 })
 
+test_that("a ChatGPT-User group is an info where its rules hold (#267)", {
+  code <- "named_group_not_obeyed"
+  file <- function(user, search) {
+    c("User-agent: GPTBot", "Disallow: /", "", "User-agent: ChatGPT-User", user,
+      "", "User-agent: OAI-SearchBot", search)
+  }
+  severity <- function(user, search) {
+    d <- robots_validate_text(paste0(file(user, search), "\n", collapse = "")
+    )$diagnostics
+    d$severity[d$code == code]
+  }
+  # What ChatGPT's fetcher gets, and what the group for it asks for.
+  answers <- function(user, search, paths) {
+    vapply(c("ChatGPT-User", "asks"), function(who) {
+      body <- file(user, search)
+      if (who == "asks") {
+        body <- body[seq_len(4L + length(user))]
+        body <- sub("ChatGPT-User", "OAI-SearchBot", body, fixed = TRUE)
+      }
+      robots_evaluate_text_v1(
+        paste0(body, "\n", collapse = ""), paste0("https://a.example", paths),
+        reader = "chatgpt"
+      )$results$url_decision
+    }, character(length(paths)))
+  }
+  paths <- c("/", "/a", "/a/", "/a/b", "/b", "/c?d", "/a$z")
+  block <- "Disallow: /"
+  same <- list(
+    list(block, block),
+    list(c("Disallow: /a/", "Disallow: /b"),
+         c("Disallow: /b", "Disallow: /a/")),
+    list(c("Disallow: /a/", block), block),
+    list(c("Allow: /a", block), c(block, "Allow: /a")),
+    list("Allow: /", "Allow: /"), list("Disallow:", "Allow: /a"),
+    list(c("Disallow: /a*", "Disallow: /b"),
+         c("Disallow: /b**", "Disallow: /a"))
+  )
+  for (x in same) {
+    label <- toString(unlist(x))
+    expect_identical(severity(x[[1L]], x[[2L]]), "info", info = label)
+    expect_no_match(claims(file(x[[1L]], x[[2L]]), code), "To restrict them",
+                    info = label)
+    got <- answers(x[[1L]], x[[2L]], paths)
+    expect_identical(got[, 1L], got[, 2L], info = label)
+  }
+  expect_match(claims(file(block, block), code), paste(
+    "The rules for `OAI-SearchBot` (line 7) give ChatGPT-User the answers",
+    "this group asks for, so nothing needs doing."
+  ), fixed = TRUE)
+  # Something meant to be closed is open, or the other way round.
+  other <- list(
+    list(block, "Disallow: /a/"), list("Disallow: /a/", block),
+    list("Allow: /", block), list(block, c(block, "Allow: /a")),
+    list(c("Disallow: /a*", "Disallow: /a*b"), "Disallow: /a*b"),
+    # A `*` at the end counts beside an Allow, and after a `$`.
+    list(c("Disallow: /a*", "Allow: /a"), c("Disallow: /a", "Allow: /a")),
+    list("Disallow: /a$*", "Disallow: /a$")
+  )
+  for (x in other) {
+    label <- toString(unlist(x))
+    expect_identical(severity(x[[1L]], x[[2L]]), "warning", info = label)
+    got <- answers(x[[1L]], x[[2L]], paths)
+    expect_false(identical(got[, 1L], got[, 2L]), info = label)
+  }
+  # The AI crawler report says of ChatGPT-User what its fetcher gets.
+  for (x in c(same, other)) {
+    report <- robots_ai_crawlers_v1(
+      paste0(file(x[[1L]], x[[2L]]), "\n", collapse = ""), paths
+    )$coverage
+    expect_identical(report$url_decision[report$token == "ChatGPT-User"],
+                     unname(answers(x[[1L]], x[[2L]], paths)[, 1L]),
+                     info = toString(unlist(x)))
+  }
+  expect_identical(within_a_prefix(c("/b", "/a/", "/", "/a*", "*")),
+                   c(TRUE, TRUE, FALSE, TRUE, FALSE))
+})
+
 test_that("rules go into one group only where the groups name the same", {
   code <- "user_agent_repeated_group"
   one <- c("User-agent: GPTBot", "Disallow: /private/", "",

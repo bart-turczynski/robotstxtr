@@ -787,7 +787,7 @@ NULL
 #'     User-agent line. Not reported for a body cut at \code{max_bytes}. On a
 #'     body that is not valid UTF-8, which Claude-User reads with each invalid
 #'     sequence as U+FFFD, none of these three codes names Claude-User. \cr
-#'   \code{named_group_not_obeyed} \tab warning \tab
+#'   \code{named_group_not_obeyed} \tab warning or info \tab
 #'     A group names a crawler token whose reader obeys another group: a
 #'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
 #'     ChatGPT's page fetches follow only a group naming
@@ -796,7 +796,11 @@ NULL
 #'     that whatever a group naming \code{OAI-SearchBot} disallows is refused
 #'     to ChatGPT's fetches too (observed, also beside a separate
 #'     \code{OAI-SearchBot} group). OpenAI itself says that robots.txt rules
-#'     may not apply to ChatGPT-User, since a user starts its fetches. Tokens
+#'     may not apply to ChatGPT-User, since a user starts its fetches. Info,
+#'     without advice, where the groups naming \code{OAI-SearchBot} hold the
+#'     same rules, as in a file that closes the site to each of OpenAI's
+#'     crawlers: ChatGPT's fetches then get the answers the file asks for.
+#'     Tokens
 #'     are read as Google's matcher reads them, ignoring ASCII case; a
 #'     User-agent line that ends past Google's 512,000 bytes is not counted. One
 #'     per file, on the first such group's first \code{ChatGPT-User} line, with
@@ -1090,12 +1094,13 @@ NULL
 #'     Reported only when the rule decides the
 #'     path and the query URL comes out allowed under every rule the
 #'     crawlers have, and not for a file type pages load
-#'     (\code{rule_render_resource_blocked}). One row per group of crawlers, on its first User-agent
-#'     line, listing five rules at most, then a count. The row's own text
-#'     ends with the line to add (\code{Disallow: /x/edit?}, or
-#'     \code{Disallow: /x?}), after any Allow that keeps the query open for
-#'     some crawlers, or with that Allow where the line would not block it
-#'     for any, before any note on the crawlers or a NUL.
+#'     (\code{rule_render_resource_blocked}). One row per group of crawlers,
+#'     on its first User-agent line, listing five rules at most, then a
+#'     count. The row's own text ends with the line to add
+#'     (\code{Disallow: /x/edit?}, or \code{Disallow: /x?}), after any Allow
+#'     that keeps the query open for some crawlers, or with that Allow where the
+#'     line would not block it for any, before any note on the crawlers or a
+#'     NUL.
 #'     Past a fixed amount
 #'     of work, as for \code{rule_slash_split}, candidates get no row and
 #'     \code{rule_check_stopped} says so. Not reported for a body cut at
@@ -5769,7 +5774,8 @@ ai_reader_tokens <- function() {
 # from the value (`agents$key`, ASCII case-insensitive, RFC 9309 section
 # 2.2.1), so `chatgpt-user` and `ChatGPT-User/1.0` name ChatGPT-User. A line
 # whose token runs on into a glued directive key (`misnamed`) names no crawler.
-# - named_group_not_obeyed (warning): one per file, on the first
+# - named_group_not_obeyed (warning, or info where the OAI-SearchBot groups
+#   hold the same rules): one per file, on the first
 #   ChatGPT-User line of the first group naming ChatGPT-User and not
 #   OAI-SearchBot, with a count of the other such groups, so a file of many
 #   such groups is not flooded. Its second sentence is observed beside a
@@ -5802,10 +5808,12 @@ ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
   agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
                        drop = FALSE]
   search_groups <- unique(agents$group[agents$key == "oai-searchbot"])
+  user_groups <- unique(agents$group[agents$key == "chatgpt-user"])
   found <- c(
     list(ai_training_rows(),
          chatgpt_user_group_row(
            agents, search_groups, all_agents$group[all_agents$global],
+           same_group_rules(groups$rules, user_groups, search_groups),
            function(n) {
              chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
                                  line_bytes)
@@ -5828,9 +5836,13 @@ ai_reader_group_row <- function(line, severity, code, message) {
 
 # named_group_not_obeyed: the ChatGPT-User groups, by the first line of each,
 # beside no OAI-SearchBot line (`search_groups` names one). NULL for none.
-# `star_groups`: the group of each `User-agent: *` line. `fits`, given the number
-# of these groups: may the row say to add lines?
-chatgpt_user_group_row <- function(agents, search_groups, star_groups, fits) {
+# `star_groups`: the group of each `User-agent: *` line. `same`: whether the
+# OAI-SearchBot groups give the answers the ChatGPT-User groups ask for
+# (same_group_rules()), so that nothing goes wrong: an info then, without
+# advice (#267). `fits`, given the number of these groups: may the row say to
+# add lines?
+chatgpt_user_group_row <- function(agents, search_groups, star_groups, same,
+                                   fits) {
   chatgpt <- which(agents$key == "chatgpt-user")
   chatgpt <- chatgpt[!duplicated(agents$group[chatgpt]) &
                        !agents$group[chatgpt] %in% search_groups]
@@ -5876,23 +5888,69 @@ chatgpt_user_group_row <- function(agents, search_groups, star_groups, fits) {
       }
     )
   }
+  advice <- if (same) {
+    sprintf(paste0(" The rules for `OAI-SearchBot` (line %d) give ",
+                   "ChatGPT-User the answers this group asks for, so ",
+                   "nothing needs doing."), search[[1L]])
+  } else if (fits(length(chatgpt))) {
+    paste0(" To restrict them, name `OAI-SearchBot` in this group; ",
+           "its rules then also apply ", effect)
+  }
   ai_reader_group_row(
-    agents$line[chatgpt[[1L]]], "warning", "named_group_not_obeyed",
+    agents$line[chatgpt[[1L]]], if (same) "info" else "warning",
+    "named_group_not_obeyed",
     paste0(
-      paste(
-        paste0(
-          "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its ",
-          "page fetches follow only a group naming `OAI-SearchBot`.",
-          if (fits(length(chatgpt))) {
-            paste0(" To restrict them, name `OAI-SearchBot` in this group; ",
-                   "its rules then also apply ", effect)
-          }
-        ),
-        other_way
-      ),
-      count
+      "ChatGPT does not obey a `User-agent: ChatGPT-User` group: its ",
+      "page fetches follow only a group naming `OAI-SearchBot`.",
+      advice, " ", other_way, count
     )
   )
+}
+
+# Whether the groups `a` and `b` (vectors of groups, each read as one, as
+# Google's matcher reads the groups of one crawler) surely give every URL the
+# same answer, going by `rules` as written: the same rules in any order, rules
+# that change nothing left out. Without an Allow, that is a Disallow that
+# starts with the text of another, plain one (`/a/` beside `/`), and a `*` at a
+# rule's end, which counts towards its length beside an Allow; without a
+# Disallow, every rule. FALSE where either names no group.
+same_group_rules <- function(rules, a, b) {
+  if (length(a) == 0L || length(b) == 0L) {
+    return(FALSE)
+  }
+  of <- function(groups) {
+    own <- rules[rules$group %in% groups & !rules$empty, ]
+    if (!any(own$type == "disallow")) {
+      return(character())
+    }
+    if (any(own$type == "allow")) {
+      return(sort(unique(paste(own$type, own$value)), method = "radix"))
+    }
+    value <- sub("[*]+$", "", own$value, useBytes = TRUE)
+    value[!nzchar(value)] <- "/"
+    # A `$` that a `*` follows is no end anchor.
+    anchored <- endsWith(value, "$")
+    value[anchored] <- own$value[anchored]
+    value <- unique(value)
+    sort(value[!within_a_prefix(value)], method = "radix")
+  }
+  identical(of(a), of(b))
+}
+
+# Which of `values`, distinct, start with another one that holds no `*` and no
+# `$`. Sorted by bytes, a value's prefixes come before it, and the shortest of
+# them stays current until a value it does not start: one pass.
+within_a_prefix <- function(values) {
+  out <- logical(length(values))
+  current <- NA_character_
+  for (i in order(values, method = "radix")) {
+    if (!is.na(current) && startsWith(values[[i]], current)) {
+      out[[i]] <- TRUE
+    } else if (!grepl("[*$]", values[[i]], useBytes = TRUE)) {
+      current <- values[[i]]
+    }
+  }
+  out
 }
 
 # Whether each of `n` ChatGPT-User groups can take a line that names
