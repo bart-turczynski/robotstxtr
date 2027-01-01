@@ -506,6 +506,20 @@ test_that("no row speaks of a later name as one the file lacks", {
   expect_match(rows$message[rows$code == "accepted_directive_typo"], "Bingbot")
 })
 
+test_that("the caution about Bingbot hides no row beside a list", {
+  # bing_bare_note names Bingbot in rows that have nothing to do with it.
+  code <- "ai_answers_blocked_training_open"
+  for (later in c("Bingbot", "CCBot")) {
+    d <- robots_validate_text(paste0(c(
+      "User-agent: *", "Disallow: /a", "User-agent:",
+      "User-agent: OAI-SearchBot", "Disallow: /",
+      paste("User-agent: Foo,", later), "Disallow: /b"
+    ), "\n", collapse = ""))$diagnostics
+    expect_identical(d$line[d$code == code], 5L)
+    expect_match(d$message[d$code == code], bing_bare_note, fixed = TRUE)
+  }
+})
+
 test_that("rows that don't go by the names stay as they are", {
   body <- several_body(
     "User-agent: Googlebot, Bingbot", "Disallow: /x/", "Disalow: /y", "",

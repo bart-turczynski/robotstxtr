@@ -165,7 +165,9 @@ where another crawler reads it: \code{Clean-param}, which Yandex reads
 anywhere in the file, and \code{Crawl-delay} with a number of seconds,
 in a group that names a crawler whose operator says it follows it
 (\code{Bingbot}, \code{AhrefsBot} and others, which the message names)
-or one on which this package has no record. Also info: \code{Host},
+or one on which this package has no record. Bingbot counts only in a
+group that Bing's matcher selects for it, and only with a whole number
+from 1 to 20. Also info: \code{Host},
 which only Yandex read, until 2018. None of them blocks a URL.}
 \item{\code{content_signal_directive} (warning)}{
 A \code{Content-Signal} line, from an expired Internet-Draft that no
@@ -772,11 +774,11 @@ For OpenAI these are \code{ChatGPT-User}, which followed only groups
 naming \code{OAI-SearchBot} in tests, and \code{GPTBot}. For Anthropic
 they are \code{Claude-User} and \code{ClaudeBot}. The package has
 evidence for both roles only for these two companies. The message
-names the line that blocks, gives the line of each group that names the
-training crawler or says that no group in the file does, and
-describes how to reverse the two permissions (where a bare
-\code{User-agent:} follows a \code{*} group, it suggests checking
-Bingbot's reading instead). OpenAI says that
+names the line that blocks, gives the lines of the groups that name the
+training crawler (at most five, then a count) or says that no group in
+the file does, and describes how to reverse the two permissions (where
+a bare \code{User-agent:} follows a \code{*} group, it suggests
+checking Bingbot's reading instead). OpenAI says that
 robots.txt rules may not apply to ChatGPT-User.
 The test for a site-wide block follows \code{search_crawlers_blocked},
 with the same files left out. For Claude, \code{Allow: /robots.txt$}
@@ -784,10 +786,10 @@ also prevents a finding because Claude drops a final slash and can
 open \code{/robots.txt/}. Google's matcher must let the training
 crawler fetch the home page and two sample paths at different depths
 both in the original file and without path-specific Allows.
-No finding if a User-agent line that names one of the two crawlers, or
-\code{OAI-SearchBot}, holds more than the name, as in
-\code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler reads
-such a line is unknown. Where \code{Claude-User} follows
+No finding if a User-agent line that names \code{OAI-SearchBot},
+\code{Claude-User} or the training crawler holds more than the name, as
+in \code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler
+reads such a line is unknown. Where \code{Claude-User} follows
 \code{User-agent: *}, that line counts too. For Anthropic there is also
 no finding if the body is not valid UTF-8, if a group naming
 \code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,

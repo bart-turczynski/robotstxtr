@@ -231,7 +231,7 @@ rows_without_lists <- function(rows, renamed, lists) {
 #   mentions a name that stands after the first one in `values`. "This file
 #   names `GPTBot` and not `OAI-SearchBot`" is right next to
 #   `CCBot, OAI-SearchBot`, as nothing reads the second name there, but it is
-#   no help.
+#   no help. bing_bare_note names Bingbot in any such row, so it doesn't count.
 rows_near_list_names <- function(rows, values) {
   counts <- messages_count_crawlers(rows$message) |
     grepl("crawlers this group names|not all name the same crawlers",
@@ -241,7 +241,8 @@ rows_near_list_names <- function(rows, values) {
   at <- which(rows$code %in% c("agent_family_partial", "named_group_not_obeyed",
                                "wildcard_group_not_obeyed",
                                "ai_answers_blocked_training_open"))
-  words <- strsplit(rows$message[at], "[^A-Za-z0-9_-]+", useBytes = TRUE)
+  text <- sub(bing_bare_note, "", rows$message[at], fixed = TRUE)
+  words <- strsplit(text, "[^A-Za-z0-9_-]+", useBytes = TRUE)
   lacks <- at[vapply(words, function(word) {
     any(user_agent_joined_name(ascii_lower(word)) %in% later[!is.na(later)])
   }, NA)]

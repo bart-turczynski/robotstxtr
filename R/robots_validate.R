@@ -286,7 +286,9 @@ NULL
 #'     anywhere in the file, and \code{Crawl-delay} with a number of seconds,
 #'     in a group that names a crawler whose operator says it follows it
 #'     (\code{Bingbot}, \code{AhrefsBot} and others, which the message names)
-#'     or one on which this package has no record. Also info: \code{Host},
+#'     or one on which this package has no record. Bingbot counts only in a
+#'     group that Bing's matcher selects for it, and only with a whole number
+#'     from 1 to 20. Also info: \code{Host},
 #'     which only Yandex read, until 2018. None of them blocks a URL.}
 #'   \item{\code{content_signal_directive} (warning)}{
 #'     A \code{Content-Signal} line, from an expired Internet-Draft that no
@@ -893,11 +895,11 @@ NULL
 #'     naming \code{OAI-SearchBot} in tests, and \code{GPTBot}. For Anthropic
 #'     they are \code{Claude-User} and \code{ClaudeBot}. The package has
 #'     evidence for both roles only for these two companies. The message
-#'     names the line that blocks, gives the line of each group that names the
-#'     training crawler or says that no group in the file does, and
-#'     describes how to reverse the two permissions (where a bare
-#'     \code{User-agent:} follows a \code{*} group, it suggests checking
-#'     Bingbot's reading instead). OpenAI says that
+#'     names the line that blocks, gives the lines of the groups that name the
+#'     training crawler (at most five, then a count) or says that no group in
+#'     the file does, and describes how to reverse the two permissions (where
+#'     a bare \code{User-agent:} follows a \code{*} group, it suggests
+#'     checking Bingbot's reading instead). OpenAI says that
 #'     robots.txt rules may not apply to ChatGPT-User.
 #'     The test for a site-wide block follows \code{search_crawlers_blocked},
 #'     with the same files left out. For Claude, \code{Allow: /robots.txt$}
@@ -905,10 +907,10 @@ NULL
 #'     open \code{/robots.txt/}. Google's matcher must let the training
 #'     crawler fetch the home page and two sample paths at different depths
 #'     both in the original file and without path-specific Allows.
-#'     No finding if a User-agent line that names one of the two crawlers, or
-#'     \code{OAI-SearchBot}, holds more than the name, as in
-#'     \code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler reads
-#'     such a line is unknown. Where \code{Claude-User} follows
+#'     No finding if a User-agent line that names \code{OAI-SearchBot},
+#'     \code{Claude-User} or the training crawler holds more than the name, as
+#'     in \code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler
+#'     reads such a line is unknown. Where \code{Claude-User} follows
 #'     \code{User-agent: *}, that line counts too. For Anthropic there is also
 #'     no finding if the body is not valid UTF-8, if a group naming
 #'     \code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
@@ -8363,7 +8365,8 @@ empty_disallow_blocked_ids <- function(pair, rule_group, flags, n_groups) {
 # holds the tokens whose Bing crawler was blocked by exact field names alone
 # and is not as it reads the file, by the name of that crawler. `opened`: an
 # Allow opens some paths on Google. Then an Allow that Bing gives a token does
-# not lift its block either, unless it is one of every path.
+# not lift its block either, unless it is one of every path. An Allow that is
+# too short to win lifts no block at all (bing_shut_out()).
 empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
   opened <- !crawler_blocks(groups, views, "google", hit)$block
   blocked <- function(reader, as, opened) {
@@ -8380,21 +8383,44 @@ empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
     bing_follows, groups$rules$line[flags$root],
     groups$rules$line[flags$every], key_of %in% hit[opened]
   )
+  shut <- vapply(names(bing_crawler_labels), function(own) {
+    as <- if (star && own == "bingbot") "*" else own
+    bing_shut_out(views, own, as %in% hit[opened])
+  }, NA)
+  freed <- freed[!shut[names(freed)]]
   if (star) {
     freed[names(freed) == "bingbot"] <- "*"
   }
   bing <- blocked("bing", hit, opened)
   for (own in intersect(names(bing_crawler_labels), hit)) {
-    bing[hit == own] <- blocked(own, own, opened[hit == own]) ||
-      own %in% freed
+    bing[hit == own] <- shut[[own]] || own %in% freed ||
+      blocked(own, own, opened[hit == own])
   }
   if (star && "*" %in% hit && !"*" %in% freed) {
-    bing[hit == "*"] <- bing[hit == "*"] &&
-      blocked("bingbot", "bingbot", opened[hit == "*"])
+    bing[hit == "*"] <- bing[hit == "*"] && (
+      shut[["bingbot"]] || blocked("bingbot", "bingbot", opened[hit == "*"])
+    )
   }
   yandex <- crawler_blocks(groups, views, "yandex", hit)
   list(bing = bing, yandex = yandex$empty, freed = freed,
        opened = opened, longer = yandex$longer)
+}
+
+# Whether the rules that Bing's crawler `own` gets keep it out of every page,
+# as search_crawlers_blocked says it, or, for one that is `opened`, out of all
+# that no other Allow opens: no Allow of every path is as long as the block.
+bing_shut_out <- function(views, own, opened) {
+  rules <- native_crawler_rules(views, own, own)
+  if (!is.null(whole_site_rule(rules))) {
+    return(TRUE)
+  }
+  if (!opened || is.null(rules)) {
+    return(FALSE)
+  }
+  every <- whole_site_value(rules$value)
+  size <- lengths(rules$value)
+  disallow <- rules$type == "disallow"
+  max(0L, size[every & disallow]) > max(0L, size[every & !disallow])
 }
 
 # Bing's crawlers that the full blocks on the lines `root` block by exact
