@@ -184,6 +184,8 @@
 
 * Rows on groups and rules that meet say when one is in text marked as Cloudflare's, and what to change instead (#279).
 
+* `cloudflare_managed_text`, one info row, stands for `content_signal_directive`, `user_agent_groups_same_rules` and `agent_family_partial` on the lines of Cloudflare's own text. `per_line = TRUE` gives them all (#281).
+
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
 
 * The validator says which readers recognize a rule or `User-agent` line with a misspelled name or a missing colon (#259).

@@ -809,6 +809,19 @@ line 1 behind a UTF-8 byte-order mark is left out, as for
 which Claude-User reads with each invalid sequence as U+FFFD and so may
 read a line fewer, neither this code nor
 \code{user_agent_repeated_group} reports a line naming Claude-User.}
+\item{\code{cloudflare_managed_text} (info)}{
+The file holds the text that Cloudflare puts above a site's own
+robots.txt, from the line \code{# BEGIN Cloudflare Managed content} to
+\code{# END Cloudflare Managed Content}. This one row stands for
+\code{content_signal_directive}, \code{user_agent_groups_same_rules} and
+\code{agent_family_partial}, which are no rows of their own for these
+lines; \code{per_line = TRUE} gives them too. So a file whose only
+warning was \code{content_signal_directive} there is \code{"valid"}.
+Every row on what the lines do, and on the site's own lines, stays. Only
+for text as Cloudflare writes it: both marker lines once, and between
+them at most a \code{User-agent: *} group with \code{Allow: /} and groups
+of one crawler with \code{Disallow: /}. Not for a file longer than
+512,000 bytes.}
 \item{\code{user_agent_groups_same_rules} (info)}{
 Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent

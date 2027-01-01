@@ -74,10 +74,12 @@ validation_log <- function(raw_lines) {
 # `over_window` (the stored body is longer than Google's window),
 # `claude_refuses` (it is longer than Claude's fetcher takes), `marked`, the
 # lines around the text marked as Cloudflare's (cloudflare_block(), groups in
-# `groups$marked`), `budget` and `own`, the crawlers with a reader of their own
-# (own_readers(), within `budget`).
+# `groups$marked`), `folding`, which rows on it one row stands for
+# (cloudflare_folding(); `per_line` as in validate_document_bytes()), `budget`
+# and `own`, the crawlers with a reader of their own (own_readers(), within
+# `budget`).
 validation_document <- function(bytes, stored_bytes, body_truncated,
-                                budget = NULL) {
+                                budget = NULL, per_line = TRUE) {
   reading <- google_body_reading(bytes, all = TRUE)
   raw_lines <- google_body_split(bytes, reading$lines)
   views <- engine_views(bytes, reading$groups$rules$line, raw_lines)
@@ -110,6 +112,7 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
                                     claude_refusal_limit_v1()),
     marked = marked, budget = budget
   )
+  doc$folding <- cloudflare_folding(doc, per_line)
   doc$own <- own_readers(doc, budget)
   doc
 }
@@ -735,13 +738,10 @@ report_other_directive <- function(loop, at) {
   # A count: a flag set by row here would copy the vector on every line.
   loop$unsupported <- loop$unsupported + unsupported
   if (identical(at$action, "content-signal")) {
-    add("warning", "content_signal_directive", paste0(
-      "Content-Signal comes from an expired Internet-Draft and ",
-      "no crawler operator documents honoring it; for an ",
-      "AI-training preference use a separate ",
-      "`User-agent: __usage_ai-training` group, not stacked ",
-      "under another User-agent line."
-    ))
+    # Cloudflare's own text has one row for all its lines (#281).
+    if (!cloudflare_folds(loop$doc$folding$lines, at$line)) {
+      add("warning", "content_signal_directive", content_signal_note)
+    }
   } else if (identical(at$action, "license")) {
     k <- loop$rsl_row[[at$line]]
     add(loop$rsl$severity[[k]], "rsl_license_directive",

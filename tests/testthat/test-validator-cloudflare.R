@@ -367,3 +367,126 @@ test_that("other rows name no marked line to change", {
   expect_match(cf_rows(prefix, "accepted_directive_prefix_canceled")$message,
                "Line 5 is in text marked as Cloudflare's.$")
 })
+
+# --- One row for the text (#281) ---------------------------------------------
+
+cf_folded <- c("content_signal_directive", "user_agent_groups_same_rules",
+               "agent_family_partial")
+
+test_that("canonical message: cloudflare_managed_text", {
+  rows <- cf_rows(cf_block)
+  expect_snapshot(rows$message)
+})
+
+test_that("Cloudflare's text alone gives one row, and all of them if asked", {
+  report <- robots_validate_text(paste0(cf_block, "\n", collapse = ""))
+  rows <- report$diagnostics
+  expect_identical(rows$code, "cloudflare_managed_text")
+  expect_identical(rows$severity, "info")
+  expect_identical(rows$line, 1L)
+  expect_identical(report$documents$validation_status, "valid")
+  # What was a warning, and what says whom a group binds, is in the row.
+  all <- cf_rows(cf_block, per_line = TRUE)
+  plain <- cf_rows(cf_plain, per_line = TRUE)
+  expect_match(rows$message, all$message[all$code == cf_folded[[1L]]],
+               fixed = TRUE)
+  expect_match(rows$message, paste(
+    "The group that names `Google-Extended` on line 22 also applies to",
+    "GoogleAgent-URLContext"
+  ), fixed = TRUE)
+  one <- all$code == "cloudflare_managed_text"
+  other <- all$code[!one] != "user_agent_groups_same_rules"
+  expect_identical(all$code[!one], plain$code)
+  expect_identical(all$message[!one][other], plain$message[other])
+  expect_setequal(plain$code, cf_folded)
+  expect_no_match(all$message[one], "left out", fixed = TRUE)
+})
+
+test_that("a fault of the site's own keeps every row it had", {
+  sites <- list(
+    c("User-agent: *", "Disallow: /"),
+    c("User-agent: GPTBot", "Allow: /", "", "User-agent: *", "Disallow: /tmp"),
+    c("User-agent: *", "Content-Signal: search=yes", "Disallow: private"),
+    c("User-agent: foo", "Disallow: /a", "", "User-agent: bar",
+      "Disallow: /a", "", "User-agent: PerplexityBot", "Disallow: /b"),
+    c("User-agent: CCBot", "Disallow:", "", "Dissallow: /x", "nonsense")
+  )
+  for (site in sites) {
+    lines <- c(cf_block, site)
+    got <- cf_rows(lines)
+    all <- cf_rows(lines, per_line = TRUE)
+    left_out <- !paste(all$line, all$code) %in% paste(got$line, got$code)
+    expect_in(all$code[left_out], cf_folded)
+    expect_true(all(all$line[left_out] < length(cf_block)))
+    one <- got$code == "cloudflare_managed_text"
+    expect_identical(sum(one), 1L)
+    expect_identical(got$message[!one], all$message[!left_out][!one])
+  }
+})
+
+test_that("rows that speak of the site's own lines too are kept", {
+  # The site names a crawler of OpenAI itself.
+  own <- cf_rows(c(cf_block, "User-agent: OAI-SearchBot", "Disallow: /a"))
+  expect_match(own$message[own$code == "agent_family_partial"],
+               "not `ChatGPT-User`", fixed = TRUE)
+  # Two groups of its own could be one, and none of the marked ones with them.
+  pair <- cf_rows(c(cf_block, "User-agent: foo", "Disallow: /", "",
+                    "User-agent: bar", "Disallow: /"), cf_folded[[2L]])
+  expect_identical(pair$line, 32L)
+  expect_match(pair$message, "The group at line 32 and the group at line 35",
+               fixed = TRUE)
+  # Google's own row says whom its group binds, once.
+  google <- cf_rows(c(cf_block, "User-agent: Google-Agent", "Disallow: /a"))
+  expect_length(grep("GoogleAgent-URLContext", google$message, fixed = TRUE),
+                1L)
+})
+
+test_that("text that isn't as Cloudflare writes it hides nothing", {
+  changed <- list(
+    append(cf_block, "Disallow: /a", 5L),
+    replace(cf_block, 5L, "Disallow: /"),
+    replace(cf_block, 5L, "Allow: /a"),
+    append(cf_block, "# a note", 5L),
+    append(cf_block, "User-agent: foo", 6L),
+    append(cf_block, "Sitemap: https://example.com/s.xml", 6L),
+    replace(cf_block, 7L, "User-agent: Amazonbot "),
+    replace(cf_block, 8L, "Disallow:"),
+    cf_block[-5L],
+    cf_block[-length(cf_block)], cf_block[-1L],
+    c(cf_block, cf_first, "", cf_last)
+  )
+  for (lines in changed) {
+    rows <- cf_rows(lines)
+    expect_false("cloudflare_managed_text" %in% rows$code)
+    expect_identical(rows, cf_rows(lines, per_line = TRUE))
+    expect_in(cf_folded, rows$code)
+  }
+  empty <- cf_rows(c(cf_first, cf_last, "User-agent: *", "Disallow: /a"))
+  expect_false("cloudflare_managed_text" %in% empty$code)
+  nul <- charToRaw(paste0(cf_block, "\n", collapse = ""))
+  nul[[which(nul == as.raw(0x0a))[[8L]] - 1L]] <- as.raw(0L)
+  nul <- robots_validate_text(nul)$diagnostics
+  expect_false("cloudflare_managed_text" %in% nul$code)
+  # Past Google's window the checks see only a part of the file.
+  long <- c(cf_block, rep(paste0("#", strrep("x", 998L)), 520L))
+  expect_in(cf_folded[-2L], cf_rows(long)$code)
+})
+
+test_that("a block without signals, or with one crawler, is read too", {
+  few <- cf_block[c(1:3, 5:8, 31L)]
+  rows <- cf_rows(few)
+  expect_identical(rows$code, "cloudflare_managed_text")
+  expect_no_match(rows$message, "Content-Signal", fixed = TRUE)
+  expect_no_match(rows$message, "Google-Extended", fixed = TRUE)
+  expect_identical(cf_rows(cf_block[c(1L, 7:31)])$code,
+                   "cloudflare_managed_text")
+})
+
+test_that("a cut file keeps the row", {
+  body <- charToRaw(paste(c(cf_block, "User-agent: *", "Disallow: /a", "#"),
+                          collapse = "\n"))
+  cut <- validate_document_bytes(body, "s", "network", body_truncated = TRUE,
+                                 max_bytes = length(body))$diagnostics
+  expect_true("cloudflare_managed_text" %in% cut$code)
+  expect_false("content_signal_directive" %in% cut$code)
+})

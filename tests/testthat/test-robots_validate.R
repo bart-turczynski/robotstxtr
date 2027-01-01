@@ -8,7 +8,7 @@
 
 # Every code the validator documents, with its documented severity
 # ("info|warning" where the list says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" list of ?robots_validation_codes (123
+# hand from the "Diagnostic codes" list of ?robots_validation_codes (124
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -114,6 +114,9 @@ inventory <- rbind(inventory, data.frame(
 ), data.frame(
   code = "allow_index_opens_folder", severity = "info|warning",
   owner = "validator-index-allow", stringsAsFactors = FALSE
+), data.frame(
+  code = "cloudflare_managed_text", severity = "info",
+  owner = "validator-cloudflare", stringsAsFactors = FALSE
 ), data.frame(
   code = "file_over_size_limit", severity = "warning",
   owner = "validator-size-limits", stringsAsFactors = FALSE
@@ -257,10 +260,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 123 distinct codes", {
+test_that("self-check: the hand-copied inventory has 124 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 123L)
+  expect_identical(nrow(inventory), 124L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%

@@ -149,7 +149,8 @@ never summarized.
 to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and
 \code{error_count} in \code{documents} count the rows returned, so they are smaller
 where a summary row is given; the other columns do not change, but for
-\code{validation_status} on an HTML body. The limit of
+\code{validation_status} on an HTML body and on a file with Cloudflare's text
+(\code{cloudflare_managed_text} in \link{robots_validation_codes}). The limit of
 100 rows on the Unicode advisories (see \link{robots_validation_codes}) holds with
 \code{per_line = TRUE} too, and the summary row counts the lines past it.
 }

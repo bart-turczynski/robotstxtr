@@ -284,3 +284,94 @@ cloudflare_tied <- function(tied, doc) {
     row
   }, tied, values)
 }
+
+# --- One row for the text (#281) ---------------------------------------------
+
+# The text as Cloudflare writes it, one letter per line that isn't blank: a
+# group for `*` with its signals and `Allow: /`, then one crawler at a time with
+# `Disallow: /`. Either part can be missing.
+cloudflare_lines <- c(
+  s = "^user-agent: *[*]$", c = "^content-signal:[^#]*$", a = "^allow: */$",
+  n = "^user-agent: *[a-z0-9_.-]+$", d = "^disallow: */$"
+)
+
+# Whether the lines between the markers `block` have that form and no other, so
+# that nobody has changed the text by hand as far as the file can tell.
+cloudflare_as_written <- function(block, raw_lines, nul_counts) {
+  at <- seq_len(block[["last"]] - block[["first"]] - 1L) + block[["first"]]
+  at <- at[lengths(raw_lines[at]) > 0L]
+  if (length(at) == 0L || any(nul_counts[at] > 0L)) {
+    return(FALSE)
+  }
+  text <- vapply(raw_lines[at], rawToChar, "")
+  kind <- rep("-", length(at))
+  for (letter in names(cloudflare_lines)) {
+    kind[grepl(cloudflare_lines[[letter]], text, ignore.case = TRUE,
+               perl = TRUE, useBytes = TRUE)] <- letter
+  }
+  grepl("^(sc*a)?(nd)*$", paste(kind, collapse = ""))
+}
+
+# The lines whose cleanup advice the one row stands for: `doc$marked` in a
+# document with that text, as written, unless every row is asked for
+# (`per_line`). NULL for none. `one_row` says whether the file gets the row at
+# all. A file longer than Google reads gets neither: its checks see a part.
+cloudflare_folding <- function(doc, per_line) {
+  one_row <- !is.null(doc$marked) && !doc$over_window &&
+    cloudflare_as_written(doc$marked, doc$raw_lines, doc$nul_counts)
+  list(one_row = one_row, lines = if (one_row && !per_line) doc$marked)
+}
+
+# Whether each line of `line` is one whose rows are folded, and there is one.
+cloudflare_folds <- function(folded, line) {
+  length(line) > 0L && all(cloudflare_holds(folded, line))
+}
+
+# What the content_signal_directive row says.
+content_signal_note <- paste(
+  "Content-Signal comes from an expired Internet-Draft and no crawler operator",
+  "documents honoring it; for an AI-training preference use a separate",
+  "`User-agent: __usage_ai-training` group, not stacked under another",
+  "User-agent line."
+)
+
+# The cloudflare_managed_text row, NULL for a file without one. Where it stands
+# for other rows, it keeps what they say about an effect: the signals have none,
+# and a group for Google-Extended also applies to another crawler.
+cloudflare_row <- function(doc) {
+  if (!isTRUE(doc$folding$one_row)) {
+    return(NULL)
+  }
+  block <- doc$marked
+  folded <- doc$folding$lines
+  parsed <- doc$parsed
+  signals <- parsed$has_directive & cloudflare_holds(folded, parsed$line) &
+    parsed$type == "unknown"
+  agents <- doc$groups$agents
+  message <- c(
+    sprintf(paste(
+      "Lines %d-%d are marked as text that Cloudflare puts above a site's own",
+      "robots.txt."
+    ), block[["first"]], block[["last"]]),
+    cloudflare_setting,
+    if (any(signals)) content_signal_note,
+    if (google_family_folded(agents, folded)) {
+      trimws(gemini_fetcher_note(agents), "left")
+    },
+    if (!is.null(folded)) {
+      paste("Notes on how these lines are written are left out; `per_line =",
+            "TRUE` gives them.")
+    }
+  )
+  data.frame(line = block[["first"]], directive = NA_character_,
+             message = paste(message, collapse = " "))
+}
+
+# Whether the agent_family_partial row on Google's names is folded and would
+# have said what a group for Google-Extended binds (gemini_fetcher_note()).
+google_family_folded <- function(agents, folded) {
+  names <- ai_vendor_tokens()
+  google <- ascii_lower(names$token[names$vendor == "Google"])
+  "google-extended" %in% agents$key &&
+    cloudflare_folds(folded, agents$line[agents$key %in% google])
+}

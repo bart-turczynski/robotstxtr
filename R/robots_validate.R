@@ -75,7 +75,8 @@ validation_unsupported <- c(
 #' to read each finding's own message. `diagnostic_count`, `warning_count` and
 #' `error_count` in `documents` count the rows returned, so they are smaller
 #' where a summary row is given; the other columns do not change, but for
-#' `validation_status` on an HTML body. The limit of
+#' `validation_status` on an HTML body and on a file with Cloudflare's text
+#' (`cloudflare_managed_text` in [robots_validation_codes]). The limit of
 #' 100 rows on the Unicode advisories (see [robots_validation_codes]) holds with
 #' `per_line = TRUE` too, and the summary row counts the lines past it.
 #'
@@ -929,6 +930,19 @@ NULL
 #'     which Claude-User reads with each invalid sequence as U+FFFD and so may
 #'     read a line fewer, neither this code nor
 #'     \code{user_agent_repeated_group} reports a line naming Claude-User.}
+#'   \item{\code{cloudflare_managed_text} (info)}{
+#'     The file holds the text that Cloudflare puts above a site's own
+#'     robots.txt, from the line \code{# BEGIN Cloudflare Managed content} to
+#'     \code{# END Cloudflare Managed Content}. This one row stands for
+#'     \code{content_signal_directive}, \code{user_agent_groups_same_rules} and
+#'     \code{agent_family_partial}, which are no rows of their own for these
+#'     lines; \code{per_line = TRUE} gives them too. So a file whose only
+#'     warning was \code{content_signal_directive} there is \code{"valid"}.
+#'     Every row on what the lines do, and on the site's own lines, stays. Only
+#'     for text as Cloudflare writes it: both marker lines once, and between
+#'     them at most a \code{User-agent: *} group with \code{Allow: /} and groups
+#'     of one crawler with \code{Disallow: /}. Not for a file longer than
+#'     512,000 bytes.}
 #'   \item{\code{user_agent_groups_same_rules} (info)}{
 #'     Separate groups written in plain User-agent, Allow and Disallow lines
 #'     give their crawlers the same rules, as written, so their User-agent
@@ -3369,7 +3383,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # the site's. `byte_size` stays the stored size; the file's real end was
   # never read, so `final_newline` is NA.
   doc <- validation_document(readable_body(bytes, body_truncated), bytes,
-                             body_truncated, budget)
+                             body_truncated, budget, per_line)
   log <- validation_log(doc$raw_lines)
   report_bytes(doc, log)
   known <- validation_known_findings(doc)
@@ -5862,9 +5876,11 @@ ai_reader_tokens <- function() {
 # skipped by the caller: a line past the cut could name the missing token.
 # named_group_not_obeyed says to add no line where the file, of `size` bytes and
 # lines of `line_bytes`, could pass a reader's size limit with them
-# (chatgpt_advice_fits(), #229).
+# (chatgpt_advice_fits(), #229). `folded`: the lines whose family rows another
+# row stands for (cloudflare_folding()).
 ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
-                                        line_bytes = integer()) {
+                                        line_bytes = integer(),
+                                        folded = NULL) {
   all_agents <- groups$agents
   agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
                        drop = FALSE]
@@ -5885,7 +5901,7 @@ ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
                             length(search_groups) > 0L)),
     agent_family_partial_rows(agents, function(tokens) {
       literal(tokens)[match(agents$line, all_agents$line)]
-    })
+    }, folded)
   )
   found <- do.call(rbind, found)
   found[order(found$line), , drop = FALSE]
@@ -6123,8 +6139,9 @@ wildcard_ignorers_sentence <- function(named, line) {
 # group naming it does not bind (#157). `agents` are the User-agent
 # lines Google reads a name from, and `literal`, given names, says which of
 # them each line names (google_agent_literal()). A name left out that a line
-# holds with more text (`GPTBot/1.0`) is listed with that line.
-agent_family_partial_rows <- function(agents, literal) {
+# holds with more text (`GPTBot/1.0`) is listed with that line. A vendor whose
+# names stand on `folded` lines only gets no row (#281).
+agent_family_partial_rows <- function(agents, literal, folded = NULL) {
   if (nrow(agents) == 0L) {
     return(NULL)
   }
@@ -6146,7 +6163,8 @@ agent_family_partial_rows <- function(agents, literal) {
   lapply(unique(names$vendor[named]), function(vendor) {
     family <- names$vendor == vendor
     left <- which(family & !named & wanted)
-    if (length(left) == 0L) {
+    if (length(left) == 0L ||
+          cloudflare_folds(folded, agents$line[agents$key %in% key[family]])) {
       return(NULL)
     }
     ai_reader_group_row(

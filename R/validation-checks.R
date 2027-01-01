@@ -25,6 +25,11 @@
 # run_group_rule_checks(), in the same place, and, if a cut body skips it, its
 # identifier to validation_cut_order.
 validation_checks <- list(
+  cloudflare_managed_text = list(
+    codes = "cloudflare_managed_text",
+    cut_safe = "both marker lines stand before the cut",
+    nul_sentence = FALSE, severity = "info"
+  ),
   user_agent_cut = list(
     codes = "user_agent_cut",
     cut_safe = "it is about how one line's value is read",
@@ -401,6 +406,10 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   claude_reads <- claude_reads_bytes(whole$bytes)
   claude_user <- claude_reads && !doc$claude_refuses
 
+  # The text that Cloudflare puts above the site's own (#281). What else the
+  # validator would say of how it is written is left out below.
+  run_check("cloudflare_managed_text", check_frame(cloudflare_row(doc)))
+  folded <- doc$folding$lines
   # Google's matcher reads a User-agent value only up to its first byte
   # outside [A-Za-z_-], so the group names another crawler than written,
   # or none (ROBO-zvhrayhx); the row states the effect and is a warning
@@ -519,7 +528,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   run_check("user_agent_groups_same_rules", check_frame(if (!over_window) {
     same_rules_group_diagnostics(
       groups, doc$parsed, written, raw_lines,
-      skip = c(joined$line, agents$line[agents$cut], nul_lines)
+      skip = c(joined$line, agents$line[agents$cut], nul_lines,
+               agents$line[cloudflare_holds(folded, agents$line)])
     )
   }))
   # An empty Disallow and a full block one crawler follows: Google and Bing
@@ -534,7 +544,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   run_check("ai_reader_groups", check_frame(
     ai_reader_group_diagnostics(groups, whole$views, function(tokens) {
       google_agent_literal(raw_lines[agents$line], agents, doc$parsed, tokens)
-    }, size = size, line_bytes = lengths(raw_lines))
+    }, size = size, line_bytes = lengths(raw_lines), folded = folded)
   ))
   # A Disallow query holding `/`, which Claude-User reads as `%2F`
   # (ROBO-zhoqyxnx). A Disallow an identical Allow ties does not count. The
