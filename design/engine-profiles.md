@@ -649,7 +649,8 @@ robots.txt analysis ends it at a blank, comment or `Crawl-delay` line: question 
 (`design/engine-disagreements.md`) allowed `/y5/cd/x`, `/y5/comment/x` and `/y5/blank/x`, observed
 2026-11-13 and recorded in the ROBO-bpywsjwv tester comments, and finalized on two dates since.
 The package's Yandex backend does the same (ROBO-akmpmvht, ROBO-jtsmzesl). Yandex ends the run at `Sitemap`,
-`Host`, `Clean-param` and unknown fields too (robotstxtyandex `ydx-sgb-*`, 2026-07-23), so the
+`Host`, `Clean-param` and unknown fields too (robotstxtyandex `ydx-sgb-*`, 2026-07-23; all but `Host` again on
+2026-12-27 and 2026-12-30), so the
 messages name Yandex there (ROBO-qezwufjc). A line with no colon does not end it: the tester skipped
 `Foobar`, `Foobar baz`, `Crawl-delay 5`, `Disallow /own` and `Disalow /own` on two dates, 2026-12-27
 and 2026-12-30, and so does robotstxtyandex 0.6.0 (#203). A line that starts with a colon, or whose
