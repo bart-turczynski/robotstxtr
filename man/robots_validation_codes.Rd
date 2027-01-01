@@ -791,8 +791,7 @@ crawler: the Allow wins, and the message says for whom. Where one of
 the groups stands in text marked as Cloudflare's (between its lines
 \code{# BEGIN Cloudflare Managed content} and
 \code{# END Cloudflare Managed Content}), the message says so
-first, then what the groups do together and what to change, if anything,
-in the site's own lines. A name on
+first, then what the groups do together. A name on
 line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 read that line as User-agent.}
 \item{\code{user_agent_duplicate_in_group} (info)}{
@@ -845,9 +844,7 @@ A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
 Disallow line; the message names the Allow line. Where one of the two
 stands in text marked as Cloudflare's, as for
-\code{user_agent_repeated_group}, the message says so and, where the
-\code{Allow: /} there cancels the site's own \code{Disallow: /}, what
-to write instead. Not reported for a
+\code{user_agent_repeated_group}, the message says so. Not reported for a
 line with an \code{accepted_directive_prefix_canceled} or
 \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 work, shared with \code{duplicate_rule}, patterns get no row and

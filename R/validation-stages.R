@@ -89,6 +89,7 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
     validation_groups(reading, raw_lines, views), hidden, reading$lines$inside
   )
   marked <- cloudflare_block(raw_lines)
+  groups$markers <- marked
   groups$marked <- unique(
     groups$agents$group[cloudflare_holds(marked, groups$agents$line)]
   )
@@ -467,7 +468,11 @@ idle_rules_kept <- function(found, groups, views, prefix_lines, marked) {
     return(found)
   }
   note <- idle_rule_keep_note(groups, views, at, prefix_lines)
-  note[cloudflare_holds(marked, at)] <- ""
+  in_text <- cloudflare_holds(marked, at)
+  allow <- vapply(found$tied, `[[`, integer(1L), "allow_line")
+  in_text[seq_along(tied)] <- in_text[seq_along(tied)] |
+    cloudflare_holds(marked, allow)
+  note[in_text] <- ""
   found$tied <- Map(function(row, note) {
     row$message <- paste0(row$message, note)
     row
@@ -704,12 +709,14 @@ report_prefix_key <- function(loop, at) {
   is_disallow <- identical(at$type, "disallow")
   effect <- if (is_disallow) known$prefix_effects[[at$line]]
   if (!is.null(effect)) {
+    marked <- cloudflare_holds(loop$doc$marked, effect$allow)
+    advise <- !any(marked) && !cloudflare_holds(loop$doc$marked, at$line)
     loop$log$add(
       at$line, effect$severity, effect$code, at$action,
       paste0(
         prefix_rule_effect_message(prefix_key$shown, at$value, effect,
-                                   key_note),
-        if (any(cloudflare_holds(loop$doc$marked, effect$allow))) {
+                                   key_note, advise),
+        if (any(marked)) {
           sprintf(" Line %d is in text marked as Cloudflare's.", effect$allow)
         }
       )

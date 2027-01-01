@@ -912,8 +912,7 @@ NULL
 #'     the groups stands in text marked as Cloudflare's (between its lines
 #'     \code{# BEGIN Cloudflare Managed content} and
 #'     \code{# END Cloudflare Managed Content}), the message says so
-#'     first, then what the groups do together and what to change, if anything,
-#'     in the site's own lines. A name on
+#'     first, then what the groups do together. A name on
 #'     line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 #'     read that line as User-agent.}
 #'   \item{\code{user_agent_duplicate_in_group} (info)}{
@@ -966,9 +965,7 @@ NULL
 #'     applies to the same crawlers and wins the tie. Anchored on the
 #'     Disallow line; the message names the Allow line. Where one of the two
 #'     stands in text marked as Cloudflare's, as for
-#'     \code{user_agent_repeated_group}, the message says so and, where the
-#'     \code{Allow: /} there cancels the site's own \code{Disallow: /}, what
-#'     to write instead. Not reported for a
+#'     \code{user_agent_repeated_group}, the message says so. Not reported for a
 #'     line with an \code{accepted_directive_prefix_canceled} or
 #'     \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 #'     work, shared with \code{duplicate_rule}, patterns get no row and
@@ -2367,7 +2364,9 @@ NULL
 #' @param per_line `FALSE` (default) gives one summary row for a code with
 #'   more than ten rows of one severity in a document, and leaves out the
 #'   lines of an HTML page that set no rule for any reader; `TRUE` gives every
-#'   row. See "Many rows of one code" and "HTML bodies" in
+#'   row. For Cloudflare's text, `TRUE` also gives the Content-Signal warning
+#'   its own row, which can change `validation_status`.
+#'   See "Many rows of one code" and "HTML bodies" in
 #'   [robots_validate_text()].
 #' @param extra_crawlers `NULL` (default), or a character vector of crawler
 #'   names to add to the package's list for the `user_agent_near_miss` check:
@@ -7139,7 +7138,7 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
     crawler_lines = joined_crawler_lines(groups, parsed, agents, lines),
     # What each crawler follows in the engines' own parses (ROBO-krwiccrm).
     reach = engine_reach(groups, views),
-    unread = joined_unread_rules(groups, views)
+    unread = joined_unread_rules(groups, views), marked = groups$marked
   )
   out <- lapply(joins, joined_user_agent_row, known)
   check_rows(
@@ -7528,8 +7527,9 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
       isTRUE(rank[[i]] >= others_from[[id[[i]]]]),
       said[[k]],
       if (beside) line[[of[[marked_from[[id[[i]]]]]]]],
-      if (beside && claude_user) {
-        effect(unique(group[of]), crawler, id[[i]])
+      if (beside && claude_user && length(of) == 2L &&
+            !any(splits[[k]]) && is.null(bing) && all(is.na(short[of]))) {
+        effect(group[of])
       }
     )
   }, "")
@@ -7676,8 +7676,12 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
     }
     ifelse(apart, paste0(". ", engine_groups_note), user_agent_delete(groups))
   }
-  ending[agents$group[repeated] %in% groups$marked] <-
-    ". It is in text marked as Cloudflare's."
+  marked <- cloudflare_holds(groups$markers, at)
+  either <- marked | cloudflare_holds(groups$markers, first_line)
+  ending[either] <- sprintf(
+    ". Line %d is in text marked as Cloudflare's.",
+    ifelse(marked, at, first_line)[either]
+  )
   message <- sprintf(
     paste0("`User-agent: %s` (line %d) repeats `User-agent: %s` (line %d) ",
            "in the same group. Product tokens match case-insensitively (RFC ",
@@ -7963,7 +7967,8 @@ same_rules_message <- function(at, others, names, rules, cap = 5L,
   several <- length(others) > 1L
   if (length(marked) > 0L) {
     return(sprintf(
-      "The group at line %d and the %s %s give their crawlers the same rules, %s",
+      paste("The group at line %d and the %s %s give their crawlers",
+            "the same rules, %s"),
       at, if (several) "groups at lines" else "group at line",
       same_rules_list(as.character(others), cap, "group"),
       sprintf("as written. Line %d is in text marked as Cloudflare's.",
@@ -8070,7 +8075,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
                          max(agents$group)) > 0L,
     # Every Disallow of every path, `/*$` too: one left in place still blocks.
     block_lines = per_group(rules$line[blocks], rules$group[blocks]),
-    marked = groups$marked
+    markers = groups$markers, marked = groups$marked
   )
   pair <- pair[pair$id %in% hit, , drop = FALSE]
   first_root <- rules$line[flags$root][match(pair$group,
@@ -8213,8 +8218,7 @@ empty_disallow_change <- function(lines, shared, every, to, global_only,
 # `names`, whose first full block is `rule`, a row of the rules. `groups_of`
 # holds each one's groups; `known` the lookups by group; `on` what Bing and
 # Yandex do for all of them, and whether an Allow opens some paths for one of
-# them (`opened`). A block in text marked as Cloudflare's (#279) is left as it
-# is: an `Allow: /` in place of the empty `Disallow:` lets the crawlers in.
+# them (`opened`). A pair involving marked text gets no edit (#279).
 empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
                                    cap) {
   global_only <- identical(names, "*")
@@ -8246,9 +8250,9 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
     empty_disallow_reach(empties, if (global_only) "the same crawlers" else
       crawlers)
   }
-  marked <- with_block %in% known$marked
-  beaten <- any(marked) && identical(blocks, lines_in(known$root_lines, gs))
-  fixed <- any(with_empty %in% known$marked) || (any(marked) && !beaten)
+  marked <- blocks[cloudflare_holds(known$markers, blocks)]
+  fixed <- length(marked) > 0L || any(gs %in% known$marked) ||
+    any(cloudflare_holds(known$markers, empties))
   advice <- function(lines, lg, every, to) {
     shared <- !all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)
     empty_disallow_change(lines, shared, every, to, global_only, several)
@@ -8256,21 +8260,16 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
                            on, any(known$longer_in[gs])),
-    if (any(marked)) {
-      sprintf(" Line %d is in text marked as Cloudflare's.",
-              lines_in(known$block_lines, with_block[marked])[[1L]])
+    if (length(marked) > 0L) {
+      sprintf(" Line %d is in text marked as Cloudflare's.", marked[[1L]])
     },
     # A changed line does the same for every reader only in the same groups.
     if (on$bing && on$yandex && on$alike && !fixed) {
       sprintf(
         " If %s meant to be let in, %s; if %s meant to be kept out%s, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
-        if (beaten) {
-          advice(empties, with_empty, "empty `Disallow:`", "`Allow: /`")
-        } else {
-          advice(blocks, with_block, "rule that blocks every path",
-                 "an empty `Disallow:`")
-        },
+        advice(blocks, with_block, "rule that blocks every path",
+               "an empty `Disallow:`"),
         if (several) "they are" else "it is",
         if (on$opened) " of all other paths" else "",
         advice(empties, with_empty, "empty `Disallow:`", "`Disallow: /`")
@@ -8441,7 +8440,7 @@ joined_across_blank_message <- function(join, known) {
     # What Yandex does with the lines between, but no advice.
     c(yandex$text, joined_unread_note)
   } else if (bing_joins && !is.null(yandex$text)) {
-    paste0(yandex$text, yandex$advice)
+    paste0(yandex$text, if (!group %in% known$marked) yandex$advice)
   } else if (!bing_one || !yandex$one) {
     engine_groups_note
   }
@@ -8548,7 +8547,9 @@ joined_across_directive_message <- function(join, known) {
     engines <- engine_groups_note
   } else if (!lines$bing_unavailable &&
                !identical(engines, joined_unread_note)) {
-    engines <- paste0(engines, ".", joined_advice(join, known, between))
+    engines <- paste0(engines, ".", if (!group %in% known$marked) {
+      joined_advice(join, known, between)
+    })
   }
   opener <- joined_agent_names(agents, join$group_start, "name")
   sprintf(
@@ -18572,7 +18573,8 @@ prefix_rule_names <- function(found, cap = 5L) {
 # A value shortened or escaped for the message is not offered as text to
 # write. A redundant or canceled line with a `note` gets no advice, only what
 # Bingbot or AdIdxBot does with it (`obeyed`) and that note.
-prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
+prefix_rule_effect_message <- function(key, value, effect, note = NULL,
+                                       advise = TRUE) {
   shown <- validation_prefix_key_shown(charToRaw(value))
   what <- paste0("`", key, "` is not a standard directive: Google reads the ",
                  "line as `Disallow: ", shown, "`, other parsers may ignore ",
@@ -18601,7 +18603,9 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
     ),
     live = paste("Google now blocks", blocks)
   )
-  advice <- if (effect$code == "accepted_directive_prefix_live") {
+  advice <- if (!advise) {
+    prefix_rule_obeyed(effect)
+  } else if (effect$code == "accepted_directive_prefix_live") {
     prefix_rule_live_advice(value, shown)
   } else if (is.null(effect$note)) {
     paste("Delete the line. If that leaves its group with no rule, write an",

@@ -90,9 +90,8 @@ wildcard_advice_alone <- function(question, known) {
   if (!question$few || length(unique(lapply(members, `[[`, "rows"))) > 1L) {
     return(FALSE)
   }
-  touched <- c(if (question$n > 0L) {
-    wildcard_advice_group(members[[1L]], known$groups)
-  }, known$rule_group[question$drop])
+  touched <- c(if (question$n > 0L) members[[1L]]$first_group,
+               known$rule_group[question$drop])
   here <- unlist(known$agents_of[unique(touched)])
   agents <- known$groups$agents
   names <- vapply(members, `[[`, "", "crawler")
@@ -101,21 +100,13 @@ wildcard_advice_alone <- function(question, known) {
     all(vapply(members, function(x) is.null(x$obeyed), NA))
 }
 
-# The group to put rules in for the crawler `member`: its first one outside the
-# text marked as Cloudflare's, if it has one.
-wildcard_advice_group <- function(member, groups) {
-  outside <- setdiff(member$groups, groups$marked)
-  if (length(outside) > 0L) min(outside) else member$first_group
-}
-
 wildcard_advice_lines <- function(question, found, known) {
   line <- known$global$line
   list(
     disallows = if (question$n > 0L) line[question$rows()],
     allows = line[found$allows],
     into = wildcard_group_line(known$groups,
-                               wildcard_advice_group(question$members[[1L]],
-                                                     known$groups)),
+                               question$members[[1L]]$first_group),
     drop = question$drop,
     keep = length(question$drop) > 0L && any(known$joins(question$drop))
   )

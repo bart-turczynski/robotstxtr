@@ -57,10 +57,9 @@ group_tie_pairs <- function(groups, unread) {
 # name to show, by token. `listed`: the tokens and groups that rows count, as
 # "token group". `views`: engine_views(). `truncated`: the file goes on
 # after these lines, cut at max_bytes or past Google's window, so a later line
-# can still allow the other crawlers. `again`: cloudflare_block_again().
+# can still allow the other crawlers.
 repeated_tie_sentences <- function(rows, groups, unread, readings, own, merged,
-                                   names, listed, views, truncated = FALSE,
-                                   again = NULL) {
+                                   names, listed, views, truncated = FALSE) {
   out <- character(nrow(rows))
   pairs <- group_tie_pairs(groups, unread)
   if (nrow(pairs) == 0L) {
@@ -94,7 +93,7 @@ repeated_tie_sentences <- function(rows, groups, unread, readings, own, merged,
       others(pair$disallow[[1L]], who$bing, who$yandex)
     }
     repeated_tie_text(groups$rules, pair, if (who$id != "*") names[[who$id]],
-                      still, limited = !(who$bing && who$yandex), again)
+                      still, limited = !(who$bing && who$yandex))
   }, "")
   out
 }
@@ -182,19 +181,12 @@ repeated_tie_others <- function(groups, pairs, read, own, merged, names,
 # The sentences on the `pair`s (group_tie_pairs()) of one row, for `crawler`,
 # NULL for a `*` line. `still`: repeated_tie_others() of the first one.
 # `limited`: not every engine merges the groups, and the row has named those
-# that do. `again`: cloudflare_block_again(), asked about a block of the whole
-# site.
-repeated_tie_text <- function(rules, pair, crawler, still, limited,
-                              again = NULL, cap = 5L) {
+# that do.
+repeated_tie_text <- function(rules, pair, crawler, still, limited, cap = 5L) {
   first <- pair[1L, ]
   more <- rules$line[pair$disallow[-1L]]
   names <- still$names
   hidden <- max(0L, length(names) - cap)
-  root <- pair[match("/", rules$value[pair$disallow]), ]
-  fix <- if (!limited && !is.null(again) && !is.na(root$disallow)) {
-    again(rules$line[[root$allow]], rules$line[[root$disallow]], "/",
-          if (is.null(crawler)) "those crawlers" else crawler)
-  }
   paste0(
     sprintf(
       paste0("%s Allow on line %d has the same pattern as the Disallow on ",
@@ -214,7 +206,6 @@ repeated_tie_text <- function(rules, pair, crawler, still, limited,
               if (length(more) == 1L) "Disallow" else "Disallows",
               joined_rule_lines(more),
               if (length(more) == 1L) "loses" else "lose")
-    },
-    if (!is.null(fix)) paste0(" ", fix)
+    }
   )
 }
