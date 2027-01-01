@@ -697,6 +697,34 @@ test_that("wildcard inheritance and partial family coverage diagnostics fire", {
   )
 })
 
+test_that("a `*` Disallow with a space is not reported as lost (#267)", {
+  rows <- function(rule, star = "Disallow: /tmp/") {
+    d <- robots_validate_text(paste0(
+      "User-agent: *\n", star, "\n", rule,
+      "\n\nUser-agent: Googlebot\nDisallow: /tmp/\n"
+    ))$diagnostics
+    d$message[grepl("^wildcard_(dis|rules)", d$code)]
+  }
+  for (path in c("/a b/", "/a/\t/b/", "/a/, /b/")) {
+    rule <- paste("Disallow:", path)
+    expect_identical(rows(rule), character(), info = rule)
+    said <- rows(rule, "Disallow: /c/")
+    expect_length(said, 1L)
+    expect_match(said, "Disallow: /c/ (line 2)", fixed = TRUE, info = rule)
+    expect_no_match(said, "line 3", info = rule)
+  }
+  expect_length(rows("Disallow: /a%20b/"), 1L)
+  # None of the matchers matches such a rule with a URL as it is sent.
+  for (engine in c("google", "bing", "yandex", "rfc9309")) {
+    got <- robots_evaluate_text_v1(
+      "User-agent: *\nDisallow: /a b/\nDisallow: /a/, /b/\n",
+      paste0("https://a.example/", c("a", "a%20b/", "a/", "b/", "a/,%20/b/")),
+      "examplebot", engine, engine
+    )$results$url_decision
+    expect_identical(unique(got), "allow", info = engine)
+  }
+})
+
 test_that("a file that names one crawler of a vendor hears of the others", {
   rows <- function(...) {
     body <- paste(c(...), collapse = "\n")

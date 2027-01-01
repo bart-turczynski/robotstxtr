@@ -8946,7 +8946,11 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   # value, not the key: the key drops a trailing `*` run, which would also
   # take `/*$*`, where a `$` before the end is literal. `/$` is not one.
   every_path <- rules$type == "allow" & wildcard_every_path(rules$value)
-  global <- rules[!rules$empty & !every_path &
+  # A Disallow that holds white space matches no URL a crawler sends
+  # (rule_inner_whitespace), so no crawler loses anything with it (#267).
+  void <- rules$type == "disallow" &
+    grepl("[\t\v\f ]", rules$value, useBytes = TRUE)
+  global <- rules[!rules$empty & !every_path & !void &
                     rules$group %in% groups$groups$group[groups$groups$global],
                   , drop = FALSE]
   global <- global[!duplicated(global$key), , drop = FALSE]
