@@ -1,7 +1,7 @@
 # Crawler probes: does a line between two `User-agent` lines end the group for Bingbot?
 
 - Status: planned. Predictions and reading rules fixed on 2027-01-01, before any of these hosts was live. A later change
-  to a rule is dated and says what had been seen by then.
+  to a rule is dated and says what had been seen by then. Two reviews the same day tightened rules 2 to 8 and the verdicts, also before.
 - Four new lab hosts, `rl325` to `rl328`, served by the cloudflare-edge worker like the hosts in
   [crawler-bom-and-discovery-probes.md](crawler-bom-and-discovery-probes.md).
 - Evidence will be the edge access log, verified Bingbot only. Issue: #215, second row of its table.
@@ -59,6 +59,11 @@ Against D speaks that Bing documents both lines, that its tester reads the rest 
 obeyed `rl315` to `rl317`, each with a `Sitemap:` line. The verdicts below name what was seen, and say which readings it fits. To tell A
 from D takes one more host, with a second `bingbot` group and a rule in it.
 
+**What the controls can tell.** If `/x/` stays unfetched on a control while `/ok/` is fetched there, Bingbot reads and obeys
+the plain file. That rules out a Bingbot that ignores robots.txt on these hosts, or any file of this shape. It doesn't rule
+out one that ignores the file, or the rest of it, only when the tested line is in it. So a fetch of `/x/` on a test host
+always fits that too, and every report of this result says so.
+
 ## What else could explain a fetch of `/x/`
 
 | Explanation | How it is excluded |
@@ -76,26 +81,31 @@ rule 5 and the chance below apply.
 
 ## Rules for the log
 
-They follow those of `rl315` to `rl317`; rules 4 to 7 are stricter. All dates are UTC. A **pool** is one of the
+They follow those of `rl315` to `rl317`; rules 4 to 8 are stricter. All dates are UTC. A **pool** is one of the
 three groups of five pages on a host.
 
 1. Only rows of `bingbot` from an address on Bing's list count. Not `adidxbot`, `BingPreview` or `MicrosoftPreview`.
-2. Only requests after Bingbot first read that host's robots.txt with a 200 count. If robots.txt is ever answered otherwise, the
-   host's rows from then until the next 200 don't count, and the 14 days of rule 5 start again with the first `/ok/` page
-   after it.
+2. Only requests after Bingbot first read that host's robots.txt count. A read is a `GET` answered with 200.
+   If robots.txt is ever answered otherwise, the host's rows from then until the next 200 don't count, and the 14 days of
+   rule 5 start again with the first `/ok/` page after it.
 3. **Fetched:** a `GET` of a page in the pool, answered with 200. Final when a second date agrees, on any page of the pool.
 4. **Asked for:** a request for a page in the pool, whatever the method and the status, a 502 included. Bingbot chose the address, so
    the pool can't be "not fetched" any more. Without a 200 it isn't "fetched" either.
 5. **Not fetched** needs all of these:
-   - 14 days since Bingbot's first `/ok/` page on the host, which came within 42 days after the announcement (D + 42);
+   - 14 days since Bingbot first fetched an `/ok/` page on the host (rule 3), which was within 42 days after the
+     announcement (D + 42);
    - `/ok/` pages fetched at least three times, on at least two dates;
    - robots.txt read before those days and again after the first `/ok/` page. The second read may come after day 14; the
      pool is then watched until it comes;
-   - no page of the pool asked for, from the first robots.txt read until the day of the verdict, and no log day missing in that time;
+   - no page of the pool asked for, from the first robots.txt read until the day of the verdict;
+   - complete logs for that time (rule 8);
    - a chance under 0.05 (below).
 6. Until rule 3 or 5 is met, a pool is `pending`. At the last reading it becomes `inconclusive`.
 7. If a tool was used anyway, Bingbot's rows on the host within 60 minutes after it don't count, and no "not fetched" may rest on
    a time that includes them: the 14 days start again.
+8. Every claim that a page was not asked for, the provisional one too, needs the archive state `complete` for each day it
+   covers (cloudflare-edge, `docs/logging.md`). A day that is `partial`, `partly-recovered`, `mismatch`, `lost` or
+   `missing` doesn't count as covered.
 
 The chance: if every page were equally likely to be picked, a crawler that opened `k` different pages of the ten in the
 two other pools would miss all five of this one with probability C(10,k)/C(15,k), 0.042 at `k` = 6. It is a threshold
@@ -110,7 +120,7 @@ Take the first row that applies.
 | **1. Set aside** | an `/x/` page asked for on the control: Bingbot then doesn't read the plain file as expected |
 | **2. `Disallow: /x/` below the line did not block Bingbot**, final | `/x/` on the test host fetched on two dates; `/x/` on the control not fetched by rule 5 |
 | **3. `Disallow: /x/` below the line still blocked Bingbot**, final: fits B | `/x/` not fetched by rule 5 on the test host and on the control; `/y/` fetched on two dates on the test host |
-| **4. As 2, provisional** | before the last reading: `/x/` on the test host fetched on two dates; on the control no `/x/` page asked for, and the chance under 0.05 |
+| **4. As 2, provisional** | before the last reading: `/x/` on the test host fetched on two dates; on the control no `/x/` page asked for, by rule 8, and the chance under 0.05 |
 | **5. Pending** | before the last reading: anything else |
 | **6. Inconclusive** | at the last reading: anything else |
 
@@ -124,7 +134,8 @@ Only with verdict 2 or 4, `/y/` on the test host says more:
 
 - The pairs are read apart. The two controls are the same file, so an `/x/` page asked for on one of them puts the other
   pair in doubt too, and the report says so.
-- Hits are looked for until D + 56, after a final verdict too. One that contradicts a "not fetched" withdraws the verdict.
+- Hits are looked for until D + 56, after a final verdict too. One that contradicts a "not fetched" withdraws
+  what rests on it: the verdict for an `/x/` page, only the reading of `/y/` for a `/y/` page.
 - A result holds for Bingbot and these two lines, not for other fields or Bing's other crawlers.
 - Nothing changes in the package before a final verdict. Under A the matcher is right as it is.
 
@@ -136,8 +147,8 @@ pages that day and the next. On `rl63` it took 39 days, so these are the earlies
 | Reading | When |
 |---|---|
 | First look, live log | D + 2 |
-| "Fetched" on two dates, provisional verdict | D + 3 at the earliest |
-| First possible "not fetched", final verdict | D + 16, from 12:30 UTC, when the log of D + 15 is archived |
+| "Fetched" on two dates, provisional verdict | D + 3 at the earliest, once the log of D + 2 is `complete` |
+| First possible "not fetched", final verdict | D + 16, from about 14:00 UTC, when the log of D + 15 is archived |
 | No `/ok/` page through D + 42: "not fetched" is out of reach on that host | D + 43, when that day's log is archived |
 | Last reading, through the end of D + 56 | D + 57 |
 
