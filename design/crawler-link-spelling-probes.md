@@ -1,6 +1,6 @@
 # Crawler probes: how does a crawler write the links it follows, and what does it compare with robots.txt?
 
-- Status: rules fixed on 2027-01-01, before anything was live. A review the same day tightened rules 2 and 5 to 9 and the verdicts, and a second
+- Status: live since 2027-01-01, no reading yet. Rules fixed the same day, before anything was live. A review the same day tightened rules 2 and 5 to 9 and the verdicts, and a second
   one corrected the days of rule 6 and the name of one rewrite, also before; those two corrections were not reviewed again. A later change to a rule is dated and says what had been seen by then.
 - One new lab host, `rl329` (cloudflare-edge, `SPELLING_HOST`), and one new page that links it,
   `https://turczynski.pl/probe/escape-links/`. Evidence: the edge access log. Issue: #253.
@@ -145,3 +145,22 @@ spelling of its requests.
 | Last: what is pending becomes inconclusive, page and host can go | D + 60, 2 March |
 
 Expected from earlier link pages: GPTBot within days, ClaudeBot in weeks, OAI-SearchBot perhaps never.
+
+## Going live
+
+All on 2027-01-01, UTC.
+
+| Step | Time |
+|---|---|
+| Reading rules fixed (b0ffe070) | 11:00:12 |
+| Worker deployed, version `3b6191bc` (cloudflare-edge !201; before it `d057f70d`) | 10:59:43 |
+| All 26 addresses compared with the worker's own answers, at the edge, without DNS | 11:00:03 |
+| DNS record for `rl329` created, none deleted (cloudflare-edge !202, plan `60892b7909831274`) | 11:02:08 |
+| The same comparison by name: all 26 match; robots.txt, the homepage and its 23 links byte for byte | 11:02:45 |
+| Page live (turczynski.pl !285, merge `0cfd7a9`, deployment `803ed362`) | about 11:20:40 |
+| Page compared with the build: the same bytes but for the nonce, one link | 11:20:56 |
+
+- The worker was deployed half a minute before the last rule was fixed. Without a DNS record and a link no crawler could come then.
+- Our own requests to the host are at 10:49 (seven test spellings), 10:59 to 11:00 and 11:02, all with the user agent `robo-livecheck`.
+- The site's own security audit (user agent `site-ops security audit`) reads the page after a deploy and every week, never the host.
+- No search engine was told and no webmaster tool was used. Host and page must not change before the last reading.
