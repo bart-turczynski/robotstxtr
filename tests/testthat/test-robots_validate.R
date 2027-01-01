@@ -267,10 +267,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 126 distinct codes", {
+test_that("self-check: the hand-copied inventory has 127 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 126L)
+  expect_identical(nrow(inventory), 127L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%
