@@ -224,8 +224,10 @@ effect: there the written value does not match its own record, so a
 crawler going by it gets another group naming it, else
 \code{User-agent: *}, else no rules. Google does not read a line that
 ends past the first 512,000 bytes, so such a line gets no row, even
-where another engine reads it. A warning in four cases: the
-value holds a look-alike character (below), whatever the token, as
+where another engine reads it. A warning in five cases: the
+value lists names of several crawlers, such as
+\code{GPTBot, CCBot} (below); it
+holds a look-alike character (below), whatever the token, as
 no byte compare matches it; the token read is a documented Google
 crawler token the value did not mean (\code{Googlebot Image}, read
 as \code{Googlebot}); the value is led by \code{*} (below), also
@@ -262,6 +264,15 @@ says whether that matcher gives the crawler the group. A value of
 no-break space nobody sees, is \code{*} to Google's matcher alone: a
 warning names the matchers that do not read it so (info where the group
 has a plain \code{User-agent: *} line too).
+A value lists several crawlers when \code{,}, \code{;} or \code{|}
+outside parentheses separates names of at least two different ones,
+and the package's crawler list has the second or a later one
+(\code{GrokBot, Grok Bot} is one crawler). The row then says only
+that one line holds one name, what Google's matcher reads, and what
+to write. Rows that go by the names on such a line, from any check,
+are left out: those that would take the whole value for one crawler,
+and those that miss a group for a crawler listed there. Validate the
+file again once each name has a line of its own.
 A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F

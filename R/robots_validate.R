@@ -344,8 +344,10 @@ NULL
 #'     crawler going by it gets another group naming it, else
 #'     \code{User-agent: *}, else no rules. Google does not read a line that
 #'     ends past the first 512,000 bytes, so such a line gets no row, even
-#'     where another engine reads it. A warning in four cases: the
-#'     value holds a look-alike character (below), whatever the token, as
+#'     where another engine reads it. A warning in five cases: the
+#'     value lists names of several crawlers, such as
+#'     \code{GPTBot, CCBot} (below); it
+#'     holds a look-alike character (below), whatever the token, as
 #'     no byte compare matches it; the token read is a documented Google
 #'     crawler token the value did not mean (\code{Googlebot Image}, read
 #'     as \code{Googlebot}); the value is led by \code{*} (below), also
@@ -382,6 +384,15 @@ NULL
 #'     no-break space nobody sees, is \code{*} to Google's matcher alone: a
 #'     warning names the matchers that do not read it so (info where the group
 #'     has a plain \code{User-agent: *} line too).
+#'     A value lists several crawlers when \code{,}, \code{;} or \code{|}
+#'     outside parentheses separates names of at least two different ones,
+#'     and the package's crawler list has the second or a later one
+#'     (\code{GrokBot, Grok Bot} is one crawler). The row then says only
+#'     that one line holds one name, what Google's matcher reads, and what
+#'     to write. Rows that go by the names on such a line, from any check,
+#'     are left out: those that would take the whole value for one crawler,
+#'     and those that miss a group for a crawler listed there. Validate the
+#'     file again once each name has a line of its own.
 #'     A value that is valid UTF-8 and holds
 #'     a look-alike character, from a closed list of common ones (Unicode
 #'     hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -3347,28 +3358,42 @@ validate_document_bytes <- function(bytes, source_id, source_type,
       reach
     ))
   }
-  # The stages, in the order they add rows (R/validation-stages.R).
+  # The stages on the bytes `body`, in the order they add rows
+  # (R/validation-stages.R).
+  read <- function(body) {
+    doc <- validation_document(body, bytes, body_truncated, budget)
+    log <- validation_log(doc$raw_lines)
+    report_bytes(doc, log)
+    known <- validation_known_findings(doc)
+    directives <- report_directives(doc, known, log, robots_url)
+    run_group_rule_checks(doc, known, log$add,
+                          fetched = source_type != "supplied", budget = budget,
+                          extra_crawlers = extra_crawlers)
+    whole <- report_whole_file(doc, directives, log, raw_input, http_status)
+    for (row in validation_acquisition_rows(doc$bytes, max_bytes,
+                                            body_truncated, fetch_outcome,
+                                            http_status, reach)) {
+      log$add(NA_integer_, row$severity, row$code, NA_character_, row$message)
+    }
+    list(doc = doc, directives = directives, whole = whole,
+         rows = log$frame(source_id))
+  }
   # A 2xx body cut at max_bytes (RFC 9309 section 2.5, ROBO-ldpahknv) is
   # validated up to its last complete line: the partial line after it is not
   # the site's. `byte_size` stays the stored size; the file's real end was
   # never read, so `final_newline` is NA.
-  doc <- validation_document(readable_body(bytes, body_truncated), bytes,
-                             body_truncated, budget)
-  log <- validation_log(doc$raw_lines)
-  report_bytes(doc, log)
-  known <- validation_known_findings(doc)
-  directives <- report_directives(doc, known, log, robots_url)
-  run_group_rule_checks(doc, known, log$add,
-                        fetched = source_type != "supplied", budget = budget,
-                        extra_crawlers = extra_crawlers)
-  whole <- report_whole_file(doc, directives, log, raw_input, http_status)
-  for (row in validation_acquisition_rows(doc$bytes, max_bytes, body_truncated,
-                                          fetch_outcome, http_status,
-                                          reach)) {
-    log$add(NA_integer_, row$severity, row$code, NA_character_, row$message)
+  found <- read(readable_body(bytes, body_truncated))
+  doc <- found$doc
+  directives <- found$directives
+  whole <- found$whole
+  rows <- found$rows
+  # A line that lists several crawlers names one at most, so the rows that go
+  # by its names are left out (R/validate-several-names.R, #267).
+  lists <- user_agent_list_lines(doc$groups$agents)
+  if (nrow(lists) > 0L) {
+    renamed <- read(user_agent_lists_renamed(doc, lists$line))
+    rows <- rows_without_lists(rows, renamed$rows, lists)
   }
-
-  rows <- log$frame(source_id)
   if (!per_line) {
     rows <- trim_validation_rows(rows, whole$html, directives)
   }
@@ -3964,11 +3989,13 @@ validation_google_tokens <- function() {
 # fallback and the `*`-led tail may send a crawler no group names to the `*`
 # group. `whole_value`: claudebot_versioned_rows() for the file; a line it
 # lists takes its sentence in place of the "unknown" clause and RFC 9309's
-# sentence, and is a warning where its `warn` holds (ROBO-frmysrfv).
+# sentence, and is a warning where its `warn` holds (ROBO-frmysrfv). A line
+# that lists several names gets a warning of its own
+# (user_agent_list_messages(), #267), for which `size` is the file's size.
 user_agent_cut_rows <- function(agents, has_global, global_groups,
                                 over_window = FALSE,
                                 global_read = has_global,
-                                whole_value = NULL) {
+                                whole_value = NULL, size = 0L) {
   all_agents <- agents
   agents <- agents[agents$noted & !agents$hidden, , drop = FALSE]
   if (nrow(agents) == 0L) {
@@ -4163,8 +4190,15 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
       all_agents$value[all_agents$noted]
     ))
   )
+  several <- user_agent_lists_names(agents$value)
+  if (any(several)) {
+    message[several] <- trimws(paste(
+      user_agent_list_messages(agents$value[several], token[several], size),
+      lookalike[several]
+    ), "right")
+  }
   check_rows("user_agent_cut", agents$line, message,
-             severity = ifelse(decided$warn, "warning", "info"))
+             severity = ifelse(decided$warn | several, "warning", "info"))
 }
 
 # Google's crawlers that ignore `*` (google_crawler_tokens_v1(),
