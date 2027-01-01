@@ -3,9 +3,9 @@
 # that reader sees. Work by group, so even a long list of User-agent lines
 # above a long list of rules costs no more than the two lists together.
 #
-# For each of keys: block is a definite block, covers counts the Disallow
-# even beside an exception, empty is an empty Disallow, longer is another
-# Disallow that can still block on Yandex, and any says it gets rules at all.
+# For each of keys: block is a definite block, empty is an empty Disallow,
+# longer is another Disallow that can still block on Yandex, and any says
+# the crawler gets rules at all.
 crawler_blocks <- function(groups, views, reader, keys) {
   if (reader == "google") {
     followed <- list(of = keys, key = own_agent_keys(groups$agents),
@@ -39,11 +39,8 @@ crawler_blocks <- function(groups, views, reader, keys) {
   covers <- gets(whole)
   blank <- gets(disallow & empty)
   allow <- !disallow & !empty
-  every <- allow
-  every[allow] <- whole_site_value(value[allow])
   list(block = covers & !gets(allow) & !(reader == "yandex" & blank),
-       covers = covers & !gets(every), empty = blank,
-       longer = gets(disallow & !empty & !whole),
+       empty = blank, longer = gets(disallow & !empty & !whole),
        any = gets(rep(TRUE, length(group))))
 }
 

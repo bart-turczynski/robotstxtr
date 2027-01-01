@@ -126,10 +126,34 @@ test_that("a whole block and a delay below a nameless line go together", {
   }
 })
 
-test_that("an Allow too short to win lifts no block for Bingbot", {
+test_that("the empty Disallow row leaves Bing out beside its own Allow", {
+  code <- "empty_disallow_with_full_block"
+  for (agent in c("bingbot", "Bingbot/2.0", "adidxbot")) {
+    body <- cb_body(paste("User-agent:", agent), "Disallow: /*", "Disallow:",
+                    "User-agent:", "Allow: /robots.txt$")
+    token <- if (agent == "adidxbot") agent else "bingbot"
+    read <- cb_read(body, token, "bing", c("/", "/robots.txt", "/robots.txt/"))
+    expect_identical(read$url_decision, c("disallow", "allow", "disallow"))
+    expect_match(cb_row(body, code), "^On Google, ")
+  }
+  body <- cb_body("User-agent: bingbot", "Disallow: /*", "Disallow:",
+                  "User-agent:", "AllowAITraining: /a", "Disallow: /a*")
+  read <- cb_read(body, "bingbot", "bing", c("/a", "/ab", "/b"))
+  expect_identical(read$matched_line, c(6L, 6L, 2L))
+  expect_identical(read$url_decision, rep("disallow", 3L))
+  expect_match(cb_row(body, code), "^On Google, ")
+
+  body <- cb_body("User-agent: bingbot", "Disallow: /**", "Disallow:",
+                  "User-agent:", "AllowAITraining: abc")
+  read <- cb_read(body, "bingbot", "bing", c("/a", "/abc", "/b"))
+  expect_identical(read$url_decision, rep("disallow", 3L))
+  expect_match(cb_row(body, code), "^On Google, ")
+  expect_match(cb_row(body, "search_crawlers_blocked"), "Bingbot")
+})
+
+test_that("the empty Disallow row leaves the winning rule to Bingbot", {
   # Bingbot alone reads the last line in the group above it. The longer rule
   # wins, and the Allow where both are as long.
-  exact <- "but Bing does not for Bingbot"
   for (allow in list(character(), "Allow: /a")) {
     for (block in c("/", "/*", "*/*")) {
       for (last in c("/", "/*")) {
@@ -139,8 +163,8 @@ test_that("an Allow too short to win lifts no block for Bingbot", {
         shut <- cb_read(body, "bingbot", "bing")$url_decision == "disallow"
         expect_identical(shut, nchar(block) > nchar(last))
         row <- cb_row(body, "empty_disallow_with_full_block")
-        expect_match(row, "Google and Bing ignore", fixed = TRUE)
-        expect_identical(grepl(exact, row, fixed = TRUE), !shut)
+        expect_match(row, "^On Google, ")
+        expect_no_match(row, "meant to be let in")
         # This row says so only where it is sure.
         search <- cb_row(body, "search_crawlers_blocked")
         expect_true(shut || !any(grepl("Bingbot", search, fixed = TRUE)))
@@ -152,5 +176,5 @@ test_that("an Allow too short to win lifts no block for Bingbot", {
     cb_body("User-agent: *", "Disallow: /*", "Disallow:", "User-agent:",
             "AllowAITraining: /a/"), "empty_disallow_with_full_block"
   )
-  expect_match(row, exact, fixed = TRUE)
+  expect_match(row, "^On Google, ")
 })

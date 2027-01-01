@@ -241,7 +241,7 @@ rows_near_list_names <- function(rows, values) {
   at <- which(rows$code %in% c("agent_family_partial", "named_group_not_obeyed",
                                "wildcard_group_not_obeyed",
                                "ai_answers_blocked_training_open"))
-  text <- sub(bing_bare_note, "", rows$message[at], fixed = TRUE)
+  text <- gsub(bing_bare_note, "", rows$message[at], fixed = TRUE)
   words <- strsplit(text, "[^A-Za-z0-9_-]+", useBytes = TRUE)
   lacks <- at[vapply(words, function(word) {
     any(user_agent_joined_name(ascii_lower(word)) %in% later[!is.na(later)])

@@ -551,11 +551,9 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
                agents$line[cloudflare_holds(folded, agents$line)])
     )
   }))
-  # An empty Disallow and a full block one crawler follows: Google and Bing
-  # block, Yandex allows (ROBO-vnhirero).
+  # An empty Disallow and a full block one crawler follows (ROBO-vnhirero).
   run_check("empty_disallow_with_full_block", check_frame(
-    empty_disallow_full_block_diagnostics(groups, bing_follows = bing_follows,
-                                          views = views)
+    empty_disallow_full_block_diagnostics(groups, views = views)
   ))
   run_check("wildcard_inheritance", check_list(inheritance))
   # A search crawler that may crawl no page (#278), before the row on whom a `*`

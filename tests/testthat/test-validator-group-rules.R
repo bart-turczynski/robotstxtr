@@ -1519,11 +1519,10 @@ test_that("a rule a misspelled line takes from Bingbot is not said merged", {
     lines <- c(paste("User-agent:", agent), "Disallow:", "Useragent: Foo",
                paste("UserAgent:", agent), "Disallow: /")
     code <- "empty_disallow_with_full_block"
-    expect_match(vg_text(lines, code), "but Bing does not for Bingbot",
-                 fixed = TRUE, info = agent)
+    expect_match(vg_text(lines, code), "^On Google, ", info = agent)
     expect_identical(vg_bing(lines, "bingbot"), "allow", info = agent)
     lines[[3L]] <- "UserAgent: Foo"
-    expect_no_match(vg_text(lines, code), "but Bing does not")
+    expect_match(vg_text(lines, code), "Google and Bing ignore", info = agent)
     expect_identical(vg_bing(lines, "bingbot"), "disallow", info = agent)
   }
 })
@@ -1651,10 +1650,9 @@ test_that("a full block can spare both Bing crawlers", {
     lines <- c(paste("User-agent:", agent), "User-agent: adidxbot",
                "Disallow:", "User agent: Foo", paste("UserAgent:", agent),
                "UserAgent: adidxbot", "Disallow: /")
-    expect_match(vg_text(lines, code), paste(
-      "block every path (but Bing does not for Bingbot or AdIdxBot, which",
-      "reads the groups otherwise); Yandex"
-    ), fixed = TRUE, info = agent)
+    expect_match(vg_text(lines, code),
+                 "^On Google, .*blocks every path; Yandex",
+                 info = agent)
     for (token in c("bingbot", "adidxbot")) {
       expect_identical(vg_bing(lines, token), "allow", info = agent)
     }
@@ -2002,20 +2000,18 @@ test_that("an Allow of some paths leaves the row on a full block (#235)", {
   lines <- vg_split("User-agent: a | Disallow: | Allow: /open | Disallow: /")
   expect_identical(answers(lines), split)
   expect_identical(vg_text(lines, code), paste(
-    "`Disallow: /` (line 4) covers every path for a, and the empty",
-    "`Disallow:` on line 2 is in the same group. Google and Bing ignore an",
-    "empty `Disallow:` and block every path that no `Allow` opens; Yandex",
-    "reads it as allowing every path and blocks nothing. If a is meant to be",
-    "let in, change line 4 to an empty `Disallow:`; if it is meant to be kept",
-    "out of all other paths, change line 2 to `Disallow: /`."
+    "On Google, `Disallow: /` (line 4) covers every path for a, and the empty",
+    "`Disallow:` on line 2 is in the same group. Google ignores an empty",
+    "`Disallow:` and blocks every path that no `Allow` opens; Yandex reads it",
+    "as allowing every path and blocks nothing."
   ))
   # In two groups that each reader merges.
   merged <- c("User-agent: *", "Disallow:", "", "User-agent: *",
               "Allow: /open/", "Disallow: /")
   expect_identical(answers(merged), split)
   expect_match(vg_text(merged, code), paste(
-    "on line 2 reaches the same crawlers through the group merge. Google and",
-    "Bing ignore an empty `Disallow:` and block every path that no `Allow`",
+    "on line 2 reaches the same crawlers through the group merge. Google",
+    "ignores an empty `Disallow:` and blocks every path that no `Allow`",
     "opens; Yandex"
   ), fixed = TRUE)
   # Bing's own crawlers read this Allow and its other crawlers do not, and
@@ -2025,7 +2021,7 @@ test_that("an Allow of some paths leaves the row on a full block (#235)", {
                "Disallow: /")
     expect_identical(answers(lines, "bingbot"), split, info = agent)
     expect_match(vg_text(lines, code),
-                 "block every path that no `Allow` opens; Yandex",
+                 "blocks every path that no `Allow` opens; Yandex",
                  fixed = TRUE, info = agent)
   }
   # Crawlers with and without an Allow, whatever the number of rules.
@@ -2035,7 +2031,7 @@ test_that("an Allow of some paths leaves the row on a full block (#235)", {
   expect_no_warning(text <- vg_text(both, code))
   expect_length(text, 2L)
   expect_match(text[[1L]], paste(
-    "Google and Bing ignore an empty `Disallow:` and block every path that no",
+    "Google ignores an empty `Disallow:` and blocks every path that no",
     "`Allow` opens;"
   ), fixed = TRUE)
   expect_match(text[[2L]], "and block every path; Yandex", fixed = TRUE)
@@ -2046,12 +2042,14 @@ test_that("an Allow of some paths leaves the row on a full block (#235)", {
                            "Disallow: / | Allow: /open"))
   expect_no_warning(text <- vg_text(shared, code))
   expect_match(text, "for a and b, and the empty", fixed = TRUE)
-  expect_match(text, "Google and Bing ignore", fixed = TRUE)
+  expect_match(text, "^On Google, ")
   # Letting a crawler in takes every Disallow of every path.
   two <- vg_split(paste("User-agent: a | Disallow: | Allow: /open |",
                         "Disallow: / | Disallow: /*$"))
-  expect_match(vg_text(two, code),
-               "let in, change lines 4-5 to an empty `Disallow:`;",
+  expect_match(vg_text(two, code), "^On Google, ")
+  expect_no_match(vg_text(two, code), "meant to be let in")
+  expect_match(vg_text(two[-3L], code),
+               "let in, change lines 3-4 to an empty `Disallow:`;",
                fixed = TRUE)
   expect_identical(answers(replace(two, 4L, "Disallow:")), split)
   expect_identical(answers(replace(two, 4:5, "Disallow:")), rep("allow", 3L))

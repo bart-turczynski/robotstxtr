@@ -518,6 +518,15 @@ test_that("the caution about Bingbot hides no row beside a list", {
     expect_identical(d$line[d$code == code], 5L)
     expect_match(d$message[d$code == code], bing_bare_note, fixed = TRUE)
   }
+  # When one rule blocks both companies, each gets the caution.
+  body <- several_body("User-agent: *", "Disallow: /a", "User-agent:",
+                       "User-agent: OAI-SearchBot", "User-agent: Claude-User",
+                       "Disallow: /", "User-agent: Foo, Bingbot",
+                       "Disallow: /b")
+  rows <- several_rows(body)
+  expect_identical(rows$line[rows$code == code], 6L)
+  expect_match(rows$message[rows$code == code], "OpenAI")
+  expect_match(rows$message[rows$code == code], "Anthropic")
 })
 
 test_that("rows that don't go by the names stay as they are", {

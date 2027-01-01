@@ -786,10 +786,12 @@ also prevents a finding because Claude drops a final slash and can
 open \code{/robots.txt/}. Google's matcher must let the training
 crawler fetch the home page and two sample paths at different depths
 both in the original file and without path-specific Allows.
-No finding if a User-agent line that names \code{OAI-SearchBot},
-\code{Claude-User} or the training crawler holds more than the name, as
-in \code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler
-reads such a line is unknown. Where \code{Claude-User} follows
+The validator checks each company separately. It skips a company
+if a User-agent line for its training crawler or the name its fetcher
+follows (\code{OAI-SearchBot} for OpenAI, \code{Claude-User} for
+Anthropic) holds more than the name, as in \code{OAI-SearchBot/1.0},
+or exceeds 16,663 bytes. How the crawler reads such a line is unknown.
+Where \code{Claude-User} follows
 \code{User-agent: *}, that line counts too. For Anthropic there is also
 no finding if the body is not valid UTF-8, if a group naming
 \code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
@@ -901,10 +903,12 @@ of them is in text marked as Cloudflare's. Not reported
 for a body cut at \code{max_bytes}.}
 \item{\code{empty_disallow_with_full_block} (warning)}{
 The rules one crawler follows hold an empty \code{Disallow:} and a
-Disallow of every path, such as \code{Disallow: /}: Google and Bing
-block every path that no Allow opens, Yandex allows the paths no longer
-Disallow matches. Not
-reported beside an Allow of every path, such as \code{Allow: /}.
+Disallow of every path, such as \code{Disallow: /}. Google blocks
+every path that no Allow opens. The message names Bing as blocking
+every path only if its reader gives each crawler in the message a
+Disallow of every path and no nonempty Allow. Yandex allows the paths
+that no longer Disallow matches. No warning beside an Allow of every
+path, such as \code{Allow: /}.
 Anchored on the full-block line. Not reported for a body cut at
 \code{max_bytes}.}
 \item{\code{disallow_tied_by_allow} (warning)}{
@@ -1657,13 +1661,14 @@ checks do.
 
 For \code{user_agent_repeated_group} and \code{empty_disallow_with_full_block}, every
 engine merges the groups that name one crawler (\code{design/engine-profiles.md}
-section 5e), each as it reads their lines: in a file with a line that only
-Bing's own crawlers obey, the message says where Bingbot or AdIdxBot
-does not follow every one of the groups, or is not blocked. Where Bing or
-Yandex, as it parses the file, does not give the crawler the rules of those
-groups, or the full block and the empty \verb{Disallow:}, the message leaves that
-engine out and gives no advice. An \code{empty_disallow_with_full_block} message
-gives none either where a matcher groups the file's User-agent lines
+section 5e), each as it reads their lines. In a file with a line that only
+Bing's own crawlers obey, \code{user_agent_repeated_group} says where Bingbot
+or AdIdxBot does not follow every one of the groups. Where Bing or Yandex
+does not give a crawler the rules of those groups, the message leaves that
+engine out and gives no advice. The \code{empty_disallow_with_full_block} row
+leaves out Bing where it gives a crawler a nonempty Allow or no full block,
+and Yandex where it gives a crawler no empty \verb{Disallow:}. It gives no advice
+in either case or where a matcher groups the file's User-agent lines
 otherwise than Google's. The advice on a full block and an empty
 \verb{Disallow:} says what to write in place of a line and never to delete it, as
 the User-agent lines of a group left without a rule join the next group (RFC
@@ -1681,8 +1686,8 @@ and read both lines as one rule, and also on a line that a
 every crawler of the \code{Disallow}'s group, \code{disallow_tied_by_allow} says it
 instead. The \code{empty_disallow_with_full_block} warning fires
 within one group too, where the engines split the same way, and beside an
-Allow of some paths, which Google and Bing then leave open. An every-path
-Allow beside \verb{Disallow: /} is no split (every engine allows) and draws
+Allow of some paths. An every-path Allow beside \verb{Disallow: /} is no split
+(every engine allows) and draws
 neither. A \code{user_agent_repeated_group} row never counts a User-agent on
 line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read
 that line as User-agent (2026-11-13), so moving its group's rules would
