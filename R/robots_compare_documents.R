@@ -76,8 +76,10 @@
 #'   readers or `NA`). `NULL` pairs each document with the next by `order`
 #'   within its comparison set and scope, under each reader against itself;
 #'   a missing or tied `order` there aborts. Pairs you give may also cross
-#'   sets and scopes. Their ids must equal a `document_id`: a number is never
-#'   rounded, and as text it is written in full (`"100000"`).
+#'   sets and scopes. Use plain id columns with one value per row, never
+#'   lists or matrices. Match `document_id` exactly, numbers with numbers
+#'   (integer or double) and text with text. Factors and dates count as text.
+#'   For `integer64` ids, load `bit64` and use `integer64` in all three columns.
 #' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
 #'   rule value in the Google views, and in `claude`'s decoded views, on
 #'   either side of any pair (see Value). None comes from the `bing` or
@@ -821,7 +823,7 @@ cd_documents_frame <- function(documents) {
   }
   n <- nrow(documents)
   cols <- list(
-    document_id = cd_document_ids(documents[["document_id"]]),
+    document_id = cd_document_ids(documents),
     file = cd_character(documents[["file"]], "file"),
     body = cd_body_column(documents[["body"]]),
     text = cd_character(documents[["text"]], "text"),
@@ -844,14 +846,7 @@ cd_documents_frame <- function(documents) {
   if (!is.null(set) && !is.atomic(set)) {
     cd_invalid_documents("Column `comparison_set` is not atomic.")
   }
-  # match() compares numbers of most classes, such as difftime, by the text they
-  # print as, to 15 digits.
-  set <- if (is.character(set) || is.factor(set) ||
-               inherits(set, "integer64")) {
-    cd_id_values(set)
-  } else {
-    unclass(set)
-  }
+  set <- cd_id_values(set, "comparison_set")
   cols$set_id <- if (is.null(set)) rep(1L, n) else match(set, unique(set))
   cols$n <- n
   cols$echo <- lapply(
@@ -860,20 +855,41 @@ cd_documents_frame <- function(documents) {
   cols
 }
 
+# Check the shape before reading labels or stripping attributes. A matrix
+# can have several values per row even though it is an atomic vector.
+cd_id_column <- function(frame, name, refuse) {
+  x <- frame[[name]]
+  if (!is.atomic(x) || !is.null(dim(x)) || length(x) != nrow(frame) ||
+        sum(names(frame) == name) != 1L) {
+    refuse(sprintf("Give one plain column `%s` with one value per row.", name))
+  }
+  if (is.factor(x) || inherits(x, "Date")) {
+    x <- as.character(x)
+  }
+  if (inherits(x, "integer64")) {
+    return(unname(x))
+  }
+  if (!is.character(x) && !is.numeric(x)) {
+    return(NULL)
+  }
+  attributes(x) <- NULL
+  x
+}
+
 # The `document_id` column: one distinct, non-missing id per row.
-cd_document_ids <- function(id) {
-  if (is.null(id)) {
+cd_document_ids <- function(documents) {
+  if (!"document_id" %in% names(documents)) {
     cd_invalid_documents("It has no `document_id` column.")
   }
-  if (is.factor(id)) {
-    id <- as.character(id)
-  }
-  if (!is.character(id) && !is.numeric(id)) {
+  id <- cd_id_column(documents, "document_id", cd_invalid_documents)
+  if (is.null(id)) {
     cd_invalid_documents("`document_id` is neither character nor numeric.")
   }
-  id <- unname(id)
   plain <- cd_id_values(id)
-  missing_id <- is.na(plain) | (is.character(plain) & !nzchar(plain))
+  missing_id <- is.na(plain)
+  if (is.character(plain)) {
+    missing_id <- missing_id | !nzchar(plain)
+  }
   if (any(missing_id)) {
     cd_invalid_documents(sprintf(
       "`document_id` is missing on row %d.", which(missing_id)[[1L]]
@@ -1130,8 +1146,8 @@ cd_explicit_pairs <- function(docs, pairs, readers) {
   if (!all(known[1:2] %in% names(pairs))) {
     cd_invalid_pairs("A document id column is missing.")
   }
-  from <- cd_match_ids(pairs[["from_document_id"]], docs$document_id)
-  to <- cd_match_ids(pairs[["to_document_id"]], docs$document_id)
+  from <- cd_match_ids(pairs, "from_document_id", docs$document_id)
+  to <- cd_match_ids(pairs, "to_document_id", docs$document_id)
   if (anyNA(from) || anyNA(to)) {
     cd_invalid_pairs("A pair names a `document_id` not in `documents`.")
   }
@@ -1156,68 +1172,37 @@ cd_pair_readers <- function(pairs, name, readers) {
   unname(x)
 }
 
-# The document row each id in `x` names, NA for none. Numbers are compared as
-# numbers and text as text; only where one side is text and the other numbers
-# are the numbers written out (cd_number_text()).
-cd_match_ids <- function(x, document_id) {
-  x <- cd_id_values(x, cd_invalid_pairs)
-  ids <- cd_id_values(document_id)
-  if (is.character(x) && !is.character(ids)) {
-    ids <- cd_number_text(ids)
-  } else if (is.character(ids) && !is.character(x)) {
-    x <- cd_number_text(x)
+# Check the kind before match() can coerce numbers to rounded text.
+cd_id_kind <- function(x) {
+  if (inherits(x, "integer64")) {
+    return("`integer64`")
   }
-  repeated <- anyDuplicated(ids)
-  if (repeated > 0L) {
-    cd_invalid_pairs(sprintf(
-      paste(
-        "Written as text, `document_id` on row %d of `documents` can't be",
-        "told apart from an earlier one: give the ids in `pairs` as numbers."
-      ),
-      repeated
-    ))
-  }
-  match(x, ids)
+  if (is.character(x)) "text" else "numbers"
 }
 
-# Ids as the plain values they are compared by: doubles for numbers, UTF-8
-# text for anything else. A bit64 number is text, since its bits are not those
-# of the double they are stored in; without bit64 loaded there is no method to
-# write it, and it is refused.
-cd_id_values <- function(x, refuse = cd_invalid_documents) {
+cd_match_ids <- function(pairs, name, document_id) {
+  x <- cd_id_column(pairs, name, cd_invalid_pairs)
+  values <- cd_id_values(x, name, cd_invalid_pairs)
+  kind <- cd_id_kind(document_id)
+  if (is.null(x) || cd_id_kind(x) != kind) {
+    cd_invalid_pairs(sprintf(
+      "Convert `%s` to %s to match `document_id`.", name, kind
+    ))
+  }
+  match(values, cd_id_values(document_id))
+}
+
+# Drop classes such as difftime on comparison sets: match() would use
+# rounded text. Only bit64 can read integer64's bits as exact integers.
+cd_id_values <- function(x, name = "document_id",
+                         refuse = cd_invalid_documents) {
   if (inherits(x, "integer64")) {
     if (!isNamespaceLoaded("bit64")) {
-      refuse("R can't read its `integer64` numbers yet: load bit64 first.")
+      refuse(sprintf("To read `%s` as `integer64`, load bit64 first.", name))
     }
     return(as.character(x))
   }
-  if (is.numeric(x)) as.double(unclass(x)) else text_as_utf8_v1(x)
-}
-
-# Doubles written out in full (1e5 is "100000", never "1e+05") with the fewest
-# digits that read back as the same number. No two doubles share 17 digits, so
-# those need no check. They are read back as R code writes them (1e-310), since
-# R misreads some numbers with hundreds of zeros. sprintf() heeds none of
-# `OutDec`, `digits` and `scipen`.
-cd_number_text <- function(x) {
-  vapply(x, function(v) {
-    if (is.na(v)) {
-      return(NA_character_) # also NaN, which would be the text "NaN"
-    }
-    if (is.infinite(v)) {
-      return(as.character(v))
-    }
-    v <- v + 0 # -0 is 0
-    for (digits in 1:17) {
-      short <- sprintf("%.*e", digits - 1L, v)
-      if (isTRUE(as.double(short) == v)) {
-        break
-      }
-    }
-    exponent <- as.integer(sub("^.*e", "", short))
-    text <- sprintf("%.*f", max(0L, digits - 1L - exponent), v)
-    if (grepl(".", text, fixed = TRUE)) sub("[.]?0+$", "", text) else text
-  }, character(1L), USE.NAMES = FALSE)
+  if (is.character(x) || is.factor(x)) text_as_utf8_v1(x) else unclass(x)
 }
 
 # The plan from row-index pairs. A reader pair with both readers NA means

@@ -112,96 +112,100 @@ cd_by_id <- function(docs, pairs = NULL) {
                            levels = c("bytes", "decisions"))
 }
 
-cd_with_options <- function(opts, code) {
-  old <- options(opts)
-  on.exit(options(old))
-  force(code)
-}
-
 test_that("a pair given by hand compares what the default pair compares", {
   local_no_fetch()
   ids <- list(
-    text = c("a", "b"),
-    accents = c("caf\u00e9", "cafe"),
-    number_like_text = c("1e5", "100000"),
-    factor = factor(c("b", "a")),
-    whole = c(1L, 100000L),
-    whole_doubles = c(1e5, 100001),
-    large = c(2^53, 2^53 + 2),
-    huge = c(1e22, 1e23),
-    negative = c(-1.5, 0),
-    decimal = c(0.1, 0.25),
+    accents = c("caf\u00e9", "cafe"), number_like_text = c("1e5", "100000"),
+    large = c(2^53, 2^53 + 2), huge = c(1e22, 1e23), negative = c(-1.5, 0),
     fifteen_digits_alike = c(1700000000.000001, 1700000000.000002),
-    one_bit_apart = c(0.3, 0.1 + 0.2),
-    tiny = c(5e-324, 1e-323),
-    subnormal = c(1e-310, 2e-310),
-    infinite = c(Inf, -Inf)
+    one_bit_apart = c(0.3, 0.1 + 0.2), tiny = c(5e-324, 1e-323),
+    subnormal = c(1e-310, 2e-310), infinite = c(Inf, -Inf)
   )
-  for (opts in list(list(), list(OutDec = ","),
-                    list(digits = 3L, scipen = -9L),
-                    list(OutDec = ",", digits = 22L, scipen = 999L))) {
-    cd_with_options(opts, {
-      for (name in names(ids)) {
-        docs <- cd_id_docs(ids[[name]])
-        made <- cd_by_id(docs)
-        given <- cd_by_id(docs, cd_id_pair(ids[[name]]))
-        expect_identical(given, made, info = name)
-        expect_gt(nrow(given$decision_changes), 0L)
-      }
-    })
+  for (name in names(ids)) {
+    docs <- cd_id_docs(ids[[name]])
+    given <- cd_by_id(docs, cd_id_pair(ids[[name]]))
+    expect_identical(given, cd_by_id(docs), info = name)
+    expect_gt(nrow(given$decision_changes), 0L)
   }
 })
 
-test_that("a pair may name a number as text, and text as a number", {
+test_that("close numbers stay distinct in both directions and in results", {
   local_no_fetch()
-  same <- list(
-    list(c(1e5, 2.5), c("100000", "2.5")),
-    list(c(0, -1.5), c("0", "-1.5")),
-    list(c(1700000000.000001, 1700000000.000002),
-         c("1700000000.000001", "1700000000.000002")),
-    list(c(0.3, 0.1 + 0.2), c("0.3", "0.30000000000000004")),
-    list(c(1e-310, 1e300),
-         c(paste0("0.", strrep("0", 309L), "1"), sprintf("%.0f", 1e300)))
-  )
-  for (opts in list(list(), list(OutDec = ",", digits = 3L, scipen = -9L))) {
-    cd_with_options(opts, {
-      for (ids in same) {
-        for (i in 1:2) {
-          docs <- cd_id_docs(ids[[i]])
-          expect_identical(cd_by_id(docs, cd_id_pair(ids[[3L - i]])),
-                           cd_by_id(docs))
-        }
-      }
-    })
+  ids <- c(1700000000.000001, 1700000000.000002)
+  docs <- cd_id_docs(ids)
+  docs$text[2L] <- "User-agent: *\nAllow: /b\n"
+  pairs <- data.frame(from_document_id = ids, to_document_id = rev(ids))
+  cmp <- robots_compare_documents(docs, "FooBot", readers = "google",
+                                  pairs = pairs)
+  expect_identical(cmp$documents$document_id, ids)
+  expect_identical(unique(cmp$document_cells$document_id), ids)
+  expect_identical(unique(cmp$probes$source_document_id), ids)
+  for (tab in list(cmp$pairs, cmp$decision_changes, cmp$rule_changes)) {
+    expect_identical(unique(tab$from_document_id), ids)
+    expect_identical(unique(tab$to_document_id), rev(ids))
   }
-  docs <- cd_id_docs(c("1", "2"))
-  expect_identical(cd_by_id(docs, cd_id_pair(factor(1:2))), cd_by_id(docs))
-  docs <- cd_id_docs(c("2026-01-01", "2026-01-02"))
-  dates <- as.Date(docs$document_id)
-  expect_identical(cd_by_id(docs, cd_id_pair(dates)), cd_by_id(docs))
-  expect_error(cd_by_id(cd_id_docs(dates)), "neither character nor numeric",
+})
+
+test_that("integer and double ids match, and factors and dates name text", {
+  local_no_fetch()
+  for (id in list(1:2, c(1, 2))) {
+    docs <- cd_id_docs(id)
+    pair <- data.frame(from_document_id = 1, to_document_id = 2L)
+    expect_identical(cd_by_id(docs, pair), cd_by_id(docs))
+  }
+  text <- c("2026-01-01", "2026-01-02")
+  for (id in list(text, factor(text), as.Date(text))) {
+    docs <- cd_id_docs(id)
+    for (pair in list(text, factor(text), as.Date(text))) {
+      expect_identical(cd_by_id(docs, cd_id_pair(pair)), cd_by_id(docs))
+    }
+  }
+  dates <- as.Date(text[1L]) + c(0, 0.25)
+  expect_error(cd_by_id(cd_id_docs(dates)), "repeats an earlier row",
                class = "robotstxtr_invalid_documents")
 })
 
-test_that("an id that is only close to a document's is refused", {
+test_that("a pair cannot name text with numbers or numbers with text", {
   local_no_fetch()
-  refused <- function(docs, pair) {
-    expect_error(cd_by_id(cd_id_docs(docs), cd_id_pair(pair)),
+  docs <- cd_id_docs(c("0.00000001000000000000003",
+                       "0.000000010000000000000032"))
+  pair <- cd_id_pair(c(0x1.5798ee2308c4cp-27, 0x1.5798ee2308c4dp-27))
+  expect_error(cd_by_id(docs, pair), "Convert `from_document_id` to text",
+               class = "robotstxtr_invalid_pairs")
+  pair <- data.frame(from_document_id = 1, to_document_id = "2")
+  expect_error(cd_by_id(cd_id_docs(1:2), pair),
+               "Convert `to_document_id` to numbers",
+               class = "robotstxtr_invalid_pairs")
+  for (bad in list(TRUE, 1 + 0i, as.raw(1))) {
+    pair$from_document_id <- bad
+    expect_error(cd_by_id(cd_id_docs(c("1", "2")), pair),
+                 "Convert `from_document_id` to text",
+                 class = "robotstxtr_invalid_pairs")
+  }
+})
+
+test_that("each id column holds one value per row", {
+  local_no_fetch()
+  docs <- cd_id_docs(c("1", "2"))
+  for (bad in list(list(1 + 2^-52), matrix(c("1", "2"), 1L), matrix("1"))) {
+    pair <- cd_id_pair(docs$document_id)
+    pair$from_document_id <- bad
+    expect_error(cd_by_id(docs, pair), "`from_document_id`.*one value per row",
+                 class = "robotstxtr_invalid_pairs")
+    doc <- cd_doc()
+    doc$document_id <- bad
+    expect_error(cd_by_id(doc), "`document_id`.*one value per row",
+                 class = "robotstxtr_invalid_documents")
+  }
+})
+
+test_that("a missing or merely close id names no document", {
+  local_no_fetch()
+  for (id in c(1700000000.000001, NA_real_, NaN)) {
+    expect_error(cd_by_id(cd_id_docs(c(1700000000, 2)), cd_id_pair(c(id, 2))),
                  "names a `document_id` not in `documents`",
                  class = "robotstxtr_invalid_pairs")
   }
-  a <- 1700000000.000001
-  refused(c(1700000000, 2), c(a, 2))
-  refused(c("1700000000", "2"), c(a, 2))
-  refused(c(a, 2), c("1700000000", "2"))
-  refused(c(1.5, 2), c("1,5", "2"))
-  refused(c(1, 2), c(NA, 2))
-  refused(c("NaN", "2"), c(NaN, 2))
-  refused(c("NA", "2"), c(NA_real_, 2))
-  # No two numbers are written alike, but a clash would be refused.
-  testthat::local_mocked_bindings(cd_number_text = function(x) rep("1", 2L))
-  expect_error(cd_by_id(cd_id_docs(c(1, 2)), cd_id_pair(c("1", "2"))),
-               "can't be told apart", class = "robotstxtr_invalid_pairs")
 })
 
 test_that("bit64 numbers are refused while bit64 is not loaded", {

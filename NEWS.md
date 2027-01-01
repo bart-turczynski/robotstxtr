@@ -64,7 +64,7 @@
 
 * `robots_ai_crawlers_v1()` (experimental) reports what a robots.txt says to 39 AI crawler names of 16 companies: named or not, which group applies, and the decision per path (#157).
 
-* `robots_compare_documents()` compares robots.txt files, local or fetched, by bytes, by rules and by what each reader decides.
+* `robots_compare_documents()` compares robots.txt files, local or fetched, by bytes, by rules and by what each reader decides. In `pairs`, match `document_id` exactly, numbers with numbers and text with text.
 
 * `robots_compare_fetches()` compares what a site answers to different URLs, user agents and repeated requests, within a limit on requests.
 

@@ -60,8 +60,10 @@ never capped.}
 readers or \code{NA}). \code{NULL} pairs each document with the next by \code{order}
 within its comparison set and scope, under each reader against itself;
 a missing or tied \code{order} there aborts. Pairs you give may also cross
-sets and scopes. Their ids must equal a \code{document_id}: a number is never
-rounded, and as text it is written in full (\code{"100000"}).}
+sets and scopes. Use plain id columns with one value per row, never
+lists or matrices. Match \code{document_id} exactly, numbers with numbers
+(integer or double) and text with text. Factors and dates count as text.
+For \code{integer64} ids, load \code{bit64} and use \code{integer64} in all three columns.}
 
 \item{derive_probes}{A single \code{TRUE} or \code{FALSE}: derive probes from every
 rule value in the Google views, and in \code{claude}'s decoded views, on
