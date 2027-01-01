@@ -776,14 +776,15 @@ NULL
 #'     A named User-agent group lacks some \code{User-agent: *} rules, which
 #'     its crawlers therefore do not obey; rules
 #'     \code{wildcard_disallows_not_inherited} and
-#'     \code{allow_reopens_wildcard_disallow} report are left out. Where
-#'     the merged named groups disallow \code{/} and hold no non-empty
-#'     \code{Allow}, only the lost \code{User-agent: *} Allow rules are
-#'     listed. Groups with the same remaining rules share one row, anchored
-#'     on the earliest group's first User-agent line. Not reported for a body
-#'     cut at \code{max_bytes}. On a body that is not valid UTF-8, which
-#'     Claude-User reads with each invalid sequence as U+FFFD, none of these
-#'     three codes names Claude-User. \cr
+#'     \code{allow_reopens_wildcard_disallow} report are left out. Where the
+#'     merged named groups disallow \code{/} and hold no non-empty
+#'     \code{Allow}, only the lost \code{User-agent: *} Allow rules are listed;
+#'     not for a crawler of Yandex where they also hold an empty
+#'     \code{Disallow}, which opens the site there. Groups with the same
+#'     remaining rules share one row, anchored on the earliest group's first
+#'     User-agent line. Not reported for a body cut at \code{max_bytes}. On a
+#'     body that is not valid UTF-8, which Claude-User reads with each invalid
+#'     sequence as U+FFFD, none of these three codes names Claude-User. \cr
 #'   \code{named_group_not_obeyed} \tab warning \tab
 #'     A group names a crawler token whose reader obeys another group: a
 #'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
@@ -8872,7 +8873,8 @@ joined_no_end_sentence <- function(bing_unread, unread, bing_tested) {
 # are visited in the order they are first named. A full block (ROBO-bwpacxtq)
 # is a named agent whose merged groups disallow `/` (rule key `disallow /`,
 # so a `$`-anchored value is not one) and hold no non-empty Allow; an empty
-# Allow does not cancel it. Its lost `*` Disallows add nothing, so only its
+# Allow does not cancel it, and an empty Disallow only for a crawler of Yandex,
+# whose matcher lets it win. Its lost `*` Disallows add nothing, so only its
 # lost `*` Allows are listed. `claude_user = FALSE` (a body that is not
 # valid UTF-8, claude_reads_bytes()) leaves Claude-User out of every row,
 # and the "owned" attribute then holds every row's owned lines, its own
@@ -8960,6 +8962,8 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   grants <- every_path | (rules$type == "disallow" & rules$empty)
   root_block <- !is.na(rules$key) & rules$key == "disallow /"
   same_as <- match(rules$key, global$key)
+  # Yandex's matcher lets an empty Disallow win over `/` (#260).
+  opened <- crawler_reader(keys) == "yandex"
   losers <- lapply(seq_along(keys), function(k) {
     key <- keys[[k]]
     agent_groups <- groups_by_key[[k]]
@@ -8985,7 +8989,8 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
       # An explicit grant: `Allow: /` (any every-path Allow) or an empty
       # `Disallow:`, and no other Disallow (owner decision, 2026-11-18).
       grant = !any(disallow[own]) && any(grants[own]),
-      full_block = any(root_block[own]) && !any(allow[own]),
+      full_block = any(root_block[own]) && !any(allow[own]) &&
+        !(opened[[k]] && any(grants[own])),
       exempt = key %in% exempt_keys,
       deaf = key %in% deaf_keys,
       apart = key %in% apart,
@@ -14571,6 +14576,8 @@ render_resource_diagnostics <- function(groups, written = NULL,
   hit <- which(!is.na(pair))
   witness <- render_resource_witness(rules$value[at[hit]],
                                      end_anchor_fillers()$path[pair[hit]])
+  witness <- render_resource_retry(groups, at, hit, witness, written,
+                                   read$left, own)
   # The naming has a budget of its own, so readings that use theirs up
   # leave it whole; the work stays linear in the file.
   named <- render_resource_named(groups, at, hit, witness, written, budget)
@@ -14598,7 +14605,7 @@ render_resource_diagnostics <- function(groups, written = NULL,
                     held$out[k[[1L]]])
     render_resource_message(value[[1L]], line,
                             split(rules$line[more], for_whom), cap,
-                            pair[hit][k[[1L]]])
+                            witness[kept[k[[1L]]]])
   }
   out <- slash_open_rows(groups, at[hit], cap = 4L, message = message,
                          own = own, out = held$out)
@@ -14710,9 +14717,10 @@ render_resource_witness <- function(value, filler = "x") {
 
 # The filler readings of the candidates `at`, sharing `budget`: each filler
 # reads, in line order, the candidates every earlier filler read and left
-# unreported (render_resource_pass()). Returns list(pair, finished) as
+# unreported (render_resource_pass()). Returns list(pair, finished, left) as
 # end_anchor_reads() does: `pair`, the first filler that passed (NA when
-# none did), and `finished`, whether the candidate's reading is done.
+# none did), `finished`, whether the candidate's reading is done, and
+# `left`, what remains of the budget for render_resource_retry().
 render_resource_reads <- function(groups, at, written, budget) {
   fill <- end_anchor_fillers()$path
   rules <- groups$rules
@@ -14741,7 +14749,55 @@ render_resource_reads <- function(groups, at, written, budget) {
   if (k == length(fill)) {
     finished[todo] <- TRUE
   }
-  list(pair = pair, finished = finished)
+  list(pair = pair, finished = finished, left = budget)
+}
+
+# Keep a file that any crawler confirms. Where none does, try once more
+# on the budget left after all three passes, before naming other lines.
+# The usual own_step() then checks the chosen file and those lines together.
+render_resource_retry <- function(groups, at, hit, witness, written,
+                                  budget, own) {
+  rules <- groups$rules
+  agents <- groups$agents
+  group <- rules$group[at[hit]]
+  named <- agents$group[crawler_reader(agents$key) != "google"]
+  ask <- which(group %in% named)
+  if (length(ask) == 0L || budget <= 0 || !any(rules$type == "allow")) {
+    return(witness)
+  }
+  # Only an Allow that can reach the file calls for a second reading.
+  # Use the readers' loose prefixes and keep every escaped path, as a
+  # reader can decode it before matching.
+  other <- own$named$rules
+  head <- unique(sub("[*].*$", "", other$loose[other$type == "allow"]))
+  near <- slash_head_hits(seq_along(head), rep(1L, length(head)), head,
+                          witness[ask], rep(1L, length(ask)))
+  ask <- ask[seq_along(ask) %in% near$row | grepl("%", witness[ask],
+                                                  fixed = TRUE)]
+  out <- own_left_out(own, agents, group[ask],
+                      own_claims(witness[ask], FALSE, rules$line[at[hit[ask]]]))
+  again <- ask[!is.na(out) & !own_some_left(own, agents, group[ask], out)]
+  if (length(again) == 0L) {
+    return(witness)
+  }
+  # Pick a letter absent from the rules or a number they never spell.
+  # End the number with a letter so adjacent stars keep it distinct.
+  used <- c(rules$value, witness[again])
+  bytes <- unlist(strsplit(used, "", fixed = TRUE, useBytes = TRUE))
+  free <- setdiff(c("y", "z", letters), bytes)
+  fill <- if (length(free) > 0L) {
+    free[[1L]]
+  } else {
+    numbers <- unlist(strsplit(used, "[^0-9]+", useBytes = TRUE))
+    paste0(setdiff(seq_len(length(numbers) + 1L), numbers)[[1L]], "a")
+  }
+  retry <- at[hit[again]]
+  path <- render_resource_witness(rules$value[retry], fill)
+  removed <- groups
+  removed$rules$empty[at] <- TRUE
+  read <- render_resource_pass(groups, removed, retry, path, written, budget)
+  witness[again[read$ok]] <- path[read$ok]
+  witness
 }
 
 # One filler's two readings of the candidates `at` on their `witness`
@@ -15035,16 +15091,15 @@ render_resource_lines <- function(rules, rule, written) {
 }
 
 # One row's text, in short sentences: the Disallow `value[1]` on `line[1]`
-# with its witness for filler `pair`, then the lines of the row's other
+# with its chosen `witness`, then the lines of the row's other
 # Disallows, `cap` at most, then a count: the rest of `line` and, by whom of
 # the row's crawlers they block (render_resource_who()), `more`. The value and
 # the witness are each elided past 40 bytes (query_parameter_cap()), so the
 # text is bounded whatever the file holds. A value is printable ASCII
 # (url_safe_path() leaves out control bytes, and the canonical value
 # escapes the rest), so it shows as is.
-render_resource_message <- function(value, line, more, cap, pair = 1L) {
+render_resource_message <- function(value, line, more, cap, witness) {
   some <- setdiff(names(more), "all")
-  witness <- render_resource_witness(value, end_anchor_fillers()$path[pair])
   paste0(
     sprintf("The Disallow on line %d ('%s') blocks '%s'.", line[[1L]],
             query_parameter_cap(value, 40L),

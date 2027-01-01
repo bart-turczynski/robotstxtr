@@ -1237,6 +1237,45 @@ test_that("a `*` rule of Bingbot's own group is no news about Bing", {
   expect_no_match(message, "On Bing", fixed = TRUE)
 })
 
+test_that("a page file is blocked on the crawler's own reading (#258)", {
+  code <- "rule_render_resource_blocked"
+  body <- function(...) {
+    yandex_names_body("User-agent: yandeximages", "Disallow: /a/*.css$", ...)
+  }
+  row <- function(txt) {
+    rows <- yandex_names_rows(txt, code)
+    expect_identical(rows$line, 1L)
+    rows$message
+  }
+  for (allow in c("Allow: /a/x.css", "Allow: /a/x*css")) {
+    txt <- body(allow)
+    expect_identical(yandex_names_answer(txt, "/a/x.css", "YandexImages"),
+                     "allow 3")
+    expect_identical(yandex_names_answer(txt, "/a/y.css", "YandexImages"),
+                     "disallow 2")
+    expect_match(row(txt), "blocks '/a/y.css'", fixed = TRUE)
+  }
+  # Another folder's file does not displace a file that both readers block.
+  txt <- body("Allow: /b/x.css", "Allow: /a/y*css")
+  expect_identical(yandex_names_answer(txt, "/a/x.css", "YandexImages"),
+                   "disallow 2")
+  expect_match(row(txt), "blocks '/a/x.css'", fixed = TRUE)
+  mixed <- paste0("User-agent: Googlebot\n", body("Allow: /a/x.css"))
+  message <- row(mixed)
+  expect_match(message, "blocks '/a/x.css'", fixed = TRUE)
+  expect_match(message, "but not for 'yandeximages'", fixed = TRUE)
+
+  txt <- body("Allow: /a/x.css", "Allow: /a/y*css", "Disallow: /a/*.css")
+  expect_match(row(txt), fixed = TRUE,
+               "blocks '/a/z.css'. The Disallow on line 5 does the same.")
+  txt <- body("Allow: /a/x.css", "Allow: /a/y.css", "Allow: /a/z.css",
+              "Allow: /a/*a.css")
+  expect_match(row(txt), "blocks '/a/[^xyz]+[.]css'")
+  txt <- body("Allow: /a/x.css", "Allow: /abcdefghijklmnopqrstuvwxyz/1a.css")
+  expect_match(row(txt), "blocks '/a/2a.css'", fixed = TRUE)
+  expect_equal(nrow(yandex_names_rows(body("Allow: /a/*.css"), code)), 0L)
+})
+
 test_that("a row names every line that blocks the page's file (#120)", {
   code <- "rule_render_resource_blocked"
   txt <- yandex_names_body("User-agent: YandexAdditionalBot", "Disallow: /*.js",
@@ -1642,4 +1681,38 @@ test_that("every check says how it knows for whom its rows hold", {
   )
   expect_setequal(unlist(lapply(validation_checks, `[[`, "codes")),
                   c(step, table, every_matcher, none))
+})
+
+test_that("no row says `/` is blocked where an empty Disallow wins (#260)", {
+  code <- "wildcard_rules_not_inherited"
+  blocks <- "which disallows `/`"
+  rows <- function(...) {
+    d <- robots_validate_text(paste0(c(...), "\n", collapse = ""))$diagnostics
+    d$message[d$code == code]
+  }
+  open <- function(lines, token, reader) {
+    robots_evaluate_text_v1(paste0(lines, "\n", collapse = ""),
+                            "https://example.com/zz", token, reader,
+                            reader)$results$url_decision
+  }
+  star <- c("User-agent: *", "Allow: /x?", "")
+  for (block in c("Disallow: /", "Disallow: /*")) {
+    for (group in list(c(block, "Disallow:"), c("Disallow:", block))) {
+      txt <- c(star, "User-agent: YandexImages", "User-agent: OtherBot", group)
+      expect_identical(open(txt, "YandexImages", "yandex"), "allow")
+      expect_identical(open(txt, "OtherBot", "google"), "disallow")
+      message <- rows(txt)
+      expect_length(message, 2L)
+      yandex <- grepl("^YandexImages obeys only this group, so", message)
+      expect_identical(sum(yandex), 1L)
+      expect_no_match(message[yandex], blocks, fixed = TRUE)
+      expect_match(message[!yandex], paste0("OtherBot obeys only this group, ",
+                                            blocks), fixed = TRUE)
+    }
+  }
+  # Without the empty Disallow the site is closed to both.
+  message <- rows(star, "User-agent: YandexImages", "User-agent: OtherBot",
+                  "Disallow: /")
+  expect_length(message, 1L)
+  expect_match(message, blocks, fixed = TRUE)
 })
