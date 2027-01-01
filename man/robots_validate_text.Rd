@@ -85,7 +85,8 @@ whether the body was cut at it.
 \description{
 Parses a supplied document with the package's pinned Google-compatible
 parser and returns byte evidence, directive counts, and stable
-diagnostics. This validates document syntax and structure; it does not
+diagnostics. This reports faults in the document, and rules that a crawler
+reads in another way than they seem to say; it does not
 decide whether a URL is allowed, infer webmaster intent, or fetch sitemap
 resources declared by the document.
 }

@@ -227,7 +227,7 @@ cut short is \code{not_evaluated} with \code{policy_reason = "redirect_limit_bel
 
 The \code{bing} ruleset, and so \code{reader = "bing"}, decides no fetched file:
 Microsoft's pages do not say what Bingbot does with any HTTP status, a 200
-included, so every row has
+included, so every row but those past ten redirects, above, has
 \code{policy_reason = "policy_documentation_gap"} and \code{url_decision = NA}. To
 match a fetched file with the Bing matcher, name the pair that takes the
 statuses as RFC 9309 does: \code{robots_policy_ruleset = "assumed_rfc9309"} with

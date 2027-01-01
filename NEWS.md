@@ -28,9 +28,9 @@
 
 * `allowed_by_robots_url()` and the v1 `google` matcher read a file's first 512,000 bytes, not 524,288, up to the last complete line.
 
-* A 2xx file over `max_bytes` is read up to its last complete line, with `body_truncated = TRUE`; it was `body_too_large` (RFC 9309 §2.5).
+* A 2xx file over `max_bytes` is read up to its last complete line, with `body_truncated = TRUE`; it was `body_too_large`. The v1 functions can answer `incomplete_evidence` for it.
 
-* A URL that a browser and the matcher would read as two different hosts is refused as invalid input, and so is one without a host, such as `https:///example.com/`.
+* Functions that fetch refuse a URL that a browser and the package would read as two different hosts, and one without a host, such as `https:///example.com/`.
 
 * A redirect to an address with a user name in it is refused as `ssrf_blocked`. One with an unusual 3xx status, several `Location` fields or no host in them is a `redirect_error`.
 
@@ -44,11 +44,15 @@
 
 * The validator calls an empty `Disallow:` info, not a warning, and a file without rules `valid` with the info `no_rules`, not an error.
 
-* The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
+* The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives a row per line.
 
 * Take columns by name, not by number: `body` in `$robots` moved from 14 to 32, and `matched_rule_value_raw` in v1 results from 34 to 47.
 
-* `rbind()` of a `$robots` table saved by 0.3.1 with a new one fails, since the new one has 18 more columns.
+* `rbind()` of a table saved by 0.3.1 with a new one can fail, since many have new columns: `$robots` has 18, `$documents` of a validation two.
+
+* Names on `url` no longer become row names of `$results` or `$map`, which are now always numbers.
+
+* `robots_body()` raises `robotstxtr_no_source`, not `robotstxtr_ambiguous_source`, for a result that holds no file.
 
 * `print()`, `format()` and `str()` show counts, row numbers and status codes, not URLs or user agents. Warnings and errors name a file or URL by its row number (#25).
 
@@ -118,7 +122,7 @@
 
 * `as_legacy_robots_decisions_v1()` also takes a result that robotstxtr 0.3.1 saved (#146).
 
-* `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
+* `robots_resolve_matcher_profile_v1()` returns a row for any crawler name made of letters, `_` and `-`; for `bing` and `yandex`, `token_policy` is now `recorded_profiles`.
 
 * The contract's schema revision is `2026-12-31.3`; it was `2026-08-25.1`.
 

@@ -25,7 +25,7 @@
 #' string; otherwise it carries `Encoding = "bytes"` so R does not attempt to
 #' reinterpret it. `n` limits the preview to the first `n` bytes of the body,
 #' and a cut inside a character gives a `"bytes"` string too.
-#' `n = Inf` returns the full body. `n` is ignored when `raw = TRUE`, which
+#' `n = Inf` returns the full body. With `raw = TRUE`, `n` changes nothing: that
 #' always returns the complete stored raw vector unchanged.
 #'
 #' An R string cannot hold a NUL byte, so a string leaves out every NUL of the
@@ -40,14 +40,14 @@
 #'   exactly one.
 #' @param n A single positive number giving the maximum number of body bytes to
 #'   include in the preview. Defaults to `20`. Use `n = Inf` for the full body.
-#'   Ignored when `raw = TRUE`.
+#'   It changes nothing when `raw = TRUE`, but must still be a positive number.
 #' @param raw A single logical. When `TRUE`, return the stored raw vector
 #'   unchanged (byte-for-byte identical to `x$robots$body[[i]]`) instead of a
 #'   rendered preview. Defaults to `FALSE`.
 #'
 #' @return When `raw = FALSE`, a length-one character string (a preview, or the
 #'   full body when `n = Inf`), marked `Encoding = "UTF-8"` or `Encoding =
-#'   "bytes"`. When `raw = TRUE`, the stored raw vector unchanged (or `NULL`
+#'   "bytes"` unless it is plain ASCII. When `raw = TRUE`, the stored raw vector unchanged (or `NULL`
 #'   when the selected source stored no body).
 #'
 #' @examples

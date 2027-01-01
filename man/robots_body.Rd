@@ -16,7 +16,7 @@ exactly one.}
 
 \item{n}{A single positive number giving the maximum number of body bytes to
 include in the preview. Defaults to \code{20}. Use \code{n = Inf} for the full body.
-Ignored when \code{raw = TRUE}.}
+It changes nothing when \code{raw = TRUE}, but must still be a positive number.}
 
 \item{raw}{A single logical. When \code{TRUE}, return the stored raw vector
 unchanged (byte-for-byte identical to \code{x$robots$body[[i]]}) instead of a
@@ -24,7 +24,7 @@ rendered preview. Defaults to \code{FALSE}.}
 }
 \value{
 When \code{raw = FALSE}, a length-one character string (a preview, or the
-full body when \code{n = Inf}), marked \code{Encoding = "UTF-8"} or \code{Encoding = "bytes"}. When \code{raw = TRUE}, the stored raw vector unchanged (or \code{NULL}
+full body when \code{n = Inf}), marked \code{Encoding = "UTF-8"} or \code{Encoding = "bytes"} unless it is plain ASCII. When \code{raw = TRUE}, the stored raw vector unchanged (or \code{NULL}
 when the selected source stored no body).
 }
 \description{
@@ -54,7 +54,7 @@ encoding. When the bytes shown form valid UTF-8, the result is a UTF-8
 string; otherwise it carries \code{Encoding = "bytes"} so R does not attempt to
 reinterpret it. \code{n} limits the preview to the first \code{n} bytes of the body,
 and a cut inside a character gives a \code{"bytes"} string too.
-\code{n = Inf} returns the full body. \code{n} is ignored when \code{raw = TRUE}, which
+\code{n = Inf} returns the full body. With \code{raw = TRUE}, \code{n} changes nothing: that
 always returns the complete stored raw vector unchanged.
 
 An R string cannot hold a NUL byte, so a string leaves out every NUL of the

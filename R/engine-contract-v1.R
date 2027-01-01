@@ -5029,11 +5029,25 @@ NULL
 #' * `http_user_agent`, `acquisition_timeout_seconds`,
 #'   `acquisition_connect_timeout_seconds` and `acquisition_max_bytes`: the
 #'   header and the limits of the fetch, `NA` for a supplied body.
-#' * `https_downgrade_guard`: whether the fetch refused a redirect from
-#'   `https` to `http`.
+#' * `https_downgrade_guard`: whether a redirect from `https` to `http` was to
+#'   be refused, not whether one was met.
 #'
-#' `evidence` has one row per source, with these columns among others:
+#' `evidence` has one row per source. Besides the settings above, it holds:
 #'
+#' * `source_id`, `source_kind`: the source that `results` names, and
+#'   `"fetched"` or `"supplied"`.
+#' * `effective_url`, `final_http_status`, `redirect_count`, `redirect_hops`,
+#'   `terminal_redirect_reason`: where the fetch ended, after which redirects,
+#'   and why it followed no more.
+#' * `evidence_status`: what kind of evidence the fetch gave, which the ruleset
+#'   turns into a policy.
+#' * `transport_error_kind`, `safety_block_reason`: the connection's failure,
+#'   and why the guard refused an address.
+#' * `termination_reason`, `body_truncated`: `"ceiling"` where the body was cut
+#'   at `max_bytes`, and whether it was cut.
+#' * `redirect_limit`, `safety_level`, `fetch_allow_ranges`: the settings used.
+#' * `error_stage`, `error_class`, `error_message`: an error, as in `results`.
+#' * `body`: the bytes, as a raw vector.
 #' * `requested_url` and `location_header`: the URL asked for, and the
 #'   `Location` of a redirect at which the fetch ended.
 #' * `body_present`, `observed_bytes` and `stored_bytes`: whether a body was
@@ -5375,7 +5389,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #'
 #' The `bing` ruleset, and so `reader = "bing"`, decides no fetched file:
 #' Microsoft's pages do not say what Bingbot does with any HTTP status, a 200
-#' included, so every row has
+#' included, so every row but those past ten redirects, above, has
 #' `policy_reason = "policy_documentation_gap"` and `url_decision = NA`. To
 #' match a fetched file with the Bing matcher, name the pair that takes the
 #' statuses as RFC 9309 does: `robots_policy_ruleset = "assumed_rfc9309"` with

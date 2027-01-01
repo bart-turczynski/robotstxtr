@@ -136,12 +136,26 @@ on, and where that is written down.
 \item \code{http_user_agent}, \code{acquisition_timeout_seconds},
 \code{acquisition_connect_timeout_seconds} and \code{acquisition_max_bytes}: the
 header and the limits of the fetch, \code{NA} for a supplied body.
-\item \code{https_downgrade_guard}: whether the fetch refused a redirect from
-\code{https} to \code{http}.
+\item \code{https_downgrade_guard}: whether a redirect from \code{https} to \code{http} was to
+be refused, not whether one was met.
 }
 
-\code{evidence} has one row per source, with these columns among others:
+\code{evidence} has one row per source. Besides the settings above, it holds:
 \itemize{
+\item \code{source_id}, \code{source_kind}: the source that \code{results} names, and
+\code{"fetched"} or \code{"supplied"}.
+\item \code{effective_url}, \code{final_http_status}, \code{redirect_count}, \code{redirect_hops},
+\code{terminal_redirect_reason}: where the fetch ended, after which redirects,
+and why it followed no more.
+\item \code{evidence_status}: what kind of evidence the fetch gave, which the ruleset
+turns into a policy.
+\item \code{transport_error_kind}, \code{safety_block_reason}: the connection's failure,
+and why the guard refused an address.
+\item \code{termination_reason}, \code{body_truncated}: \code{"ceiling"} where the body was cut
+at \code{max_bytes}, and whether it was cut.
+\item \code{redirect_limit}, \code{safety_level}, \code{fetch_allow_ranges}: the settings used.
+\item \code{error_stage}, \code{error_class}, \code{error_message}: an error, as in \code{results}.
+\item \code{body}: the bytes, as a raw vector.
 \item \code{requested_url} and \code{location_header}: the URL asked for, and the
 \code{Location} of a redirect at which the fetch ended.
 \item \code{body_present}, \code{observed_bytes} and \code{stored_bytes}: whether a body was
