@@ -757,7 +757,8 @@ report_prefix_key <- function(loop, at) {
   state <- if (is_disallow) {
     prefix_rule_state_sentence(
       at$line, at$i, known$prefix_states, loop$near_neighbors,
-      loop$doc$body_truncated, loop$doc$over_window
+      loop$doc$body_truncated, loop$doc$over_window,
+      bare = loop$doc$groups$bing_bare
     )
   }
   loop$log$add(

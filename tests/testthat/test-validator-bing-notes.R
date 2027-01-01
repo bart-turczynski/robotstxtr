@@ -174,3 +174,29 @@ test_that("search_crawlers_blocked goes by Bingbot's own reading", {
   expect_identical(named("User-agent: *", "Disallow: /", "Allow: /index.html"),
                    c(Google = FALSE, Bing = FALSE))
 })
+
+test_that("a tied prefix line that keeps a group open has an effect (#290)", {
+  lines <- c("User-agent: *", "Allow: /a", "DisallowX: /a", "User-agent:",
+             "Disallow: /private")
+  decide <- function(lines) {
+    robots_evaluate_text_v1(paste(lines, collapse = "\n"),
+                            "https://example.test/private", "bingbot",
+                            reader = "bing")$results$url_decision
+  }
+  expect_identical(decide(lines), "disallow")
+  expect_identical(decide(lines[-3L]), "allow")
+  # The same file, cut at the size limit of the download.
+  of_cut <- function(lines) {
+    body <- paste0(c(lines, rep("# pad", 100L)), "\n", collapse = "")
+    d <- validate_document_bytes(
+      charToRaw(body), "x", "fetched", "fetched", body_truncated = TRUE
+    )$diagnostics
+    d$message[d$code == "accepted_directive_prefix"]
+  }
+  row <- of_cut(lines)
+  expect_match(row, paste("The Allow on line 2 has the identical pattern and",
+                          "Allow wins ties."), fixed = TRUE)
+  expect_match(row, "check what Bingbot", fixed = TRUE)
+  expect_no_match(row, "no effect|would make it block")
+  expect_match(of_cut(lines[1:3]), "It has no effect now", fixed = TRUE)
+})

@@ -900,10 +900,12 @@ reported beside an Allow of every path, such as \code{Allow: /}.
 Anchored on the full-block line. Not reported for a body cut at
 \code{max_bytes}.}
 \item{\code{disallow_tied_by_allow} (warning)}{
-A Disallow never takes effect: an Allow with the identical pattern
-applies to the same crawlers and wins the tie. Anchored on the
-Disallow line; the message names the Allow line. Where one of the two
-stands in text marked as Cloudflare's, as for
+An Allow with the same pattern as a Disallow applies to the same
+crawlers and wins the tie. The row on the Disallow line names the
+Allow line. Where a bare \code{User-agent:} follows a \code{*} group,
+the message names only the tie. Removing the Disallow can change
+which rules Bingbot follows.
+Where one of the two stands in text marked as Cloudflare's, as for
 \code{user_agent_repeated_group}, the message says so. Not reported for a
 line with an \code{accepted_directive_prefix_canceled} or
 \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
