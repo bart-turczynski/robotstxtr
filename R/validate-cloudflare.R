@@ -157,13 +157,75 @@ cloudflare_tied <- function(tied, doc) {
     note <- if (all(marked)) {
       "Both lines are in text marked as Cloudflare's."
     } else if (marked[[1L]]) {
-      sprintf("Line %d is in text marked as Cloudflare's.", row$allow_line)
+      c(sprintf("Line %d is in text marked as Cloudflare's.", row$allow_line),
+        if (length(tied) == 1L) cloudflare_edit(doc, row))
     } else if (marked[[2L]]) {
       "The Disallow is in text marked as Cloudflare's."
     }
     row$message <- paste(c(row$message, note), collapse = " ")
     row
   })
+}
+
+# Only the recognized block and one plain group of the site's own. Checking
+# every other line rules out a shared group, an extra Allow (including one in
+# another group), and directives a matcher might read differently. Limit the
+# names to the example's distinct tokens to bound the number of trials.
+cloudflare_edit <- function(doc, row) {
+  if (!doc$folding$one_row || doc$body_truncated ||
+        doc$groups$bing_unavailable || any(doc$nul_counts > 0L) ||
+        !lines_fit_size_limits(length(doc$stored_bytes), bytes = 1L)) {
+    return(NULL)
+  }
+  agents <- doc$groups$agents
+  named <- agents$key[!agents$global]
+  if (any(agents$cut) || anyDuplicated(named) ||
+        !all(named %in% cloudflare_example)) {
+    return(NULL)
+  }
+  raw <- doc$raw_lines
+  outside <- which(!cloudflare_holds(doc$marked, seq_along(raw)))
+  site <- outside[same_rules_line_kind(raw[outside]) != "blank"]
+  if (length(site) != 2L || site[[1L]] <= doc$marked[["last"]] ||
+        site[[2L]] != row$line ||
+        !identical(raw[[site[[1L]]]], charToRaw("User-agent: *")) ||
+        !identical(raw[[row$line]], charToRaw("Disallow: /"))) {
+    return(NULL)
+  }
+  after <- append(doc$bytes, charToRaw("*"), doc$lines$last_byte[[row$line]])
+  if (cloudflare_edit_works(list(doc$bytes, after), named, row)) {
+    sprintf(paste(
+      "To block crawlers that follow `User-agent: *`, write `Disallow: /*`",
+      "on line %d. It beats `Allow: /` in the package's Google and Bing",
+      "matchers. In its Yandex and RFC 9309 matchers, `Allow: /` still wins."
+    ), row$line)
+  }
+}
+
+# All patterns here are / or /* and match every path. Ask each matcher about
+# the root and a longer path in the two complete files, for a token the file
+# doesn't name and every token it does. Verify the winning lines as well.
+cloudflare_edit_works <- function(bodies, named, row) {
+  token <- rep(c(unnamed_token_v1(bodies[[1L]]), named), each = 2L)
+  path <- rep(c("/", "/a"), length(named) + 1L)
+  before <- seq_along(token)
+  after <- before + length(token)
+  same <- before > 2L
+  for (reader in c("google", "bing", "yandex", "rfc9309")) {
+    found <- partial_allow_read(reader, bodies, rep(1:2, each = length(token)),
+                                rep(path, 2L), rep(token, 2L))
+    wins <- reader %in% c("google", "bing")
+    line <- if (wins) row$line else row$allow_line
+    if (!isTRUE(all(
+      found$allowed[1:2], found$line[1:2] == row$allow_line,
+      found$allowed[after[1:2]] == !wins, found$line[after[1:2]] == line,
+      found$allowed[before[same]] == found$allowed[after[same]],
+      found$line[before[same]] == found$line[after[same]]
+    ))) {
+      return(FALSE)
+    }
+  }
+  TRUE
 }
 
 # --- One row for the text (#281) ---------------------------------------------
