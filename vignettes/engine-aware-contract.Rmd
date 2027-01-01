@@ -66,7 +66,8 @@ browsers do before they send a request. It leaves userinfo out and drops the
 fragment, and it never re-encodes or decodes a byte, so `%2e%2e` is kept.
 `matcher_url` shows the URL the matcher read and `url_preprocessing_note`
 says what changed; `url_normalization = "none"` reads the URL as given, as
-the legacy functions do (`design/adr/0002-evaluator-url-preprocessing.md`).
+`allowed_by_robots_text()` and `allowed_by_robots_url()` do. The reasons are in
+[a design note](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/adr/0002-evaluator-url-preprocessing.md).
 
 ```{r}
 y <- robots_evaluate_text_v1(

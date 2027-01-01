@@ -272,7 +272,8 @@ allowed_by_robots_text(
 - `allowed_by_robots_url()` fetches and matches under a deterministic policy.
 - `robots_validate_text()` and `robots_validate_url()` diagnose document syntax,
   structure, byte hazards, and acquisition evidence under an explicit profile.
-- Both return a stable, vectorized `robots_decisions` object with `allowed`,
-  `decision_source`, fetch metadata, and per-rule match metadata.
+- `allowed_by_robots_text()` and `allowed_by_robots_url()` return a stable,
+  vectorized `robots_decisions` object with `allowed`, `decision_source`, fetch
+  metadata, and per-rule match metadata.
 - Decisions come from a vendored snapshot of Google's own matcher, so the quirky
   parts of `robots.txt` semantics are handled faithfully.
