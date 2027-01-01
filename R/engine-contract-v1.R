@@ -10,6 +10,11 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2027-01-01.3: robotstxtbing 0.6.0 (profiles bingbot-2027-01-01.1 and
+# adidxbot-2027-01-01.1, #203). The bing matcher and profile revisions moved,
+# no policy revision did. Both facades publish the profile revision, so both
+# moved.
+#
 # 2027-01-01.2: the `chatgpt` and `claude` readers change a URL as their agents
 # were seen to (#246, #251, design/reserved-escapes.md), so decisions move on a
 # path that holds an escape such as `%24`, and on a URL with a query. Six names
@@ -339,7 +344,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2027-01-01.2"
+  "2027-01-01.3"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -354,7 +359,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2027-01-01.2"
+  "2027-01-01.3"
 }
 
 engine_rulesets_v1 <- function() {

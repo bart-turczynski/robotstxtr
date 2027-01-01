@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2027-01-01.2`
+- Schema revision: `2027-01-01.3`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -178,6 +178,10 @@ does. A query with a part that was not measured stays as it was, and
 `encode_path_plus`, `rebuild_query_claude` and `rebuild_query_chatgpt`, and
 `readers$behaviors` a row for each, and `escapes_as_written`, `dot_escapes` and
 `query_parts_not_asked`. No column, type or order changed, and no other reader's answers.
+
+Schema revision `2027-01-01.3` (#203) publishes a new matcher revision of the Bing
+library, robotstxtbing 0.6.0, and new profile revisions for Bingbot and AdIdxBot. No
+column, type or order changed.
 
 ## Redirect limit and connect timeout
 

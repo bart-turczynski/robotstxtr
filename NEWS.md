@@ -154,7 +154,7 @@
 
 * `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`; `"*"` is still an error there. It has two new columns and new values of `group_selection`. `token_policy` is now `recorded_profiles` there.
 
-* The contract's schema revision is `2027-01-01.2`; it was `2026-08-25.1`.
+* The contract's schema revision is `2027-01-01.3`; it was `2026-08-25.1`.
 
 ## Fetching
 

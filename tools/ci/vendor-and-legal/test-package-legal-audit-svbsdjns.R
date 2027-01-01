@@ -310,5 +310,5 @@ test_that("DATA-ONLY Yandex available, schema bumped", {
     robots_engine_contract_v1()$matcher_availability[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2027-01-01.2")
+  expect_identical(engine_schema_revision_v1(), "2027-01-01.3")
 })
