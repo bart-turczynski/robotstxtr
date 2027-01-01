@@ -18,8 +18,8 @@
 #' has no group for them, their companies write that `Applebot` obeys the rules
 #' for `Googlebot`, `Amzn-SearchBot` those for other search bots that the file
 #' allows, and `ExaSearchBot` those for major search engines. The report gives
-#' them the `*` rules, like every other name, so read `rules_from` first: with
-#' `"specific"` this makes no difference.
+#' them the `*` rules, so read `rules_from` first: with `"specific"` this makes
+#' no difference.
 #'
 #' @param robots_txt The contents of the robots.txt file, not its path or URL:
 #'   one string, or a raw vector of its bytes. To read a file:

@@ -57,8 +57,8 @@ Three names have a fallback that the report does not follow. Where a file
 has no group for them, their companies write that \code{Applebot} obeys the rules
 for \code{Googlebot}, \code{Amzn-SearchBot} those for other search bots that the file
 allows, and \code{ExaSearchBot} those for major search engines. The report gives
-them the \code{*} rules, like every other name, so read \code{rules_from} first: with
-\code{"specific"} this makes no difference.
+them the \code{*} rules, so read \code{rules_from} first: with \code{"specific"} this makes
+no difference.
 }
 \section{Columns of \code{coverage}}{
 
