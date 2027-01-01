@@ -1312,22 +1312,27 @@ test_that("a page file with two spellings names the line Yandex reads (#261)", {
   ))
 })
 
-test_that("a second spelling is checked for each crawler in its group (#261)", {
+test_that("a second spelling keeps other crawlers' page files (#261)", {
   code <- "rule_render_resource_blocked"
   raw <- "Disallow: /\u00e9/*.css"
   escaped <- "Disallow: /%C3%A9/*.css"
-  txt <- yandex_names_body("User-agent: Googlebot", "User-agent: YandexBot",
-                           raw, escaped)
+  txt <- yandex_names_body(
+    "User-agent: Googlebot", "", "User-agent: examplebot", "",
+    "User-agent: YandexB", "User-agent: YandexAdditional/1.0", "",
+    "Allow: /a*s", "Disalow: /\u00e9/*.css", "Disallow: /***.css", escaped,
+    "", "User-agent: adidxbot", "Disallow: /*.css", "Disallow: /a", ""
+  )
   path <- "/%C3%A9/x.css"
-  expect_identical(own_answer(txt, path, "Googlebot", "google"), "disallow 3")
-  expect_identical(yandex_names_answer(txt, path, "YandexBot"), "disallow 4")
+  expect_identical(own_answer(txt, path, "Googlebot", "google"), "disallow 9")
+  expect_identical(yandex_names_answer(txt, path, "YandexBot"), "disallow 11")
   message <- yandex_names_rows(txt, code)$message
-  expect_length(message, 1L)
-  expect_match(message, fixed = TRUE, paste(
-    "line 4 ('/%C3%A9/*.css') blocks '/%C3%A9/x.css'. The Disallow on line 3",
-    "does the same for 'Googlebot'."
-  ))
-  expect_match(message, "This holds for every crawler", fixed = TRUE)
+  expect_length(message, 3L)
+  expect_match(message[1L], "line 9 ('/%C3%A9/*.css') blocks '/%C3%A9/x.css'",
+               fixed = TRUE)
+  expect_match(message[1L], "This holds for 'Googlebot' and 'examplebot'",
+               fixed = TRUE)
+  expect_match(message[2L], "line 10 ('/***.css') blocks '/xxx.css'",
+               fixed = TRUE)
 
   txt <- yandex_names_body("User-agent: YandexBot", raw, escaped)
   d <- validate_document_bytes(charToRaw(enc2utf8(txt)), "s", "supplied",

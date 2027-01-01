@@ -156,7 +156,7 @@
 
 * The validator tries another page file when a crawler can fetch the first example despite a rule that blocks the file type (#258).
 
-* When a page file has two spellings, the validator names the escaped rule that blocks it for Yandex (#261).
+* For groups naming only Yandex crawlers, the validator names the escaped rule when a blocked page file has two spellings (#261).
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 

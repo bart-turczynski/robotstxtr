@@ -14573,10 +14573,10 @@ render_resource_diagnostics <- function(groups, written = NULL,
   out
 }
 
-# Google reads a raw letter and its escapes alike. In a group naming a
-# Yandex crawler, put the escaped line first: Yandex can confirm only that
-# spelling. Both lines have the same witness and removal reading. The raw
-# line goes through the usual check of other lines, including for Google.
+# Google reads a raw letter and its escapes alike. In a group naming only
+# Yandex crawlers, put the escaped line first: Yandex can confirm only that
+# spelling. Both lines have the same witness and removal reading. In a
+# mixed group another crawler can have a row of its own for the raw line.
 # Move the result only within the checked part, without another reading.
 render_resource_spelling <- function(groups, at, pair, checked, written, own) {
   rules <- groups$rules
@@ -14586,10 +14586,8 @@ render_resource_spelling <- function(groups, at, pair, checked, written, own) {
     return(pair)
   }
   agents <- groups$agents
-  reader <- crawler_reader(agents$key)
-  # Keep the first spelling for other readers and for unnamed crawlers.
-  other <- agents$global | !reader %in% c("google", "yandex")
-  eligible <- setdiff(agents$group[reader == "yandex"], agents$group[other])
+  yandex <- !agents$global & crawler_reader(agents$key) == "yandex"
+  eligible <- setdiff(agents$group[yandex], agents$group[!yandex])
   non_ascii <- grepl("[^\x01-\x7f]", written[at], useBytes = TRUE)
   raw <- hit[rules$group[at[hit]] %in% eligible & non_ascii[hit]]
   if (length(raw) == 0L) {
