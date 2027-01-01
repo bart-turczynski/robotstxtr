@@ -557,9 +557,8 @@ GoogleAgent-URLContext row selects with \code{Google-Extended}
 \code{"exact_else_wildcard"}, \code{observed}, source
 \code{"agent-view-research:rendering/google.md"} (a file in our notes on those
 tests, which are not public); the rule itself is inferred
-from those cases (\code{readers$behaviors}, \code{group_binding}). How it
-reads a URL was not measured: it has no URL steps, so the URL is read as
-given, and
+from those cases (\code{readers$behaviors}, \code{group_binding}). It has no URL
+steps, so the URL is read as given (see the next section), and
 \code{url_preprocessing_note} also names a lower-case \verb{\%HH} escape, a trailing
 \code{/} on a path other than \code{/} and a \code{/} in the query
 (\verb{left as given, unmeasured for gemini: ...}); its row is not compared
@@ -571,6 +570,22 @@ refusing it, and its verdict
 comes from a stored copy or a later check (inferred: no robots.txt read
 came near the asks). In one test, a new Disallow took effect between about
 2 minutes and 41 hours after the change. None of this is modeled.
+}
+
+\section{How AI agents write a URL, and how we know}{
+
+\itemize{
+\item ChatGPT-User, Claude-User and Gemini's GoogleAgent-URLContext: seen in live
+tests through each vendor's API, on two dates each, from 31 December 2026
+to 2 January 2027. Gemini writes an escaped letter, digit, \code{-}, \verb{_} or \code{~}
+as the plain character and the hex digits of other escapes in upper case
+before it compares. The \code{"gemini"} reader doesn't do that yet: for
+\verb{Disallow: /page} it allows \verb{/p\%61ge}, which Gemini refuses.
+\item ClaudeBot, GPTBot and OAI-SearchBot: not known. Our server logs have too few
+such requests. Under \code{"claude"} or \code{"chatgpt"} they get the URL steps of
+Claude-User or ChatGPT-User, which is an assumption.
+\item The vendors' own apps: not tested for this.
+}
 }
 
 \section{What a robots.txt over the limit does}{
