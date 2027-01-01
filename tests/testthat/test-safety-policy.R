@@ -281,6 +281,10 @@ test_that("the endpoint check fails closed", {
   # With no usable list of endpoints, or a probe ssrfr cannot read, nothing
   # shows that a range is safe.
   local_no_hop()
+  # As if no range had been checked before in this session.
+  testthat::local_mocked_bindings(
+    fetch_ranges_passed = new.env(parent = emptyenv())
+  )
   vocabularies <- list(
     data.frame(address = character()), data.frame(address = NA_character_),
     data.frame(address = 1L), data.frame(other = "169.254.169.254"),

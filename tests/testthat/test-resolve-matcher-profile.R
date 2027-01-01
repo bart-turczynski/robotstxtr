@@ -240,3 +240,18 @@ test_that("resolution predicts what evaluation actually does", {
                      info = backend)
   }
 })
+
+test_that("the names of the inputs change nothing", {
+  backends <- c("yandex", "bing")
+  tokens <- c("YandexImages", "bingbotx")
+  want <- rp_resolve(backends, tokens)
+  expect_match(want$note[[1L]], rp_note_n3, fixed = TRUE)
+  for (names in list(c("a", "b"), c("a", "a"), c("", ""), c("a", NA))) {
+    expect_identical(rp_resolve(stats::setNames(backends, names), tokens), want)
+    expect_identical(rp_resolve(backends, stats::setNames(tokens, names)), want)
+    expect_identical(
+      rp_resolve(stats::setNames("yandex", names[[2L]]), tokens[[1L]]),
+      rp_resolve("yandex", tokens[[1L]])
+    )
+  }
+})

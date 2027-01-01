@@ -412,7 +412,9 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
 
   # After the map, so an input the map cannot hold costs no further request.
   followed <- if (destination_robots) {
-    destination_follow_ups(fetched$robots, fetched$results, settings, capture)
+    destination_follow_ups(
+      fetched$robots, fetched$results, settings, fetched$policy, capture
+    )
   }
   out <- new_robots_fetches(map, fetched$robots, followed)
   if (!is.null(capture)) {
@@ -424,7 +426,8 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
 # The fetch stage robots_fetch() and allowed_by_robots_url() share: every
 # distinct origin of the eligible inputs, each acquired once
 # (acquire_batch()). Returns `results`, acquire_robots()'s own, and `robots`,
-# one row for each; and `columns`, the source columns of each input. An input
+# one row for each; `columns`, the source columns of each input; and the
+# `policy` of the requests. An input
 # without a source is `input_invalid` there, with NA errors: the caller knows
 # why it is invalid.
 fetch_sources <- function(origin, eligible, settings, capture = NULL) {
@@ -437,7 +440,10 @@ fetch_sources <- function(origin, eligible, settings, capture = NULL) {
     "error_class", "error_message"
   )], `[`, batch$source_index)
   columns$fetch_outcome[is.na(batch$source_index)] <- "input_invalid"
-  list(results = batch$results, robots = robots, columns = columns)
+  list(
+    results = batch$results, robots = robots, columns = columns,
+    policy = batch$policy
+  )
 }
 
 # The destination robots.txt URL of an origin row whose fetch ended with a
@@ -483,13 +489,13 @@ robots_url_key <- function(url) {
 }
 
 # One read per distinct destination robots.txt URL, in first-occurrence
-# order, through acquire_robots() and the call's own policy. A URL the call
+# order, through acquire_robots() and `policy`, the call's own. A URL the call
 # already fetched as an origin reuses that result and makes no request
 # (PRD 6.5: each robots URL exactly once per call); any other is read
 # fresh, even when an origin's redirect chain passed through it. Destination
 # rows are never followed up in turn. Returns the `destinations` frame and
 # the `destination_map` link frame.
-destination_follow_ups <- function(robots, results, settings,
+destination_follow_ups <- function(robots, results, settings, policy,
                                    capture = NULL) {
   wanted <- vapply(seq_len(nrow(robots)), function(i) {
     destination_robots_url(
@@ -511,7 +517,8 @@ destination_follow_ups <- function(robots, results, settings,
       return(results[[k]])
     }
     acquire_robots(
-      robots_url, settings, capture = capture, source_id = ids[[i]]
+      robots_url, settings, capture = capture, source_id = ids[[i]],
+      policy = policy
     )
   })
   linked <- which(!is.na(wanted))

@@ -12,7 +12,7 @@
 
 * `httr2::with_mocked_responses()` no longer reaches the package, which asks the real network instead. Test against a local web server and open its address with `fetch_allow_ranges`.
 
-* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` refuse a product token with anything but letters, `_` and `-`, so also `"*"`, `"360Spider"` and `"Googlebot/2.1"`: `NA`, `input_invalid` (RFC 9309 §2.2.1).
+* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` refuse a product token with anything but letters, `_` and `-`, so also `"*"`, `"360Spider"` and `"Googlebot/2.1"`: `NA`, `input_invalid`, where 0.3.1 could give a decision (RFC 9309 §2.2.1).
 
 * The v1 functions resolve `/./` and `/../` in a URL before matching, so answers can change. `url_normalization = "none"` keeps the URL as given (RFC 3986 §5.2.4).
 
@@ -50,7 +50,9 @@
 
 * `timeout` is one budget per site, redirects included, rounded up to whole seconds.
 
-* A robots.txt packed in anything but one whole layer of `gzip`, such as `br`, is a `network_error` (#110).
+* A robots.txt packed in anything but one whole layer of `gzip`, such as `br`, is a `network_error` when the status is 2xx (#110).
+
+* A 404 whose body can't be unpacked keeps its status and counts as a missing file; it could be a `network_error`.
 
 * The validator has about 100 new checks, so a file that was `valid` can now get `warning`, such as one with `Disallow: /` under `User-agent: *`, which ChatGPT does not obey.
 
@@ -62,9 +64,13 @@
 
 * The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
 
+* Results take no row names from a named `url`: `results["home", "allowed"]` is now `NA`. Select a row by `input_id`, the position of its URL (#143).
+
 * Take columns by name, not by number: `body` in `$robots` moved from 14 to 32, and `matched_rule_value_raw` in v1 results from 34 to 47.
 
 * `rbind()` of a table saved by 0.3.1 with a new one fails for `$robots`, `$evidence`, `$documents` and v1 `$results`, which have new columns.
+
+* `robots_body()` raises `robotstxtr_no_source` for a result without any file; it was `robotstxtr_ambiguous_source` or, with a `source_id`, `robotstxtr_unknown_source` (#147).
 
 * `print()`, `format()` and `str()` show counts, row numbers and status codes, not URLs or user agents (#25).
 
@@ -74,7 +80,7 @@
 
 * `robots_ai_crawlers_v1()` (experimental) reports what a robots.txt says to 39 AI crawler names of 16 companies: named or not, which group applies, and the decision per path (#157).
 
-* `robots_compare_documents()` compares robots.txt files, local or fetched, by bytes, by rules and by what each reader decides.
+* `robots_compare_documents()` compares robots.txt files, local or fetched, by bytes, by rules and by what each reader decides. In `pairs`, match `document_id` exactly, numbers with numbers and text with text.
 
 * `robots_compare_fetches()` compares what a site answers to different URLs, user agents and repeated requests, within a limit on requests.
 
@@ -128,7 +134,7 @@
 
 * `as_legacy_robots_decisions_v1()` also takes a result that robotstxtr 0.3.1 saved (#146).
 
-* `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`, and has two new columns and new values of `group_selection`. `token_policy` is `recorded_profiles` for both.
+* `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`; `"*"` is still an error there. It has two new columns, new values of `group_selection`, and `token_policy` is `recorded_profiles`.
 
 * The contract's schema revision is `2026-12-31.3`; it was `2026-08-25.1`.
 
