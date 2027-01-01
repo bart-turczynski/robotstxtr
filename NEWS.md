@@ -186,7 +186,7 @@
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
-* The validator identifies text marked as Cloudflare's in repeated groups and tied rules and checks a suggested `Disallow: /*` against four matchers (#279).
+* The validator identifies text marked as Cloudflare's in repeated groups and tied rules and explains its effect on the site's rules (#279).
 
 * For text marked as Cloudflare's, one info row (`cloudflare_managed_text`) replaces `content_signal_directive`, `user_agent_groups_same_rules` and `agent_family_partial` by default. Use `per_line = TRUE` for individual rows (#281).
 

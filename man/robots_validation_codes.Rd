@@ -897,12 +897,7 @@ A Disallow never takes effect: an Allow with the identical pattern
 applies to the same crawlers and wins the tie. Anchored on the
 Disallow line; the message names the Allow line. Where one of the two
 stands in text marked as Cloudflare's, as for
-\code{user_agent_repeated_group}, the message says so. When the site's
-only group is \code{User-agent: *} with just \code{Disallow: /}, the
-row can suggest \code{Disallow: /*}. The validator checks that the
-change blocks crawlers following \code{*} in its Google and Bing
-matchers, leaves them allowed in its Yandex and RFC 9309 matchers,
-and changes nothing for crawlers named in the file. Not reported for a
+\code{user_agent_repeated_group}, the message says so. Not reported for a
 line with an \code{accepted_directive_prefix_canceled} or
 \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 work, shared with \code{duplicate_rule}, patterns get no row and

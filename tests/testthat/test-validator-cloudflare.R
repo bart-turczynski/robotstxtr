@@ -495,61 +495,6 @@ test_that("policy headings are distinct without regard to case", {
   expect_false("cloudflare_managed_text" %in% cf_rows(lines)$code)
 })
 
-test_that("a single site-wide block gets one tested edit in the tie row", {
-  for (block in list(cf_block, cf_block[c(1L, 3L, 5L, 31L)])) {
-    lines <- c(block, "User-agent: *", "Disallow: /")
-    rows <- cf_rows(lines)
-    advice <- grep("To block", rows$message, fixed = TRUE)
-    expect_identical(rows$code[advice], "disallow_tied_by_allow")
-    expect_match(rows$message[advice], sprintf(
-      "write `Disallow: /*` on line %d.", length(lines)
-    ), fixed = TRUE)
-    expect_match(rows$message[advice], paste(
-      "It beats `Allow: /` in the package's Google and Bing matchers.",
-      "In its Yandex and RFC 9309 matchers, `Allow: /` still wins."
-    ), fixed = TRUE)
-    adv_none(lines)
-  }
-  # Check the sentence independently through the exported interface.
-  lines <- c(cf_block, "User-agent: *", "Disallow: /")
-  edited <- replace(lines, length(lines), "Disallow: /*")
-  tokens <- rep(c("QuxBot", cf_names), each = 2L)
-  paths <- rep(c("/", "/a"), length(cf_names) + 1L)
-  for (reader in c("google", "bing", "yandex", "rfc9309")) {
-    before <- cf_ask_all(lines, tokens, reader, paths)
-    after <- cf_ask_all(edited, tokens, reader, paths)
-    expect_identical(before, tokens == "QuxBot")
-    expect_identical(after, before & reader %in% c("yandex", "rfc9309"))
-  }
-})
-
-test_that("a partial file or one too close to a limit gets no edit", {
-  lines <- c(cf_block, "User-agent: *", "Disallow: /")
-  body <- charToRaw(paste(c(lines, "#"), collapse = "\n"))
-  cut <- validate_document_bytes(body, "s", "network", body_truncated = TRUE,
-                                 max_bytes = length(body))$diagnostics
-  expect_no_match(cut$message, "To block", fixed = TRUE)
-  long <- c(rep(paste0("#", strrep("x", 998L)), 500L), lines)
-  expect_no_match(cf_rows(long)$message, "To block", fixed = TRUE)
-})
-
-test_that("a change for a named crawler vetoes the edit", {
-  lines <- c(cf_block, "User-agent: *", "Disallow: /")
-  read <- partial_allow_read
-  local_mocked_bindings(partial_allow_read = function(reader, bodies, k, path,
-                                                      token) {
-    got <- read(reader, bodies, k, path, token)
-    if (reader == "bing") {
-      changed <- k == 2L & ascii_lower(token) == "gptbot"
-      got$allowed[changed] <- TRUE
-    }
-    got
-  })
-  rows <- cf_rows(lines, "disallow_tied_by_allow")
-  expect_match(rows$message, "marked as Cloudflare's", fixed = TRUE)
-  expect_no_match(rows$message, "To block", fixed = TRUE)
-})
-
 test_that("rows on what crawlers may do stand beside the text's own row", {
   rows <- cf_rows(c(
     cf_block, "", "User-agent: Googlebot", "Disallow: /", "",

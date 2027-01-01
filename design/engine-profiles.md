@@ -696,11 +696,6 @@ The validator looks for one exact pair of Cloudflare markers in file order
 ([Cloudflare's example](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/),
 November 2, 2026). The markers identify lines, not who wrote them. A tie still gets its warning.
 The setting's description makes no promise about removing text when it is turned off.
-When the site adds just `User-agent: *` and `Disallow: /` after a recognized block with
-only names from the example, the tie row can suggest `Disallow: /*`. The two patterns cover
-every path. The validator runs the complete file with and without the edit, checking that
-Google and Bing switch to the Disallow for an unnamed crawler, Yandex and RFC 9309 keep the
-Allow, and no named crawler's result changes (`cloudflare_edit_works()`).
 
 | Code | Severity | When |
 |---|---|---|
