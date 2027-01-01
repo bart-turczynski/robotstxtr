@@ -1,5 +1,10 @@
 #' Compute the grouping keys used by robots_fetch
 #'
+#' A key is the address of the robots.txt file that covers a URL: its scheme,
+#' host and port, then `/robots.txt`. URLs with the same key share one file, so
+#' [robots_fetch()] and the functions that fetch ask for it once per call. This
+#' function makes no request.
+#'
 #' @param url Character vector of input URLs.
 #' @return An unnamed character vector in input order. Invalid inputs have
 #'   missing keys. This uses the same offline origin rules as [robots_fetch()].
@@ -9,6 +14,9 @@
 #'   answers with `error_class = "robots_invalid_url"` when `reader`,
 #'   `url_normalization` and `url_steps` are left at their defaults. A URL
 #'   with a key gets no such error there.
+#' @examples
+#' robots_origin_key(c("https://example.com/a?b=1", "HTTPS://EXAMPLE.com:443/",
+#'                     "http://example.com/", "example.com"))
 #' @export
 robots_origin_key <- function(url) {
   url <- validate_url_type(url)

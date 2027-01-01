@@ -20,5 +20,12 @@ answers with \code{error_class = "robots_invalid_url"} when \code{reader},
 with a key gets no such error there.
 }
 \description{
-Compute the grouping keys used by robots_fetch
+A key is the address of the robots.txt file that covers a URL: its scheme,
+host and port, then \verb{/robots.txt}. URLs with the same key share one file, so
+\code{\link[=robots_fetch]{robots_fetch()}} and the functions that fetch ask for it once per call. This
+function makes no request.
+}
+\examples{
+robots_origin_key(c("https://example.com/a?b=1", "HTTPS://EXAMPLE.com:443/",
+                    "http://example.com/", "example.com"))
 }
