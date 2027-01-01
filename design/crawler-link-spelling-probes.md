@@ -116,7 +116,7 @@ rows since D.
      results;
    - at least four of the eight ruled pages (`/a/1` to `/a/7`, `/p/`) pass the points above.
 7. The number four comes from chance: if a crawler left out j of the 17 pages at random, all j would be ruled ones with probability
-   C(8,j)/C(17,j), 0.082 at j = 3 and 0.029 at j = 4. That is a threshold for the whole pattern, not the error rate of one page. Three rewrites in
+   C(8,j)/C(17,j), 0.082 at j = 3 and 0.029 at j = 4. That is a threshold for the whole pattern, not the error rate of one page. Some rewrites in
    the table leave out only two pages, so they never pass it: then the open pages are reported, and the pattern stays `provisional`.
 8. A missing `/g/` page is reported and blocks nothing.
 9. Anything else is `pending`; at the last reading `inconclusive`.
