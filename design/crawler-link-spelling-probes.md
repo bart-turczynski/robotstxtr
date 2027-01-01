@@ -1,7 +1,7 @@
 # Crawler probes: how does a crawler write the links it follows, and what does it compare with robots.txt?
 
-- Status: rules fixed on 2027-01-01, before anything was live. A review the same day tightened rules 2 and 5 to 9 and the verdicts, also before. A
-  later change to a rule is dated and says what had been seen by then.
+- Status: rules fixed on 2027-01-01, before anything was live. A review the same day tightened rules 2 and 5 to 9 and the verdicts, and a second
+  one corrected the days of rule 6 and the name of one rewrite, also before; those two corrections were not reviewed again. A later change to a rule is dated and says what had been seen by then.
 - One new lab host, `rl329` (cloudflare-edge, `SPELLING_HOST`), and one new page that links it,
   `https://turczynski.pl/probe/escape-links/`. Evidence: the edge access log. Issue: #253.
 
@@ -68,7 +68,7 @@ twin isn't about the spelling as such.
 | | rules, or both | out, out | open | open, out | out, out |
 | **every `%` escaped again** | URL, or rules | open, open | open | open, out | open, open |
 | | both | as written | | | |
-| **the query sorted**, or its first parameter dropped | URL, or both | open, out | open | out, open | open, out |
+| **the query sorted**, or a leading `b=2&` removed | URL, or both | open, out | open | out, open | open, out |
 | | rules | as written | | | |
 | **the query dropped** | URL | open, out | open | open, open | open, open |
 | | rules, or both | open, out | open | out, out | out, out |
@@ -110,8 +110,8 @@ rows since D.
    - since the last of the nine was first fetched, 7 full days have passed, and three times as long as the crawler took from its robots.txt read
      to that fetch;
    - the page was never asked for, neither before the robots.txt read nor after it, up to the date;
-   - every day from the robots.txt read to the date has the archive state `complete` (cloudflare-edge, `docs/logging.md`), and the zone's
-     `edge_requests` hold no request for the page either. A complete day can still lack a row that was sampled when written;
+   - every day from D to the date, the days before the robots.txt read included, has the archive state `complete` (cloudflare-edge, `docs/logging.md`) in `access_logs` and in the zone's
+     `edge_requests`, and `edge_requests` hold no request for the page either. A complete day can still lack a row that was sampled when written;
    - for GPTBot and OAI-SearchBot: the other of the two never asked for the page either, at any time since D. OpenAI says that they may share
      results;
    - at least four of the eight ruled pages (`/a/1` to `/a/7`, `/p/`) pass the points above.
