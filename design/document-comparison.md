@@ -334,7 +334,11 @@ and optionally `from_reader`, `to_reader`. Default: within each
 `comparison_set` and scope, each document against the next by `order`,
 under each reader against itself. Ties or missing `order` within a set and
 scope abort ("ambiguous order"). Cross-scope and cross-reader comparisons
-need explicit rows. Recurrence (section 5) does not depend on adjacency: a
+need explicit rows. Ids are compared by value: numbers as numbers, text as
+text, and a number with a text by the number written out in full (`100000`,
+never `1e+05`; a decimal point whatever `OutDec` says), to the fewest digits
+that read back as the same number. An id that is only close names no
+document, and aborts. Recurrence (section 5) does not depend on adjacency: a
 body, a group, a rule or a decision returning after several versions is
 found whatever the pairs are, and the four are reported separately, as the
 2026-11-27 refinement asks.

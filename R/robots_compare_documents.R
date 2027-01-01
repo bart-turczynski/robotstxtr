@@ -841,8 +841,13 @@ cd_documents_frame <- function(documents) {
   if (!is.null(set) && !is.atomic(set)) {
     cd_invalid_documents("Column `comparison_set` is not atomic.")
   }
-  if (is.character(set) || is.factor(set)) {
-    set <- text_as_utf8_v1(set)
+  # match() compares numbers of most classes, such as difftime, by the text they
+  # print as, to 15 digits.
+  set <- if (is.character(set) || is.factor(set) ||
+               inherits(set, "integer64")) {
+    cd_id_values(set)
+  } else {
+    unclass(set)
   }
   cols$set_id <- if (is.null(set)) rep(1L, n) else match(set, unique(set))
   cols$n <- n
@@ -864,13 +869,14 @@ cd_document_ids <- function(id) {
     cd_invalid_documents("`document_id` is neither character nor numeric.")
   }
   id <- unname(id)
-  missing_id <- is.na(id) | (is.character(id) & !nzchar(id))
+  plain <- cd_id_values(id)
+  missing_id <- is.na(plain) | (is.character(plain) & !nzchar(plain))
   if (any(missing_id)) {
     cd_invalid_documents(sprintf(
       "`document_id` is missing on row %d.", which(missing_id)[[1L]]
     ))
   }
-  repeated <- anyDuplicated(if (is.character(id)) text_as_utf8_v1(id) else id)
+  repeated <- anyDuplicated(plain)
   if (repeated > 0L) {
     cd_invalid_documents(sprintf(
       "`document_id` on row %d repeats an earlier row.", repeated
@@ -1121,9 +1127,8 @@ cd_explicit_pairs <- function(docs, pairs, readers) {
   if (!all(known[1:2] %in% names(pairs))) {
     cd_invalid_pairs("A document id column is missing.")
   }
-  ids <- cd_id_key(docs$document_id)
-  from <- match(cd_id_key(pairs$from_document_id), ids)
-  to <- match(cd_id_key(pairs$to_document_id), ids)
+  from <- cd_match_ids(pairs[["from_document_id"]], docs$document_id)
+  to <- cd_match_ids(pairs[["to_document_id"]], docs$document_id)
   if (anyNA(from) || anyNA(to)) {
     cd_invalid_pairs("A pair names a `document_id` not in `documents`.")
   }
@@ -1148,17 +1153,67 @@ cd_pair_readers <- function(pairs, name, readers) {
   unname(x)
 }
 
-# A document id as the string pairs are matched on: a number written out in
-# full (1e5 is "100000", never "1e+05"), anything else as.character().
-cd_id_key <- function(x) {
-  if (!is.numeric(x)) {
-    return(text_as_utf8_v1(x))
+# The document row each id in `x` names, NA for none. Numbers are compared as
+# numbers and text as text; only where one side is text and the other numbers
+# are the numbers written out (cd_number_text()).
+cd_match_ids <- function(x, document_id) {
+  x <- cd_id_values(x, cd_invalid_pairs)
+  ids <- cd_id_values(document_id)
+  if (is.character(x) && !is.character(ids)) {
+    ids <- cd_number_text(ids)
+  } else if (is.character(ids) && !is.character(x)) {
+    x <- cd_number_text(x)
   }
+  repeated <- anyDuplicated(ids)
+  if (repeated > 0L) {
+    cd_invalid_pairs(sprintf(
+      paste(
+        "Written as text, `document_id` on row %d of `documents` can't be",
+        "told apart from an earlier one: give the ids in `pairs` as numbers."
+      ),
+      repeated
+    ))
+  }
+  match(x, ids)
+}
+
+# Ids as the plain values they are compared by: doubles for numbers, UTF-8
+# text for anything else. A bit64 number is text, since its bits are not those
+# of the double they are stored in; without bit64 loaded there is no method to
+# write it, and it is refused.
+cd_id_values <- function(x, refuse = cd_invalid_documents) {
+  if (inherits(x, "integer64")) {
+    if (!isNamespaceLoaded("bit64")) {
+      refuse("R can't read its `integer64` numbers yet: load bit64 first.")
+    }
+    return(as.character(x))
+  }
+  if (is.numeric(x)) as.double(unclass(x)) else text_as_utf8_v1(x)
+}
+
+# Doubles written out in full (1e5 is "100000", never "1e+05") with the fewest
+# digits that read back as the same number. No two doubles share 17 digits, so
+# those need no check. They are read back as R code writes them (1e-310), since
+# R misreads some numbers with hundreds of zeros. sprintf() heeds none of
+# `OutDec`, `digits` and `scipen`.
+cd_number_text <- function(x) {
   vapply(x, function(v) {
     if (is.na(v)) {
-      return(NA_character_)
+      return(NA_character_) # also NaN, which would be the text "NaN"
     }
-    format(v, scientific = FALSE, digits = 15L, trim = TRUE)
+    if (is.infinite(v)) {
+      return(as.character(v))
+    }
+    v <- v + 0 # -0 is 0
+    for (digits in 1:17) {
+      short <- sprintf("%.*e", digits - 1L, v)
+      if (isTRUE(as.double(short) == v)) {
+        break
+      }
+    }
+    exponent <- as.integer(sub("^.*e", "", short))
+    text <- sprintf("%.*f", max(0L, digits - 1L - exponent), v)
+    if (grepl(".", text, fixed = TRUE)) sub("[.]?0+$", "", text) else text
   }, character(1L), USE.NAMES = FALSE)
 }
 
