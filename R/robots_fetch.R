@@ -28,13 +28,14 @@
 #' and compatibility variants of a name therefore share one robots.txt origin
 #' (`BÜCHER.example` and `bücher.example` both give `xn--bcher-kva.example`),
 #' and ideographic full stops separate labels. The deviation characters `ß`
-#' and `ς` are kept, as IDNA2008 keeps them, rather than mapped as IDNA2003
-#' (RFC 3490) did. ZWJ and ZWNJ are kept only where UTS #46's `CONTEXTJ` rules
-#' allow them; anywhere else the host is invalid input. A host UTS #46
-#' rejects is invalid input, and so,
+#' and the Greek final sigma (U+03C2) are kept, as IDNA2008 keeps them, rather
+#' than mapped as IDNA2003 (RFC 3490) did. ZWJ and ZWNJ are kept only where
+#' UTS #46's `CONTEXTJ` rules allow them; anywhere else the host is
+#' invalid input. A host UTS #46 rejects is invalid input, and so,
 #' as in the WHATWG URL Standard's forbidden-domain-code-point check, is a
 #' mapped host holding a URL delimiter, space or control character (a
-#' fullwidth `／`, `＠` or `：` does not split the host). ASCII hosts are only
+#' fullwidth slash, U+FF0F, at sign, U+FF20, or colon, U+FF1A, does not split
+#' the host). ASCII hosts are only
 #' lower-cased. The URL itself is read as the WHATWG URL Standard reads it:
 #' a short or numeric IPv4 host such as `127.1` is the address it names
 #' (`127.0.0.1`). A URL that reading and the raw string split apart is
@@ -335,7 +336,10 @@
 #' destination component.
 #'
 #' @return An S3 object of class `robots_fetches`: a named list with two
-#'   components, `map` (one row per input URL, in input order) and `robots` (one
+#'   components, `map` (one row per input URL, in input order: `input_id`,
+#'   `url`, `robots_url`, `source_id`, `http_status`, `fetch_outcome`, and
+#'   `error_stage`, `error_class` and
+#'   `error_message` for an invalid URL or a failed fetch) and `robots` (one
 #'   row per fetched source, with the fetched body stored once as a raw vector
 #'   in `robots$body`, and the final response's `Retry-After` as the character
 #'   `retry_after` and the double `retry_after_seconds`, its `Content-Type` as
@@ -361,10 +365,10 @@
 #' # is never fetched.
 #' robots_fetch(c("http://127.0.0.1/", "http://127.0.0.1/private", "not-a-url"))
 #'
-#' \dontrun{
-#' # robots_fetch() performs live HTTP. Both URLs share one fetch-origin, so
-#' # https://example.com/robots.txt is fetched once.
-#' robots_fetch(c("https://example.com/", "https://example.com/private"))
+#' if (interactive()) {
+#'   # robots_fetch() performs live HTTP. Both URLs share one fetch-origin, so
+#'   # https://example.com/robots.txt is fetched once.
+#'   robots_fetch(c("https://example.com/", "https://example.com/private"))
 #' }
 #'
 #' @seealso [allowed_by_robots_url()] to fetch and match in one step.
@@ -408,7 +412,9 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
 
   # After the map, so an input the map cannot hold costs no further request.
   followed <- if (destination_robots) {
-    destination_follow_ups(fetched$robots, fetched$results, settings, capture)
+    destination_follow_ups(
+      fetched$robots, fetched$results, settings, fetched$policy, capture
+    )
   }
   out <- new_robots_fetches(map, fetched$robots, followed)
   if (!is.null(capture)) {
@@ -420,7 +426,8 @@ robots_fetch <- function(url, timeout = 10, max_bytes = 524288L,
 # The fetch stage robots_fetch() and allowed_by_robots_url() share: every
 # distinct origin of the eligible inputs, each acquired once
 # (acquire_batch()). Returns `results`, acquire_robots()'s own, and `robots`,
-# one row for each; and `columns`, the source columns of each input. An input
+# one row for each; `columns`, the source columns of each input; and the
+# `policy` of the requests. An input
 # without a source is `input_invalid` there, with NA errors: the caller knows
 # why it is invalid.
 fetch_sources <- function(origin, eligible, settings, capture = NULL) {
@@ -433,7 +440,10 @@ fetch_sources <- function(origin, eligible, settings, capture = NULL) {
     "error_class", "error_message"
   )], `[`, batch$source_index)
   columns$fetch_outcome[is.na(batch$source_index)] <- "input_invalid"
-  list(results = batch$results, robots = robots, columns = columns)
+  list(
+    results = batch$results, robots = robots, columns = columns,
+    policy = batch$policy
+  )
 }
 
 # The destination robots.txt URL of an origin row whose fetch ended with a
@@ -479,13 +489,13 @@ robots_url_key <- function(url) {
 }
 
 # One read per distinct destination robots.txt URL, in first-occurrence
-# order, through acquire_robots() and the call's own policy. A URL the call
+# order, through acquire_robots() and `policy`, the call's own. A URL the call
 # already fetched as an origin reuses that result and makes no request
 # (PRD 6.5: each robots URL exactly once per call); any other is read
 # fresh, even when an origin's redirect chain passed through it. Destination
 # rows are never followed up in turn. Returns the `destinations` frame and
 # the `destination_map` link frame.
-destination_follow_ups <- function(robots, results, settings,
+destination_follow_ups <- function(robots, results, settings, policy,
                                    capture = NULL) {
   wanted <- vapply(seq_len(nrow(robots)), function(i) {
     destination_robots_url(
@@ -507,7 +517,8 @@ destination_follow_ups <- function(robots, results, settings,
       return(results[[k]])
     }
     acquire_robots(
-      robots_url, settings, capture = capture, source_id = ids[[i]]
+      robots_url, settings, capture = capture, source_id = ids[[i]],
+      policy = policy
     )
   })
   linked <- which(!is.na(wanted))

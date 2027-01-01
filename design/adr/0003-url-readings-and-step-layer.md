@@ -544,7 +544,7 @@ takes every unreserved escape, `%2E` included, and no reserved one.
   alternatives were a column for the second URL, which only one reader would
   fill, and matching a rule in both spellings, which would give a row whose
   `matcher_url` doesn't match its own rule.
-- **Schema revision** `2027-01-01.1`.
+- **Schema revision** `2027-01-01.2`.
 
 Amendment (2027-01-01, #251): the catalog gains `rebuild_query_claude` and
 `rebuild_query_chatgpt`, in this order at its end, each the last default step of

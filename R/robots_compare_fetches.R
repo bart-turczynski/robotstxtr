@@ -146,19 +146,19 @@
 #' # offline and spends none of the budget.
 #' robots_compare_fetches(c("http://127.0.0.1/", "not-a-url"), max_requests = 4)
 #'
-#' \dontrun{
-#' # Live HTTP: the https and http scopes, and one https fetch repeated with
-#' # another User-Agent header. At most 8 requests, redirects included.
-#' robots_compare_fetches(
-#'   data.frame(
-#'     url = c(
-#'       "https://example.com/", "http://example.com/", "https://example.com/"
+#' if (interactive()) {
+#'   # Live HTTP: the https and http scopes, and one https fetch repeated with
+#'   # another User-Agent header. At most 8 requests, redirects included.
+#'   robots_compare_fetches(
+#'     data.frame(
+#'       url = c(
+#'         "https://example.com/", "http://example.com/", "https://example.com/"
+#'       ),
+#'       fetch_user_agent = c(NA, NA, "Mozilla/5.0 (compatible; audit)"),
+#'       repeats = c(2, 1, 1)
 #'     ),
-#'     fetch_user_agent = c(NA, NA, "Mozilla/5.0 (compatible; audit)"),
-#'     repeats = c(2, 1, 1)
-#'   ),
-#'   max_requests = 8
-#' )
+#'     max_requests = 8
+#'   )
 #' }
 #'
 #' @seealso [robots_fetch()] for the single fetch per origin the other
@@ -254,7 +254,9 @@ compare_plan <- function(variants) {
 # `not_requested` (`input_invalid` without a robots URL), in one step; the
 # valid ones are then observed in order until the budget is spent, so no
 # work is done per observation once it is. `settings` holds each variant's
-# fetch settings, by `variant_id`.
+# fetch settings, by `variant_id`; they differ in the User-Agent alone, so
+# variants with the same one share a policy (acquire_policy()). Past
+# compare_max_policies different ones none is kept, as each holds 256 KiB.
 compare_run <- function(plan, settings, budget) {
   unrun <- function(status) {
     list(status = status, fetched_at = NA_real_, result = NULL)
@@ -262,21 +264,37 @@ compare_run <- function(plan, settings, budget) {
   invalid <- is.na(plan$robots_url)
   observed <- rep(list(unrun("not_requested")), nrow(plan))
   observed[invalid] <- list(unrun("input_invalid"))
+  agent <- url_dedup_v1(vapply(settings, `[[`, "", "fetch_user_agent"))
+  policies <- vector("list", length(agent$unique))
   for (i in which(!invalid)) {
     if (budget$remaining < 1L) {
       break
     }
+    variant <- plan$variant_id[[i]]
+    at <- agent$map[[variant]]
+    policy <- policies[[at]]
+    if (is.null(policy)) {
+      policy <- acquire_policy(settings[[variant]])
+      if (length(policies) <= compare_max_policies) {
+        policies[[at]] <- policy
+      }
+    }
     observed[[i]] <- compare_observe(
-      plan$robots_url[[i]], settings[[plan$variant_id[[i]]]], budget
+      plan$robots_url[[i]], settings[[variant]], budget, policy
     )
   }
   observed
 }
 
-# One observation of `robots_url` under one variant's `settings`.
-compare_observe <- function(robots_url, settings, budget) {
+compare_max_policies <- 100L
+
+# One observation of `robots_url` under one variant's `settings` and their
+# `policy`.
+compare_observe <- function(robots_url, settings, budget, policy) {
   fetched_at <- acquire_now()
-  result <- acquire_robots(robots_url, settings, budget = budget)
+  result <- acquire_robots(
+    robots_url, settings, budget = budget, policy = policy
+  )
   list(
     status = compare_status(result), fetched_at = fetched_at, result = result
   )

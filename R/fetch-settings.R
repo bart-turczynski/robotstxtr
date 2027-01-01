@@ -35,7 +35,7 @@ checked_fetch_settings <- function(timeout, max_bytes, fetch_user_agent,
     redirect_limit <- validate_redirect_limit(redirect_limit)
     connect_timeout <- validate_connect_timeout(connect_timeout)
   }
-  validate_fetch_user_agent(fetch_user_agent)
+  fetch_user_agent <- validate_fetch_user_agent(fetch_user_agent)
   max_bytes <- validate_max_bytes(max_bytes)
   safety_level <- validate_safety_level(safety_level)
   fetch_allow_ranges <- validate_fetch_allow_ranges(fetch_allow_ranges)

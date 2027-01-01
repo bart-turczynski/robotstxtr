@@ -177,6 +177,14 @@ validation$documents
 validation$diagnostics
 ```
 
+To read the most severe rows first, and each kind in the order of the lines:
+
+```{r}
+found <- validation$diagnostics
+severity <- match(found$severity, c("error", "warning", "info"))
+found[order(severity, found$line), c("line", "severity", "code")]
+```
+
 The `documents` table contains byte size, line and directive counts, encoding
 (UTF-8 byte validity), the encoding signature a byte-order mark or a UTF-16 or
 UTF-32 byte pattern points to (`encoding_signature`, `encoding_signature_basis`),
@@ -317,7 +325,8 @@ change it. `?robots_evaluation_details` has the details.
 - `allowed_by_robots_url()` fetches and matches under a deterministic policy.
 - `robots_validate_text()` and `robots_validate_url()` diagnose document syntax,
   structure, byte hazards, and acquisition evidence under an explicit profile.
-- Both return a stable, vectorized `robots_decisions` object with `allowed`,
-  `decision_source`, fetch metadata, and per-rule match metadata.
+- `allowed_by_robots_text()` and `allowed_by_robots_url()` return a stable,
+  vectorized `robots_decisions` object with `allowed`, `decision_source`, fetch
+  metadata, and per-rule match metadata.
 - Decisions come from a vendored snapshot of Google's own matcher, so the quirky
   parts of `robots.txt` semantics are handled faithfully.

@@ -40,7 +40,7 @@ parse_inventory_waiting_v1 <- function() {
 #   so it has no inventory; `not_available`), `input_bytes` (the bytes the
 #   view reads: none for a refused or unparsed view), one cell per capability
 #   (`groups`, `rules`, `other_lines`, `diagnostics`: `available`, `refused`
-#   or `not_parsed` for a view with no rows, or `not_available: <ticket>`)
+#   or `not_parsed` for a view with no rows, or `not_available: <reason>`)
 #   and `note` (why a view is cut, refused, unparsed, decoded or not
 #   available, an unparsed one naming the native ParseStatus; NA for a
 #   complete view of the served bytes).
@@ -58,7 +58,7 @@ parse_inventory_waiting_v1 <- function() {
 #   reader that numbers lines otherwise maps onto these through the bytes.
 # - `groups`, `rules`, `other_lines`, `diagnostics`: one row per item per
 #   reader view, each with `reader_view` and `status` (`available`, or the
-#   reader's `not_available: <ticket>` on the one placeholder row a waiting
+#   reader's `not_available: <reason>` on the one placeholder row a waiting
 #   reader gets in every table, all its other cells NA or NULL).
 #   `groups`: `group_id` (from 1, in file order), `group_agents` (list
 #   column: the raw User-agent values of the group in file order, each a raw
@@ -438,10 +438,12 @@ parse_inventory_google_v1 <- function(body) {
   ranges <- reading$lines
   raw_lines <- google_body_split(reading$bytes, ranges)
   parsed <- reading$parsed
-  missing_colon <- function(line) parsed$missing_colon[match(line, parsed$line)]
+  missing_colon <- parsed$missing_colon[
+    match(seq_along(raw_lines), parsed$line)
+  ]
   value_bytes <- function(line) {
     lapply(line, function(k) {
-      google_body_value(raw_lines[[k]], k == 1L, missing_colon(k))
+      google_body_value(raw_lines[[k]], k == 1L, missing_colon[[k]])
     })
   }
 
@@ -450,16 +452,17 @@ parse_inventory_google_v1 <- function(body) {
   agent_values <- value_bytes(agents$line)
   agent_keys <- ifelse(agents$global, "*", agents$key)
   group_ids <- groups$groups$group
-  group_agents <- lapply(group_ids, function(g) agent_values[agents$group == g])
-  group_key <- vapply(group_ids, function(g) {
-    keys <- unique(agent_keys[agents$group == g & nzchar(agent_keys)])
+  rules <- groups$rules
+  # Split once: a test of every line for each group takes the time of both.
+  by_group <- function(x, group) unname(split(x, factor(group, group_ids)))
+  group_agents <- by_group(agent_values, agents$group)
+  group_key <- vapply(by_group(agent_keys, agents$group), function(keys) {
+    keys <- unique(keys[nzchar(keys)])
     paste(sort(keys, method = "radix"), collapse = ",")
   }, character(1L))
-  rules <- groups$rules
   # In file order already: a User-agent line after a rule opens a new group.
-  group_lines <- lapply(group_ids, function(g) {
-    c(agents$line[agents$group == g], rules$line[rules$group == g])
-  })
+  group_lines <- Map(c, by_group(agents$line, agents$group),
+                     by_group(rules$line, rules$group))
   at <- match(rules$group, group_ids)
 
   other <- parsed[parsed$type %in% c("sitemap", "unknown"), , drop = FALSE]
@@ -489,7 +492,7 @@ parse_inventory_google_v1 <- function(body) {
     other_lines = list(
       type = other$type,
       name_raw = lapply(other$line, function(k) {
-        google_body_name(raw_lines[[k]], k == 1L, missing_colon(k))
+        google_body_name(raw_lines[[k]], k == 1L, missing_colon[[k]])
       }),
       value_raw = value_bytes(other$line),
       line = as.integer(other$line),

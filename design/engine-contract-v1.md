@@ -161,25 +161,23 @@ readings of `tie` where three rules or more tie (`rfc9309-matcher.md` sections
 4.2, 4.4 and 4.6). `rfc9309_basis` is weaker on some rows. No decision, column,
 type or order changed.
 
-Schema revision `2027-01-01.1` (#246) changes answers of `reader = "claude"` and
-`reader = "chatgpt"` on a URL whose path holds an escape such as `%24`, `%2A`,
-`%2C`, `%3A` or `%7E`, and of `"chatgpt"` on one with a `;` escape or a `+`. Both
-read such an escape as the plain character, and `"claude"` also checks the URL
-with the escapes as written (`reserved-escapes.md`, "What Claude-User and
-ChatGPT-User do"). `url_steps` gains `decode_path_escapes`,
-`decode_path_semicolon`, `decode_path_unreserved` and `encode_path_plus`, and
-`readers$behaviors` rows for them, for `escapes_as_written`, `query_rebuilt` and
-`dot_escapes`. No column, type or order changed, and no other reader's answers.
+Schema revision `2027-01-01.1` (#265, #268) takes tickets, test hosts and internal
+documents out of the published texts: the reader notes and their sources, the preset
+behaviors, the capability notes and a `claude` tier's evidence. No column that repeats
+an input carries its names. No decision, column, type or order changed.
 
-Schema revision `2027-01-01.2` (#251) changes answers of `reader = "claude"` and
-`reader = "chatgpt"` on a URL with a query. Both write it anew from its
-parameters before matching, each as its agent does (`reserved-escapes.md`, "What
-Claude-User and ChatGPT-User do"). A query with a part that was not measured
-stays as it was, and `url_preprocessing_note` says that the answer is
-approximate. `url_steps` gains `rebuild_query_claude` and
-`rebuild_query_chatgpt`, and `readers$behaviors` a row for each and
-`query_parts_not_asked`, in place of `query_rebuilt`. No column, type or order
-changed, and no other reader's answers.
+Schema revision `2027-01-01.2` (#246, #251) changes answers of `reader = "claude"` and
+`reader = "chatgpt"` on a URL with a query, or whose path holds an escape such as
+`%24`, `%2A`, `%2C`, `%3A` or `%7E`, and of `"chatgpt"` on a path with a `;` escape or a
+`+` (`reserved-escapes.md`, "What Claude-User and ChatGPT-User do"). Both read such an
+escape as the plain character, and `"claude"` also checks the URL with the escapes as
+written. Both write a query anew from its parameters before matching, each as its agent
+does. A query with a part that was not measured stays as it was, and
+`url_preprocessing_note` says that the answer is approximate. `url_steps` gains
+`decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
+`encode_path_plus`, `rebuild_query_claude` and `rebuild_query_chatgpt`, and
+`readers$behaviors` a row for each, and `escapes_as_written`, `dot_escapes` and
+`query_parts_not_asked`. No column, type or order changed, and no other reader's answers.
 
 ## Redirect limit and connect timeout
 

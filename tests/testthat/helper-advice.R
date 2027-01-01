@@ -752,6 +752,28 @@ adv_cases <- list(
     }
     list(adv_add_rules("block the query", file, line, text))
   },
+  # "One rule holds one path. ... Write one line for each path in its place:
+  # `Disallow: /a/` and `Disallow: /b/`."
+  rule_inner_whitespace = function(message, line, file) {
+    text <- regmatches(message, gregexpr("(?<=`)(Dis)?[Aa]llow: [^`]+", message,
+                                         perl = TRUE))[[1L]]
+    if (length(text) == 0L) {
+      return(list())
+    }
+    goal <- adv_put_goal(line, text)
+    list(adv_case("write one line for each", list(list(line = line,
+                                                       text = text)),
+                  function(crawlers, before, after) {
+      out <- goal(crawlers, before, after)
+      # Claude-User drops a last `/`, so ask for what is below the folder.
+      paths <- sub("/$", "/x", sub("^[^:]*: ", "", text))
+      out$must <- lapply(paths, function(path) {
+        list(who = adv_follow(before, line, crawlers), path = path,
+             allowed = startsWith(text[[1L]], "Allow"))
+      })
+      out
+    }))
+  },
   rule_invalid_percent_escape = function(message, line, file) {
     list(adv_rewrite("write %25", file, line, gsub(
       "%(?![0-9A-Fa-f]{2})", "%25", adv_value(file, line), perl = TRUE,

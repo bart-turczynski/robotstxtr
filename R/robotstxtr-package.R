@@ -1,3 +1,13 @@
+#' @details
+#' The bundled matcher is a vendored, upstream-test-validated snapshot of
+#' Google's open-source C++ robots.txt matcher. Fetch origins are constructed
+#' with the \pkg{rurl} package, and every request goes through the
+#' \pkg{ssrfr} guard.
+#'
+#' robotstxtr is an independent project. It is not affiliated with, endorsed by
+#' or sponsored by Google, Microsoft, Yandex, OpenAI, Anthropic or any other
+#' company whose crawlers or software it names.
+#'
 #' @keywords internal
 #' @seealso
 #' Engine-aware evaluation (versioned facade): [robots_evaluate_text_v1()],
@@ -12,11 +22,7 @@
 #' Document validation: [robots_validate_text()], [robots_validate_url()],
 #' [robots_validate_full()].
 #' Result inspection: [robots_body()], [as_legacy_robots_decisions_v1()].
-#'
-#' The bundled matcher is a vendored, upstream-test-validated snapshot of
-#' Google's open-source C++ robots.txt matcher. Fetch origins are constructed
-#' with the \pkg{rurl} package, and every request goes through the
-#' \pkg{ssrfr} guard.
+#' AI crawler report: [robots_ai_crawlers_v1()].
 #'
 #' @examples
 #' # A short offline tour; no call below performs a network request.

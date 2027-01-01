@@ -7,77 +7,79 @@
 robots_engine_contract_v1()
 }
 \value{
-A named list of contract metadata with class
-\code{robots_engine_contract_v1}.
+A named list of class \code{robots_engine_contract_v1}:
+\itemize{
+\item \code{contract_id}, \code{schema_revision}: the contract and its revision, a date
+with
+a number. A program that keeps results can store it with them: results of
+another revision can have other columns, values or answers.
+\item \code{policy_revisions}, \code{matcher_revisions}, \code{matcher_availability}: the
+version of each ruleset and matcher, and whether this installation has it.
+\item \code{matcher_capability}: for each matcher, which crawler names it takes
+(\code{token_policy}, \code{note}) and the rule a name must follow
+(\code{product_token_grammar}, always \code{"rfc9309_identifier"}: one or more ASCII
+letters, \verb{_} or \code{-}). Besides these:
+\itemize{
+\item \code{supported_profiles}, for Yandex and Bing: the crawlers whose choice of
+a group was observed. Any other name gets a generic rule.
+\item \code{crawler_tokens}, for Google: the crawlers whose choice of a group the
+\code{google} ruleset takes from Google's documentation.
+\item \code{variant_points}, for RFC 9309: each point that the RFC leaves open or
+only recommends (\code{id}, \code{clause}, \code{keyword}), the \code{readings} that differ
+there, those of them that follow every SHOULD (\code{readings_in_r}), and
+the one that the matcher takes (\code{p}).
+}
+\item \code{matcher_identity}: for the Yandex and the Bing matcher, the library, its
+source commit and its profiles; for Yandex also the test corpus and the
+evidence snapshot, for Bing also the checksum of the release manifest.
+\item \code{robots_policy_rulesets}, \code{matcher_backends}, \code{safety_levels},
+\code{url_normalizations}, \code{url_steps}: the values that the arguments take. The
+default of \code{url_normalization} comes first, and \code{url_steps} (experimental)
+are in the order in which they run.
+\item \code{readers}: what each value of \code{reader} stands for:
+\itemize{
+\item \code{readers}: one row per reader, with its ruleset, matcher, default and
+measured crawler name, URL steps, size limit and whose limit that is,
+the service that was tested (\code{surface}), and whether it takes
+\code{catch_all = TRUE}. Over the limit of \code{"claude"}, 500,000 bytes, every
+URL of the host is disallowed. Under the \code{yandex} ruleset, a fetched
+file over the limit is ignored, and a text that you supply is read in
+full. For the others, the file is read up to their limit.
+\item \code{group_selection}: for each reader and crawler name, and for all other
+names together, whose group is used (\code{matcher_token}, such as
+\code{OAI-SearchBot} for ChatGPT-User), the parent name, how the group is
+chosen, on what evidence, from which source and when that was seen.
+\item \code{behaviors}: for \code{"chatgpt"}, \code{"claude"} and \code{"gemini"}, what the real
+fetcher was seen to do, whether the reader does it too (\code{modeled}), how
+well it is known (\code{evidence_tier}), the \code{source}, the dates
+(\code{measured}) and a \code{note}. A source that starts with
+\verb{agent-view-research:} is a file in our own notes on the tests, which
+are not public.
+\item \code{evidence_tiers}: \code{observed} (seen in server logs or in many tests),
+\code{inferred} (deduced from which pages were fetched) and \code{unmeasured}
+(not modeled, never guessed).
+\item \code{group_selection_provenances}: the values that
+\code{group_selection_provenance} takes in results. \code{inferred} means there
+that no test covered the case that decided the row.
+}
+\item \code{policy_table}: what each ruleset does with each kind of answer from a
+server, one row per \code{category} and \code{ruleset}, with what that rests on
+(\code{policy_provenance}) and where it is written down (\code{policy_source}).
+\item \code{redirect_limits}: how many redirects the engine of each ruleset, and each
+AI reader, is taken to follow (\code{redirects_followed}, \code{NA} for no maximum),
+with its
+\code{provenance} and \code{source}.
+\item \code{sibling_versions}: the versions of related packages that this contract
+works with.
+}
+
+Sources that start with \verb{design/} are files in the source repository,
+\url{https://gitlab.com/bart-turczynski/robotstxtr}.
 }
 \description{
-Returns the stable identifiers, value sets, backend capability states,
-the matcher token/semantics capability boundary (\code{matcher_capability},
-which for a \code{recorded_profiles} backend (\code{bing}, \code{yandex}; since schema
-revision \code{2026-12-07.1}, \code{bounded_profiles} before it) also publishes the
-recorded matcher-profile selectors in \code{supported_profiles}, every other
-in-grammar token getting the core's generic token mode as project
-behavior, and for \code{google} the
-crawler tokens whose group selection the \code{google} ruleset takes from
-Google's crawler documentation in \code{crawler_tokens}; for \code{google} and
-\code{rfc9309} since schema revision \code{2026-11-22.1}, and for every backend
-since \code{2026-11-28.3}, the token grammar the v1 facades screen in
-\code{product_token_grammar}, always \code{"rfc9309_identifier"}: one or more
-ASCII letters, \verb{_} or \code{-}; and for \code{rfc9309} alone, since schema revision
-\code{2026-12-04.1}, \code{variant_points}, the register of the points where RFC 9309
-permits more than one reading, which \code{rfc9309_basis} is computed over),
-the separately inspectable vendored-matcher identity fields
-(\code{matcher_identity}, e.g. library/payload/profile/corpus/evidence/
-profile-source for the Yandex backend), status-policy table, and supported
-sibling-package ranges for the v1 engine-aware contract. It performs no fetch
-or matching. Since schema revision \code{2026-12-23.1}, \code{redirect_limits} lists
-how many redirects the engine of each ruleset, and each AI reader, is read to
-follow (\code{redirects_followed}, \code{NA} for no maximum) with its \code{provenance}
-and \code{source}. The value sets include \code{safety_levels} and, since schema
-revision \code{2026-11-21.2}, \code{url_normalizations}, the values
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} accept for
-\code{url_normalization}, default first, and since schema revision
-\code{2026-12-03.1} \code{url_steps}, the experimental step catalog those facades
-accept for \code{url_steps}, in the order the steps run. Since schema revision
-\code{2026-11-28.3},
-\code{readers} (which replaces the \code{agent_presets} of \code{2026-11-28.1})
-publishes the values those facades accept for \code{reader}
-(\code{design/reader-token-model.md} in the source repository,
-\url{https://gitlab.com/bart-turczynski/robotstxtr}):
-\code{readers}, one row per reader with its ruleset, backend, default and
-measured token, whether it takes \code{catch_all = TRUE}, URL steps, body
-limit and its source (\code{"google"}, \code{"bing"},
-\code{"yandex"}, \code{"rfc9309"} or \code{"claude"}; the \code{"claude"} row's 500,000 bytes
-is a refusal limit over which the whole host is disallowed, and the
-\code{"chatgpt"} and \code{"gemini"} rows
-keep Google's 512,000-byte window; \code{"gemini"}'s \code{url_steps} is \code{""}, the
-URL as given) and the API surface its probes ran on;
-\code{group_selection}, one row per reader and recorded token, then one per
-reader for its unrecorded tokens, with the token whose group is used
-(\code{matcher_token}: \code{OAI-SearchBot} for ChatGPT-User, \code{Google-Extended}
-for GoogleAgent-URLContext), the parent token,
-the mode, its provenance and source, and the date of the record behind
-it (\code{measured});
-\code{behaviors}, one row per \code{"chatgpt"}, \code{"claude"} or \code{"gemini"} behavior
-with whether
-the reader models it, its \code{evidence_tier} (for the measured token), the
-agent-view-research record it rests on (\code{source}; \code{"none"} where no
-record measures it) and the dates that record gives for live
-observations of that behavior (\code{measured}: every observed or inferred
-row has one; an unmeasured row has one only when it was seen in part,
-and is \code{NA} where the record dates no observation of it);
-\code{evidence_tiers}, the tier set: \code{observed} (seen in edge logs or across
-a probe matrix), \code{inferred} (deduced from verdicts) and \code{unmeasured}
-(not modeled, never guessed); and
-\code{group_selection_provenances}, the values of the results'
-\code{group_selection_provenance}: \code{documented}, \code{tester_observed},
-\code{observed}, \code{assumed}, \code{application_choice}, \code{project_behavior} and,
-since schema revision \code{2026-11-29.1}, \code{inferred} (a measured token's row
-whose deciding case no probe covered; not the \code{evidence_tiers} value of
-that name, which labels a behavior deduced from verdicts). The
-\code{group_selection} table keeps
-each measured token's recorded tier: a result row's own tier follows the
-case that decided it.
+Lists the identifiers, the allowed values, what each matcher can do and what
+each ruleset does with a server's answer, for \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}}. It fetches and matches nothing.
 }
 \examples{
 # A plain offline accessor: it opens no socket and matches nothing.

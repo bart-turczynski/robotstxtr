@@ -119,3 +119,71 @@ test_that("an acquisition error stops the call at the first origin with one", {
     expect_length(seen$urls, 2L)
   }
 })
+
+# ssrfr checks each of the 65,535 ports when it builds a policy, so a call
+# builds one for all its origins and destinations (#269).
+local_policy_count <- function(env = parent.frame()) {
+  build <- acquire_policy
+  count <- new.env(parent = emptyenv())
+  count$built <- 0L
+  testthat::local_mocked_bindings(
+    acquire_policy = function(settings) {
+      count$built <- count$built + 1L
+      build(settings)
+    },
+    .package = "robotstxtr", .env = env
+  )
+  count
+}
+
+test_that("a call builds its policy once, and none without a request", {
+  routes <- list(
+    "http://a.test/robots.txt" = fake_page(),
+    "http://b.test/robots.txt" = fake_moved("http://d.test/"),
+    "http://c.test/robots.txt" = fake_moved("http://e.test/"),
+    "http://d.test/" = fake_page("<html></html>"),
+    "http://e.test/" = fake_page("<html></html>"),
+    "http://d.test/robots.txt" = fake_page(),
+    "http://e.test/robots.txt" = fake_page()
+  )
+  urls <- c("http://a.test/", "http://b.test/", "http://c.test/")
+  calls <- list(
+    function(url) robots_fetch(url, destination_robots = TRUE),
+    function(url) allowed_by_robots_url(url, "bot", destination_robots = TRUE),
+    function(url) robots_evaluate_url_v1(url, "bot", "google", "google")
+  )
+  for (i in seq_along(calls)) {
+    router <- fake_router(routes)
+    local_fake_ssrfr(router$handler)
+    count <- local_policy_count()
+    calls[[i]](urls)
+    expect_length(router$seen$urls, if (i == 3L) 5L else 7L)
+    expect_identical(count$built, 1L)
+    calls[[i]]("not-a-url")
+    expect_identical(count$built, 1L)
+  }
+})
+
+test_that("compared fetches share a policy only under the same User-Agent", {
+  seen <- new.env(parent = emptyenv())
+  local_fake_ssrfr(function(req) {
+    seen$agents <- c(seen$agents, req$user_agent)
+    fake_response(200L)
+  })
+  count <- local_policy_count()
+  variants <- data.frame(
+    url = "http://a.test/", fetch_user_agent = c("One/1", "Two/2", "One/1"),
+    repeats = c(2, 2, 1)
+  )
+  out <- robots_compare_fetches(variants, max_requests = 10)
+  expect_identical(count$built, 2L)
+  agents <- seen$agents
+  expect_identical(agents, c("One/1", "Two/2", "One/1", "One/1", "Two/2"))
+  expect_identical(out$observations$http_user_agent, agents)
+  # Past the limit each observation builds its own, and sends the same.
+  local_mocked_bindings(compare_max_policies = 1L)
+  again <- robots_compare_fetches(variants, max_requests = 10)
+  expect_identical(count$built, 7L)
+  again$observations$fetched_at <- out$observations$fetched_at
+  expect_identical(again$observations, out$observations)
+})

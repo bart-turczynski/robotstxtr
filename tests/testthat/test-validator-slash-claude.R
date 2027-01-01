@@ -47,6 +47,35 @@ test_that("a Disallow with a `*` after or before its last `/` gets the row", {
   }
 })
 
+test_that("the usual `/wp-admin/` is said to need nothing (#267)", {
+  done <- paste("For a crawler that keeps the '/', nothing needs doing where",
+                "the URL without it only redirects to the one with it, as it",
+                "does for most folders.")
+  row <- function(name, rule = "Disallow: /wp-admin/") {
+    d <- robots_validate_text(paste0(
+      "User-agent: ", name, "\n", rule,
+      "\nAllow: /wp-admin/admin-ajax.php\n"
+    ))$diagnostics
+    d[d$code == "rule_slash_split", ]
+  }
+  through <- row("*")
+  expect_identical(through$severity, "info")
+  expect_match(through$message, paste(
+    "Such a rule still covers what is below the folder for it.", done
+  ), fixed = TRUE)
+  got <- robots_evaluate_text_v1(
+    "User-agent: *\nDisallow: /wp-admin/\n",
+    paste0("https://a.example/wp-admin/", c("", "x", "x/")), reader = "claude"
+  )$results$url_decision
+  expect_identical(got, c("allow", "disallow", "disallow"))
+  expect_match(row("Googlebot")$message, paste0(" ", done, "$"))
+  # A group for Claude-User meant it, and an Allow may fail to open a folder.
+  expect_no_match(row("Claude-User")$message, "nothing needs doing",
+                  fixed = TRUE)
+  expect_no_match(row("Googlebot", "Disallow: /\nAllow: /a/")$message,
+                  "nothing needs doing", fixed = TRUE)
+})
+
 test_that("an Allow under `*` that does not open its folder says so", {
   txt <- c("User-agent: *", "Allow: /a/", "Disallow: /")
   row <- slash_claude_said(txt)

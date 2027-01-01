@@ -5,6 +5,11 @@
 # real ssrfr's answers.
 
 fake_ssrfr <- function(inspect, env = parent.frame()) {
+  # Ranges that passed before don't count here, nor these anywhere else.
+  testthat::local_mocked_bindings(
+    fetch_ranges_passed = new.env(parent = emptyenv()),
+    .package = "robotstxtr", .env = env
+  )
   testthat::local_mocked_bindings(
     ssrf_policy = function(allow_ranges = character(),
                            deny_ranges = character()) {
@@ -47,4 +52,33 @@ test_that("an ssrfr error during the check is a refusal, not a pass", {
     "Cannot check `fetch_allow_ranges` against ssrfr's provider endpoints,",
     "so no range is accepted: resolver offline"
   ))
+})
+
+test_that("only ranges that passed, the same and in order, skip the check", {
+  seen <- new.env(parent = emptyenv())
+  fake_ssrfr(function(policy) {
+    seen$asked <- TRUE
+    if ("fd00::/8" %in% policy$allow) NA_character_ else "cloud-metadata"
+  })
+  checks <- function(ranges) {
+    seen$asked <- FALSE
+    try(validate_fetch_allow_ranges(ranges), silent = TRUE)
+    seen$asked
+  }
+  two <- c("10.0.0.0/8", "127.0.0.0/8")
+  expect_true(checks(two))
+  expect_false(checks(two))
+  # Bytes, so a caller who changes `two` in place doesn't change what is kept.
+  expect_type(fetch_ranges_passed$bytes, "raw")
+  expect_identical(validate_fetch_allow_ranges(c(a = two[[1L]], b = two[[2L]])),
+                   two)
+  for (other in list(rev(two), two[[1L]], c(two, two[[1L]]))) {
+    expect_true(checks(other))
+  }
+  # A refused set is asked about each time, and does not replace what passed.
+  expect_true(checks("fd00::/8"))
+  expect_true(checks("fd00::/8"))
+  expect_range_refused("fd00::/8", "Entry 1 unexpectedly admits")
+  expect_false(checks(c(two, two[[1L]])))
+  expect_range_refused(c(two, NA), "Entry 3 is missing or empty")
 })

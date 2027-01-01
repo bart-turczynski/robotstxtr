@@ -12,6 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+// Modified from Google's file of the same name
+// (https://github.com/google/robotstxt) at the commit recorded in
+// PROVENANCE.md: the Abseil library is replaced by the C++17 standard library,
+// with no intended change in behavior. PROVENANCE.md lists the changes. Not
+// affiliated with or endorsed by Google.
+//
 // -----------------------------------------------------------------------------
 // File: robots.h
 // -----------------------------------------------------------------------------

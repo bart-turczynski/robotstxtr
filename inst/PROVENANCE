@@ -14,8 +14,8 @@ derivative of Google's upstream; Apache-2.0, Google LLC notice on each file):
 
 Immediate source (the de-Abseiled, standard-library-only C++ replica):
   Repository:     https://gitlab.com/bart-turczynski/robotstxt-cpp
-                  (private; the pinned commit is the durable identifier)
-  Pinned commit:  1cb8b047d81dfa0e9c1a1549b269fb5f196756c9
+                  (the pinned commit is the durable identifier)
+  Pinned commit:  be1f9678e2f6054d2fe55020cf50431fdc5684e5
 
 Underlying upstream baseline (the pristine Google matcher the replica mirrors):
   Repository:     https://github.com/google/robotstxt

@@ -200,7 +200,7 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
   matches the matrix's q2.
 - The `claude` and `chatgpt` readers run Google's matcher after their URL steps
   (`agent_preset_url_steps_v1()`), so the cells above don't hold for them where a step changes the
-  URL. Since schema revision `2027-01-01.1` both also read some escapes in the path as the plain
+  URL. Since schema revision `2027-01-01.2` both also read some escapes in the path as the plain
   character: see [the section below](#what-claude-user-and-chatgpt-user-do). `uppercase_escapes`
   (`agent_upper_escapes_v1()`) upper-cases the target's escapes, which turns the hex-case cells
   above into matches against an upper-case rule. `strip_trailing_slash`

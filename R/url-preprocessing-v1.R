@@ -286,7 +286,10 @@ url_common_parts_v1 <- function(url, rows, hosts) {
 # all that WHATWG changes.
 url_whatwg_origins_v1 <- function(parts, hosts) {
   lower <- ascii_lower_chr_v1(paste0(parts$scheme, parts$host))
-  default <- parts$port == ifelse(startsWith(lower, "https:"), ":443", ":80")
+  # Not startsWith(), which would translate text marked as bytes: an error in a
+  # session of several bytes per character that is not UTF-8 (#269).
+  https <- grepl("^https:", lower, useBytes = TRUE)
+  default <- parts$port == ifelse(https, ":443", ":80")
   lower <- paste0(lower, ifelse(default, "", parts$port))
   origin <- lower
   other <- nzchar(lower) & !url_plain_v1(paste0(lower, "/"))

@@ -13,17 +13,20 @@ rows_of <- function(report, token, path = "/") {
 
 # Every decision in the report is what the public evaluator says when asked
 # for that token and path alone, and the report never fills a missing one.
-# GoogleAgent-URLContext is asked of the reader that knows which group binds it.
+# ChatGPT-User and GoogleAgent-URLContext are asked of the readers that know
+# which group binds them.
 expect_same_decisions <- function(report, body) {
   rows <- report$coverage
   columns <- c("url_decision", "reason", "matched_line", "matched_rule_type",
                "matched_rule_value", "matcher_status", "error_message",
                "group_selection", "group_selection_provenance",
                "group_selection_source", "group_note")
+  readers <- c("ChatGPT-User" = "chatgpt", "GoogleAgent-URLContext" = "gemini")
   for (k in seq_len(nrow(rows))) {
     url <- paste0("https://news.test", rows$path[[k]])
-    alone <- if (rows$token[[k]] == "GoogleAgent-URLContext") {
-      robots_evaluate_text_v1(body, url, reader = "gemini")$results
+    reader <- readers[rows$token[[k]]]
+    alone <- if (!is.na(reader)) {
+      robots_evaluate_text_v1(body, url, reader = unname(reader))$results
     } else {
       robots_evaluate_text_v1(body, url, rows$token[[k]], "google",
                               "google")$results
@@ -254,6 +257,42 @@ test_that("GoogleAgent-URLContext obeys Google-Extended's group, not its own", {
   }
 })
 
+test_that("ChatGPT-User obeys OAI-SearchBot's group alone", {
+  rules <- c("Disallow: /", "Allow: /open")
+  paths <- c("/", "/open", "/a%2f", "/a")
+  own <- c("User-agent: ChatGPT-User", rules)
+  search <- c("User-agent: oai-searchbot", "Disallow: /a", "")
+  star <- c("User-agent: *", "Disallow: /open", "")
+  bodies <- list(
+    lines(own), lines(search, own), lines(star, own),
+    lines(star, search, own), lines(own, "", star, search),
+    lines("User-agent: OAI-SearchBot", own), lines(star), "",
+    lines(search), lines("User-agent: *", "User-agent: OAI-SearchBot", rules)
+  )
+  bound <- c(2L, 4L, 5L, 6L, 9L, 10L)
+  for (k in seq_along(bodies)) {
+    report <- robots_ai_crawlers_v1(bodies[[k]], paths)
+    rows <- rows_of(report, "ChatGPT-User", paths)
+    chatgpt <- robots_evaluate_text_v1(
+      bodies[[k]], paste0("https://news.test", paths), reader = "chatgpt"
+    )$results
+    same <- c("url_decision", "reason", "matched_line")
+    expect_identical(as.list(rows[same]), as.list(chatgpt[same]), label = k)
+    expect_identical(unique(rows$named), k <= 6L, label = k)
+    if (k %in% bound) {
+      search_rows <- rows_of(report, "OAI-SearchBot", paths)
+      same <- c("rules_from", "group_lines", "url_decision", "matched_line")
+      expect_identical(as.list(rows[same]), as.list(search_rows[same]),
+                       label = k)
+      expect_identical(unique(rows$rules_from), "specific", label = k)
+    } else {
+      expect_identical(unique(rows$rules_from), "none", label = k)
+      expect_identical(unique(rows$group_lines), NA_character_, label = k)
+      expect_identical(unique(rows$url_decision), "allow", label = k)
+    }
+  }
+})
+
 test_that("a decision the evaluator did not give is never an allow", {
   evaluate <- robots_evaluate_text_v1
   refused <- function(...) {
@@ -308,8 +347,11 @@ test_that("the Washington Post's file of 2026-12-25 is read as it stands", {
              "meta-externalagent", "meta-externalfetcher", "Applebot-Extended",
              "Amazonbot", "Bytespider", "cohere-training-data-crawler", "CCBot")
   expect_identical(home$token[home$named], named)
-  expect_identical(home$rules_from,
-                   ifelse(home$named, "specific", "wildcard"))
+  # The file has no group for OAI-SearchBot, the only one ChatGPT-User follows.
+  expect_identical(home$rules_from[home$token == "ChatGPT-User"], "none")
+  others <- home[home$token != "ChatGPT-User", ]
+  expect_identical(others$rules_from,
+                   ifelse(others$named, "specific", "wildcard"))
   expect_identical(home$url_decision,
                    ifelse(home$named, "disallow", "allow"))
   decisions <- function(token) {

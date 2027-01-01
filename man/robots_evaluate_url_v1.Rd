@@ -44,7 +44,7 @@ other ruleset, is not a prediction of the named crawler. The
 \code{"yandex"} and \code{"bing"} backends decide their recorded profiles,
 published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles}, as recorded, and any
-other token by the cores' generic token mode, labeled
+other token by a generic mode, labeled
 \code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
 up front. Under
 \code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out, and
@@ -115,8 +115,7 @@ engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
 Responses API \code{web_search}), \code{"claude"} (Claude-User, Claude API
 \code{web_fetch}) or \code{"gemini"} (GoogleAgent-URLContext, Gemini API
 \code{url_context}), which also fix the URL steps and the status and size
-cells. It replaces the unreleased \code{preset}. See
-\link{robots_evaluation_details}.}
+cells. See \link{robots_evaluation_details}.}
 
 \item{url_steps}{Experimental. \code{NULL} (the default) for the reader's own
 URL steps, or a character vector of step names from
@@ -172,8 +171,8 @@ as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}; for any
 result is not a claim of compatibility with the named crawler.
 
 A row whose token is outside the RFC 9309 identifier rule is refused as
-input on every backend (on \code{bing} and \code{yandex} since schema revision
-\code{2026-11-28.3}), as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, before any fetch: no
+input on every backend, as in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}, before any fetch:
+no
 request is made for it, its \code{source_id} is \code{NA}, an origin no valid row
 shares is not fetched at all, and an origin whose \verb{/robots.txt} would
 answer 404 does not turn it into \code{allow_all}. A valid row on the same
@@ -228,7 +227,7 @@ cut short is \code{not_evaluated} with \code{policy_reason = "redirect_limit_bel
 
 The \code{bing} ruleset, and so \code{reader = "bing"}, decides no fetched file:
 Microsoft's pages do not say what Bingbot does with any HTTP status, a 200
-included, so every row has
+included, so every row but those past ten redirects, above, has
 \code{policy_reason = "policy_documentation_gap"} and \code{url_decision = NA}. To
 match a fetched file with the Bing matcher, name the pair that takes the
 statuses as RFC 9309 does: \code{robots_policy_ruleset = "assumed_rfc9309"} with
@@ -298,18 +297,24 @@ refused <- robots_evaluate_url_v1(
 )
 refused$evidence[c("source_id", "safety_block_reason", "evidence_status")]
 
-\dontrun{
-# A live fetch of https://example.com/robots.txt.
-decisions <- robots_evaluate_url_v1(
-  c("https://example.com/page", "https://example.com/private"),
-  robots_product_token = "my-bot",
-  robots_policy_ruleset = "google",
-  matcher_backend = "google"
-)
-decisions$results[c("url", "policy_status", "url_decision", "reason")]
+if (interactive()) {
+  # A live fetch of https://example.com/robots.txt.
+  decisions <- robots_evaluate_url_v1(
+    c("https://example.com/page", "https://example.com/private"),
+    robots_product_token = "my-bot",
+    robots_policy_ruleset = "google",
+    matcher_backend = "google"
+  )
+  print(
+    decisions$results[c("url", "policy_status", "url_decision", "reason")]
+  )
 
-# Acquisition evidence is recorded neutrally, apart from the decision, so
-# the policy applied to the response stays auditable.
-decisions$evidence[c("source_id", "final_http_status", "evidence_status")]
+  # Acquisition evidence is recorded neutrally, apart from the decision, so
+  # the policy applied to the response stays auditable.
+  print(
+    decisions$evidence[
+      c("source_id", "final_http_status", "evidence_status")
+    ]
+  )
 }
 }
