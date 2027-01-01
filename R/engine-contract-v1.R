@@ -1343,6 +1343,7 @@ agent_preset_behaviors_build_v1 <- function() {
   escapes <- "design/reserved-escapes.md#what-claude-user-and-chatgpt-user-do"
   both_dates <- "2026-12-31 and 2027-01-01"
   gemini_url <- "design/reserved-escapes.md#what-gemini-does"
+  gemini_dates <- "2027-01-01 and 2027-01-02"
   encoding <- ports
   dots <- ports
   row <- function(preset, behavior, modeled, tier, source, measured, note) {
@@ -1469,7 +1470,7 @@ agent_preset_behaviors_build_v1 <- function() {
           "`%2F` was requested as written; the robots.txt check and the dot",
           "forms were not asked"
         ),
-        if (identical(preset, "gemini")) "2027-01-01" else "2026-12-31"
+        if (identical(preset, "gemini")) gemini_dates else "2026-12-31"
       ),
       if (identical(preset, "gemini")) {
         unmeasured(preset, "dot_segments", "none",
@@ -1853,7 +1854,7 @@ agent_preset_behaviors_build_v1 <- function() {
     # (agent-view-research, merge 5792270, and a649b10 for the repeat of
     # 2026-12-10); robots-bindings/bindings.tsv holds the same cells by
     # surface, with the first and last date of each. The URL steps are of
-    # 2027-01-01 (#273).
+    # 2027-01-01 and 2027-01-02 (#273).
     row(
       "gemini", "group_binding", TRUE, "inferred", google,
       "2026-11-20 and 2026-12-08 to 2026-12-10",
@@ -1879,6 +1880,7 @@ agent_preset_behaviors_build_v1 <- function() {
       "gemini", "matcher", "none",
       paste(
         "Google's matcher is assumed. It gives the 60 answers of 2027-01-01,",
+        "and the same ones of 2027-01-02,",
         "after this reader's URL steps, but those rules were plain prefixes:",
         "no `*`, no `$` at the end, no Allow"
       )
@@ -1920,7 +1922,7 @@ agent_preset_behaviors_build_v1 <- function() {
     ),
     row(
       "gemini", "uppercase_escapes", TRUE, "observed", gemini_url,
-      "2027-01-01",
+      gemini_dates,
       paste(
         "`%2c` was compared as `%2C`, in a path and in a query (refused by a",
         "rule with `%2C`), and requested so. Every other escape that is not",
@@ -1929,7 +1931,7 @@ agent_preset_behaviors_build_v1 <- function() {
     ),
     row(
       "gemini", "decode_path_unreserved", TRUE, "observed", gemini_url,
-      "2027-01-01",
+      gemini_dates,
       paste(
         "`%7E %41 %7A %31 %2D %5F` in a path were requested as `~ A z 1 - _`.",
         "The robots.txt check reads the plain form: observed for `%61`, `%6F`,",
@@ -1940,7 +1942,7 @@ agent_preset_behaviors_build_v1 <- function() {
     ),
     row(
       "gemini", "decode_query_unreserved", TRUE, "observed", gemini_url,
-      "2027-01-01",
+      gemini_dates,
       paste(
         "`?x=%31` was refused by a rule with `?x=1` (asked twice), and",
         "`?x=%32` was not, though both were requested as given. For a letter,",

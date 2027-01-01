@@ -815,7 +815,7 @@ the Google crawler modes: neither reader has a parent token.
   again on 2026-12-10); a `GoogleAgent-URLContext` group beside a
   `Google-Extended` group does not (news-ai-access, API, 2026-11-20). The rule is inferred from those cases
   (`behaviors` `group_binding`, `inferred`); each result row carries its
-  deciding case's tier. Its URL steps are of 2027-01-01 (#273,
+  deciding case's tier. Its URL steps are of 2027-01-01 and 2027-01-02 (#273,
   `reserved-escapes.md`), and `url_preprocessing_note` also names an escape
   whose upper case is inferred (any but `%2c`), an escaped dot, a trailing
   `/` on a path other than `/` and a `/` in the query; its size cell is Google's window,
