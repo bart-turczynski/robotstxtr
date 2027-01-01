@@ -163,4 +163,6 @@ All on 2027-01-01, UTC.
 - The worker was deployed half a minute before the last rule was fixed. Without a DNS record and a link no crawler could come then.
 - Our own requests to the host are at 10:49 (seven test spellings), 10:59 to 11:00 and 11:02, all with the user agent `robo-livecheck`.
 - The site's own security audit (user agent `site-ops security audit`) reads the page after a deploy and every week, never the host.
+- Two requests for the homepage at 11:17:01 and 11:17:02 came from Cloudflare's network without a user agent, before the page was up. We don't
+  know what sent them. They name no crawler, so rule 1 leaves them out.
 - No search engine was told and no webmaster tool was used. Host and page must not change before the last reading.
