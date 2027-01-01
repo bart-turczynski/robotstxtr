@@ -2613,10 +2613,10 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
 #' refused <- robots_validate_url("http://169.254.169.254/latest")
 #' refused$documents[c("source_id", "validation_status")]
 #'
-#' \dontrun{
-#' # A live fetch of https://example.com/robots.txt, then validation.
-#' fetched_validation <- robots_validate_url("https://example.com/private")
-#' fetched_validation$documents
+#' if (interactive()) {
+#'   # A live fetch of https://example.com/robots.txt, then validation.
+#'   fetched_validation <- robots_validate_url("https://example.com/private")
+#'   fetched_validation$documents
 #' }
 #'
 #' @seealso [robots_validate_text()] for supplied bytes and [robots_fetch()] for

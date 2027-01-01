@@ -158,12 +158,12 @@
 #'   "my-bot"
 #' )
 #'
-#' \dontrun{
-#' # A live fetch of https://example.com/robots.txt, then matching.
-#' allowed_by_robots_url(
-#'   c("https://example.com/page", "https://example.com/private"),
-#'   "my-bot"
-#' )
+#' if (interactive()) {
+#'   # A live fetch of https://example.com/robots.txt, then matching.
+#'   allowed_by_robots_url(
+#'     c("https://example.com/page", "https://example.com/private"),
+#'     "my-bot"
+#'   )
 #' }
 #'
 #' @seealso [allowed_by_robots_text()] to match a supplied body without HTTP,

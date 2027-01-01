@@ -215,19 +215,19 @@ that differ only because one timed out differ in status, not in body.
 # offline and spends none of the budget.
 robots_compare_fetches(c("http://127.0.0.1/", "not-a-url"), max_requests = 4)
 
-\dontrun{
-# Live HTTP: the https and http scopes, and one https fetch repeated with
-# another User-Agent header. At most 8 requests, redirects included.
-robots_compare_fetches(
-  data.frame(
-    url = c(
-      "https://example.com/", "http://example.com/", "https://example.com/"
+if (interactive()) {
+  # Live HTTP: the https and http scopes, and one https fetch repeated with
+  # another User-Agent header. At most 8 requests, redirects included.
+  robots_compare_fetches(
+    data.frame(
+      url = c(
+        "https://example.com/", "http://example.com/", "https://example.com/"
+      ),
+      fetch_user_agent = c(NA, NA, "Mozilla/5.0 (compatible; audit)"),
+      repeats = c(2, 1, 1)
     ),
-    fetch_user_agent = c(NA, NA, "Mozilla/5.0 (compatible; audit)"),
-    repeats = c(2, 1, 1)
-  ),
-  max_requests = 8
-)
+    max_requests = 8
+  )
 }
 
 }

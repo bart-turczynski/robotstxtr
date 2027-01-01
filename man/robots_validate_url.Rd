@@ -247,10 +247,10 @@ redirect (a destination body is compared with its own robots.txt URL).
 refused <- robots_validate_url("http://169.254.169.254/latest")
 refused$documents[c("source_id", "validation_status")]
 
-\dontrun{
-# A live fetch of https://example.com/robots.txt, then validation.
-fetched_validation <- robots_validate_url("https://example.com/private")
-fetched_validation$documents
+if (interactive()) {
+  # A live fetch of https://example.com/robots.txt, then validation.
+  fetched_validation <- robots_validate_url("https://example.com/private")
+  fetched_validation$documents
 }
 
 }

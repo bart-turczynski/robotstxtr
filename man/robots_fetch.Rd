@@ -396,10 +396,10 @@ destination component.
 # is never fetched.
 robots_fetch(c("http://127.0.0.1/", "http://127.0.0.1/private", "not-a-url"))
 
-\dontrun{
-# robots_fetch() performs live HTTP. Both URLs share one fetch-origin, so
-# https://example.com/robots.txt is fetched once.
-robots_fetch(c("https://example.com/", "https://example.com/private"))
+if (interactive()) {
+  # robots_fetch() performs live HTTP. Both URLs share one fetch-origin, so
+  # https://example.com/robots.txt is fetched once.
+  robots_fetch(c("https://example.com/", "https://example.com/private"))
 }
 
 }

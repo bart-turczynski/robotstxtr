@@ -5448,19 +5448,23 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' )
 #' refused$evidence[c("source_id", "safety_block_reason", "evidence_status")]
 #'
-#' \dontrun{
-#' # A live fetch of https://example.com/robots.txt.
-#' decisions <- robots_evaluate_url_v1(
-#'   c("https://example.com/page", "https://example.com/private"),
-#'   robots_product_token = "my-bot",
-#'   robots_policy_ruleset = "google",
-#'   matcher_backend = "google"
-#' )
-#' decisions$results[c("url", "policy_status", "url_decision", "reason")]
+#' if (interactive()) {
+#'   # A live fetch of https://example.com/robots.txt.
+#'   decisions <- robots_evaluate_url_v1(
+#'     c("https://example.com/page", "https://example.com/private"),
+#'     robots_product_token = "my-bot",
+#'     robots_policy_ruleset = "google",
+#'     matcher_backend = "google"
+#'   )
+#'   print(
+#'     decisions$results[c("url", "policy_status", "url_decision", "reason")]
+#'   )
 #'
-#' # Acquisition evidence is recorded neutrally, apart from the decision, so
-#' # the policy applied to the response stays auditable.
-#' decisions$evidence[c("source_id", "final_http_status", "evidence_status")]
+#'   # Acquisition evidence is recorded neutrally, apart from the decision, so
+#'   # the policy applied to the response stays auditable.
+#'   print(
+#'     decisions$evidence[c("source_id", "final_http_status", "evidence_status")]
+#'   )
 #' }
 #' @export
 robots_evaluate_url_v1 <- function(url, robots_product_token,
