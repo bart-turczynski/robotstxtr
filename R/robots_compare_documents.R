@@ -626,7 +626,7 @@ cd_validate_urls <- function(urls) {
     return(invisible(NULL))
   }
   if (!is.character(urls) || anyNA(urls) || !all(nzchar(urls)) ||
-        !all(cd_is_absolute(urls) | startsWith(urls, "/"))) {
+        !all(cd_is_absolute(urls) | cd_starts_with_slash(urls))) {
     robots_abort(
       paste(
         "`urls` must be `NULL` or a character vector of absolute URLs or",
@@ -1931,6 +1931,12 @@ cd_is_absolute <- function(urls) {
         useBytes = TRUE)
 }
 
+# By bytes: startsWith() would translate text marked "bytes", an error in some
+# sessions (url_whatwg_origins_v1()).
+cd_starts_with_slash <- function(urls) {
+  grepl("^/", urls, useBytes = TRUE)
+}
+
 # The caller's probes, each once, in the order given, with no source and no
 # component (a caller probe applies to every pair). The cap and the number
 # it dropped in each of the `n_components` components are recorded (spec
@@ -1979,7 +1985,7 @@ cd_probe_target <- function(urls) {
   urls <- sub("(?s)#.*", "", urls, perl = TRUE, useBytes = TRUE)
   rest <- sub("^[A-Za-z]+://[^/?#]*", "", urls[absolute],
               perl = TRUE, useBytes = TRUE)
-  urls[absolute] <- ifelse(startsWith(rest, "/"), rest, paste0("/", rest))
+  urls[absolute] <- ifelse(cd_starts_with_slash(rest), rest, paste0("/", rest))
   # sub() on bytes gives text without a mark, which equals no marked probe in
   # a C session.
   Encoding(urls[marked]) <- "UTF-8"
