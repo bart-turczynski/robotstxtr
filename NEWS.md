@@ -30,6 +30,8 @@
 
 * The v1 `bing` matcher reads misspelled keys such as `Dissallow`, rules without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
 
+* The v1 `bing` and `yandex` matchers also end a line at a carriage return without a line feed, as the `google` matcher does. Rules in such a file can now block a URL that 0.3.1 allowed.
+
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; the limit was 500,000.
 
 * The v1 `bing` matcher reads a file's first 512,000 bytes, up to the last complete line. Bing documents no limit; Bingbot was seen to stop between 500,100 and 512,000 (#238).
