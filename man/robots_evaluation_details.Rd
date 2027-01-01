@@ -474,8 +474,9 @@ such as \verb{/q?max=1}.
 Not every query got an answer. Not known are a \verb{'} in a query for both
 agents, \verb{! ( ) [ ]} in one for ChatGPT-User, and what happens to a long one.
 A query with such a part, or with another one that was not measured, stays
-as it is but for the \code{/} above, and \code{url_preprocessing_note} says that the
-answer is approximate (\code{behaviors}: \code{query_parts_not_asked}).
+as it is but for the \code{/} above and the case of its escapes, and
+\code{url_preprocessing_note} says that the answer is approximate (\code{behaviors}:
+\code{query_parts_not_asked}).
 
 Apart from that, no other escape is decoded, and a \verb{\%} without two hex
 digits is left as it is. No other byte is changed: where the query is not

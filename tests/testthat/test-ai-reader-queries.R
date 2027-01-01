@@ -248,7 +248,7 @@ test_that("a query with a part that was not asked stays, with a note", {
   both <- c("?", "?&", "?&&", "?x='", "?x=%27", "?x=%22", "?x=%3C", "?x=%3E",
             "?x=\"", "?x=^", "?x={", "?x=\\", "?x=%00", "?x=%0A", "?x=%7F",
             "?x=%FF", "?x=%C3", "?x=%E0%80%80", "?x=%ED%A0%80", "?x=a b",
-            "?b=2&a=%27", "?%27=2&a=1", paste0("?b=2&a=", strrep("a", 2048L)))
+            "?b=2&a=%27", "?%27=2&a=1", paste0("?b=2&a=", strrep("a", 1024L)))
   own <- list(claude = c("?;", "?&;"),
               chatgpt = c("?x=!", "?x=(", "?x=)", "?x=%21", "?x=%28", "?x=%29",
                           "?f[c]=1", "?x=[1]", "?b=2&a=%5B", "?b%5D=2&a=1",
@@ -262,8 +262,8 @@ test_that("a query with a part that was not asked stays, with a note", {
     expect_match(
       found$url_preprocessing_note,
       paste0("left as given, unmeasured for ", reader, ": .*",
-             "query with a part that was not measured [(]the answer is ",
-             "approximate[)]"),
+             "query with a part that was not measured or is not modeled ",
+             "[(]the answer is approximate[)]"),
       info = reader
     )
   }
@@ -273,20 +273,20 @@ test_that("a query with a part that was not asked stays, with a note", {
   expect_identical(slash$url_decision, "disallow")
   expect_match(slash$url_preprocessing_note, query_approximate, fixed = TRUE)
   # At the limit a query is still rebuilt.
-  long <- paste0("/g?b=2&a=", strrep("a", 2042L))
-  expect_identical(nchar(sub(".*[?]", "", long)), 2048L)
+  long <- paste0("/g?b=2&a=", strrep("a", 1018L))
+  expect_identical(nchar(sub(".*[?]", "", long)), 1024L)
   expect_identical(query_path(query_ask("Allow: /", long, "claude")),
-                   paste0("/g?a=", strrep("a", 2042L), "&b=2"))
+                   paste0("/g?a=", strrep("a", 1018L), "&b=2"))
 })
 
 test_that("a query counts as equally long in every form and with a fragment", {
-  # 687 bytes as given and 2,049 with each `/` as `%2F`, then one `/` less. The
+  # 346 bytes as given and 1,026 with each `/` as `%2F`, then one `/` less. The
   # long fragment makes a URL one that is read alone.
-  for (n in c(681L, 680L)) {
+  for (n in c(340L, 339L)) {
     url <- paste0("/q?b=1&a=", strrep("/", n))
     found <- query_ask("Disallow: /q?a=",
-                       c(url, paste0(url, "#", strrep("x", 1360L))), "claude")
-    open <- n == 681L
+                       c(url, paste0(url, "#", strrep("x", 1800L))), "claude")
+    open <- n == 340L
     expect_identical(found$url_decision,
                      rep(if (open) "allow" else "disallow", 2L))
     expect_identical(grepl(query_approximate, found$url_preprocessing_note,
@@ -421,9 +421,9 @@ test_that("the two steps run in the catalog's order, under any reader", {
   expect_identical(query_path(left), "/q?b=1&a='")
   expect_identical(left$url_preprocessing_note, paste0(
     "left as given, unmeasured for claude: query with a part that was not ",
-    "measured (the answer is approximate); ",
+    "measured or is not modeled (the answer is approximate); ",
     "left as given, unmeasured for chatgpt: query with a part that was not ",
-    "measured (the answer is approximate); ",
+    "measured or is not modeled (the answer is approximate); ",
     "custom url_steps recipe, not a measured reader surface: ",
     "rebuild_query_claude, rebuild_query_chatgpt"
   ))
@@ -457,6 +457,17 @@ test_that("a row on a rule for a query says what Claude-User makes of a flag", {
     query_ask(rules, c("/q?flag", "/q?x=", "/q?x=1"), "claude")$url_decision,
     c("allow", "allow", "disallow")
   )
+  # Not on a folder: Claude-User checks `/x/` as `/x`, and `/x/?flag` is open.
+  rules <- c("Disallow: /x/?$", "Disallow: /x$")
+  expect_no_match(row("Claude-User", rules, code = end), note)
+  expect_identical(
+    query_ask(rules, c("/x/", "/x/?flag"), "claude")$url_decision,
+    c("disallow", "allow")
+  )
+  expect_no_match(row("Claude-User", "Disallow: /", "Allow: /x/$", code = open),
+                  note)
+  expect_match(row("Claude-User", "Disallow: /", "Allow: /$", code = open),
+               note)
   # Not where the group doesn't name it, and not for ChatGPT-User.
   expect_no_match(row("a", "Disallow: /q?$", code = end), note)
   expect_no_match(row("OAI-SearchBot", rules, code = open), note)

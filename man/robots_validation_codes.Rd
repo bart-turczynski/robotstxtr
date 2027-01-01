@@ -271,9 +271,9 @@ is one crawler). In a comment in parentheses or inside a URL, these
 characters separate nothing. The row then says only
 that one line holds one name, what Google's matcher reads, and what
 to write. The report can lack rows, from any check, that go by the
-names on such a line: most checks would take the whole value for one
-crawler. Validate the file again once each name has a line of its
-own.
+names on such a line, or that count crawlers, also those of another
+group: most checks would take the whole value for one crawler. Validate
+the file again once each name has a line of its own.
 A value that is valid UTF-8 and holds
 a look-alike character, from a closed list of common ones (Unicode
 hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F

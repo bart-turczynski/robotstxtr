@@ -591,13 +591,12 @@ own_read_paths <- function(reader, paths, written = FALSE) {
   for (own in intersect(reader, ai_fetcher_readers$reader)) {
     k <- which(reader == own)
     path <- unique(paths[k])
-    steps <- agent_preset_url_steps_v1(own)
+    read <- agent_matcher_urls_v1(paste0("http://x", path), own)
+    url <- read$url
     if (written) {
-      steps <- agent_written_steps_v1(steps)
+      # NA where the two forms are one.
+      url <- ifelse(is.na(read$written_url), url, read$written_url)
     }
-    url <- vapply(paste0("http://x", path), function(url) {
-      url_byte_steps_v1(url, steps)$url
-    }, "", USE.NAMES = FALSE)
     paths[k] <- substring(url, nchar("http://x") + 1L)[match(paths[k], path)]
   }
   escaped <- which(reader == "yandex" & grepl("%", paths, fixed = TRUE))

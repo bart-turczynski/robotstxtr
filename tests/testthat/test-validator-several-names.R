@@ -18,10 +18,12 @@ several_message <- function(token, advice = TRUE) {
     if (advice) {
       paste0("To name each crawler, write a User-agent line for each in place ",
              "of this one; that can change which rules a crawler gets. This ",
-             "report can lack rows that go by the names on this line, so ",
+             "report can lack rows that go by the names on this line, or that ",
+             "count crawlers, so ",
              "validate the file again after the change.")
     } else {
-      "This report can lack rows that go by the names on this line."
+      paste("This report can lack rows that go by the names on this line,",
+            "or that count crawlers.")
     }
   )
 }

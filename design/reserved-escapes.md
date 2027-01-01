@@ -342,8 +342,8 @@ list: `rebuild_query_claude` and `rebuild_query_chatgpt` (`agent_rebuilt_queries
   approximate. Rebuilding the parts that are known would give a query that nobody saw.
 - **Not known:** a `'` for both; `! ( ) [ ]` in any form for ChatGPT-User; `%22`, `%3C` and `%3E`, which
   the log cannot tell from the plain character; a raw character that the tables don't name; a `?` with
-  nothing but `&` after it; a long query. Above 2,048 bytes (`agent_query_max_bytes_v1()`, this
-  package's choice; for Claude-User a `/` counts as its `%2F`) a query is left.
+  nothing but `&` after it; a long query. Above 1,024 bytes (`agent_query_max_bytes_v1()`, this
+  package's choice, below the 1,449 bytes that got no usable answer; for Claude-User a `/` counts as its `%2F`) a query is left.
 - **Seen and not modeled:** a plain `é` for Claude-User, as the readers leave every raw byte outside ASCII;
   and `%FF`, which says nothing of other bytes that aren't UTF-8. Such a query is left.
 - **The order** is that of the character codes of what a name, and for ChatGPT-User a value, stands for.

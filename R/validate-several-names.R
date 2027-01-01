@@ -144,7 +144,8 @@ user_agent_entry_tokens <- function(first, later) {
 user_agent_list_messages <- function(values, token, size) {
   words <- unlist(strsplit(values, "[ \t,;|/]+", useBytes = TRUE))
   fits <- lines_fit_size_limits(size, paste("User-agent:", words))
-  lacks <- "This report can lack rows that go by the names on this line"
+  lacks <- paste("This report can lack rows that go by the names on this line,",
+                 "or that count crawlers")
   paste0(
     "One User-agent line holds one crawler's name, and this one lists several ",
     "names. Google's matcher reads ",

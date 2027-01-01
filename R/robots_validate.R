@@ -391,9 +391,9 @@ NULL
 #'     characters separate nothing. The row then says only
 #'     that one line holds one name, what Google's matcher reads, and what
 #'     to write. The report can lack rows, from any check, that go by the
-#'     names on such a line: most checks would take the whole value for one
-#'     crawler. Validate the file again once each name has a line of its
-#'     own.
+#'     names on such a line, or that count crawlers, also those of another
+#'     group: most checks would take the whole value for one crawler. Validate
+#'     the file again once each name has a line of its own.
 #'     A value that is valid UTF-8 and holds
 #'     a look-alike character, from a closed list of common ones (Unicode
 #'     hyphens and dashes such as U+2011, U+2212 and U+FF0D, U+FF3F
@@ -12990,9 +12990,17 @@ slash_open_rows <- function(groups, at, cap = 5L,
 # (agent_rebuilt_queries_v1(), #251).
 claude_valueless_note <- function() {
   paste0(" Claude-User leaves out each parameter without a value before it ",
-         "checks a URL (observed 2026-12-31 and 2027-01-01). So it checks a ",
-         "URL whose query is only '?flag' as the URL without a query, and no ",
-         "rule tells the two apart for it.")
+         "checks a URL (observed 2026-12-31 and 2027-01-01). So, but for a ",
+         "folder such as '/a/', it checks a URL whose query is only '?flag' ",
+         "as the URL without a query, and no rule tells the two apart for it.")
+}
+
+# Whether each rule `value` ends in `end`, and claude_valueless_note() holds for
+# the path before it. Not for a folder: Claude-User checks `/a/` as `/a`, and
+# its reader keeps the `/` of `/a/?flag`, as that one wasn't measured.
+claude_valueless_ends <- function(value, end) {
+  path <- substr(value, 1L, nchar(value) - nchar(end))
+  endsWith(value, end) & (path == "/" | !endsWith(path, "/"))
 }
 
 # The set of crawler classes (whole-value merge) of each of `group`, as a
@@ -13104,7 +13112,9 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   # blocks `/x`; the one for `/x?$` doesn't.
   out <- slash_open_rows(groups, at[hit], message = message, own = own,
                          out = held$out,
-                         valueless = endsWith(rules$value[at[hit]], "?$"))
+                         valueless = claude_valueless_ends(
+                           rules$value[at[hit]], "?$"
+                         ))
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }
@@ -13216,9 +13226,9 @@ filler_pair_reads <- function(at, n, budget, read_pair) {
 # pair that passed (`read`, filler_pair_reads()): `claims(rules, at, pair)`
 # gives what the findings say (own_claims()), for the readers `own`, and
 # `message(value, line, cap, pair)` a row's text. With slash_stop()'s counts as
-# "stopped".
+# "stopped". `valueless`: as for slash_open_rows().
 filler_pair_rows <- function(groups, at, read, own, claims, message,
-                             valueless = FALSE) {
+                             valueless = logical(length(at))) {
   rules <- groups$rules
   # Candidates count as checked in line order up to the first one whose
   # reading did not finish; a row past it would contradict the stop row.
@@ -13232,7 +13242,7 @@ filler_pair_rows <- function(groups, at, read, own, claims, message,
   hit_line <- rules$line[at[hit]]
   out <- slash_open_rows(groups, at[hit], message = function(value, line, cap) {
     message(value, line, cap, pair[hit][match(line, hit_line)])
-  }, own = own, out = held$out, valueless = rep(valueless, length(hit)))
+  }, own = own, out = held$out, valueless = valueless[hit])
   attr(out, "stopped") <- slash_stop(rules, at, held$checked)
   out
 }

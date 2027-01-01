@@ -1712,9 +1712,9 @@ agent_query_rules_v1 <- lapply(
 
 # The longest query, in bytes, that is rebuilt, as the earlier steps of the
 # reader leave it (agent_query_stepped_v1()): so it counts as the same length
-# before them and after. No answer came back for a long one.
+# before them and after. One of 1,449 bytes got no usable answer.
 agent_query_max_bytes_v1 <- function() {
-  2048L
+  1024L
 }
 
 # Each of `query` (the text after the `?`, without a fragment) as the agent of
@@ -1881,9 +1881,10 @@ agent_put_query_v1 <- function(url, query) {
 }
 
 # What a note says of a query that was left because its rebuilt form is not
-# known.
+# known, or is known for too few of its kind to be modeled (`%FF`).
 agent_query_open_v1 <- function() {
-  "query with a part that was not measured (the answer is approximate)"
+  paste("query with a part that was not measured or is not modeled",
+        "(the answer is approximate)")
 }
 
 # Whether `path` (the path the backend reads) is longer than "/" and ends

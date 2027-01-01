@@ -1503,8 +1503,13 @@ agent_preset_behaviors_build_v1 <- function() {
             },
             "a raw space, a raw byte outside ASCII, an escape that is not",
             "UTF-8, `%22`, `%3C` or `%3E`, or another character that the row",
-            "of the step doesn't name; nothing but `&`; or more than 2,048",
-            "bytes"
+            "of the step doesn't name; nothing but `&`; or more than 1,024",
+            "bytes. Measured on 2027-01-01 but not modeled:",
+            if (identical(preset, "claude")) {
+              "`%FF` was requested as it is, and a raw `\u00e9` as `%C3%A9`"
+            } else {
+              "`%FF` was requested as `%EF%BF%BD`"
+            }
           )),
           unmeasured(preset, "dot_escapes", "none", paste(
             "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded"
@@ -5083,8 +5088,9 @@ NULL
 #' Not every query got an answer. Not known are a `'` in a query for both
 #' agents, `! ( ) [ ]` in one for ChatGPT-User, and what happens to a long one.
 #' A query with such a part, or with another one that was not measured, stays
-#' as it is but for the `/` above, and `url_preprocessing_note` says that the
-#' answer is approximate (`behaviors`: `query_parts_not_asked`).
+#' as it is but for the `/` above and the case of its escapes, and
+#' `url_preprocessing_note` says that the answer is approximate (`behaviors`:
+#' `query_parts_not_asked`).
 #'
 #' Apart from that, no other escape is decoded, and a `%` without two hex
 #' digits is left as it is. No other byte is changed: where the query is not
