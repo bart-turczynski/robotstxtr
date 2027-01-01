@@ -154,6 +154,8 @@
 
 * `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
 
+* The validator tries another page file when a crawler can fetch the first example despite a rule that blocks the file type (#258).
+
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
