@@ -13,7 +13,9 @@ paths <- list(c("/x$","/x","/x?","/*x$","/x?*","/x*$","/x?x","/x?special","/*q",
   c("/c","/*/x/","/c?q=","/c*","/*/x/$","/","/c$","*/y/","/c/d","/\u00e9"),
   c("/x/","/x","/y/","/y","/","/x/$","/x/*","/*/x/","/y/*$","/\u00e9/","/\u00e9","/%c3%a9/"),
   c("/ab","/ab/c","/a*","/a*$","/*b","/ab/*","/abcd","/a**","/ab$","/*c","/","/caf\u00e9","/a%3cb","/a<b","/a*****","/ab/open/","/ab/c$"),
-  c("/","/$","/x","/x$","/?","/?*","/?utm=","/*","/x?","/a/b$","/index.html","/a/index.htm","/a/$","/index.html"))
+  c("/","/$","/x","/x$","/?","/?*","/?utm=","/*","/x?","/a/b$","/index.html","/a/index.htm","/a/$","/index.html"),
+  c("/a/index.html","/a/index.html","/a/index.htm","/a/index.html$","/a/index.html?x=1","/a/index.htmx","/*/index.html","/a*/index.htm","/a/b/index.html","/index.html","*/index.html",
+    "/a/","/a","/a/$","/a/*","/a/b/","/a/b","/","/*","/$","/a/*.css","/a/x?s=","/a/*$","/x:y"))
 write_file <- function() {
   pool <- pick(paths, 1)[[1]]; if (runif(1) < .2) pool <- unlist(paths)
   gap <- function(p) if (runif(1) < p) pick(c("", "", "# c", "Sitemap: https://example.com/s"), 1, prob = c(4, 4, 2, .7))
@@ -21,19 +23,22 @@ write_file <- function() {
   # \001 stands for a NUL (bytes_of()): in one file of twelve, some rules or comments hold one.
   nul <- runif(1) < .08
   odd <- runif(1) < .3
-  rule <- function() paste0(pick(c("Disallow: ", "Allow: ", "Disalow: ", "Disallowed: ", "Allow ", "Disallow "), 1, prob = c(3, 1.6, if (odd) c(.3, .2, .1, .1) else c(.02, 0, 0, 0))),
+  rule <- function() paste0(pick(c("Disallow: ", "Allow: ", "Disalow: ", "Disallowed: ", "Allow ", "Disallow ",
+      "AllowAITraining: ", "Disallow /a:", "Allow /a: ", "Disalow /a:"), 1, prob = c(3, 1.6, if (odd) c(.3, .2, .1, .1, .3, .2, .15, .05) else c(.02, rep(0, 7)))),
     if (runif(1) < .04) "" else pick(pool, 1), if (nul && runif(1) < .2) pick(c("\001", "\001x", " # \001"), 1))
   group <- function(name) {
     out <- c(paste(if (runif(1) < .06) pick(c("UserAgent:", "User-agent", "User agent:", "User-agents:"), 1) else "User-agent:", name))
     while (runif(1) < .4) out <- c(out, gap(.3), paste("User-agent:", pick(names_pool, 1, prob = weight)))
     out <- c(out, gap(.08))
-    for (k in seq_len(pick(1:4, 1))) out <- c(out, rule(), gap(.07))
+    for (k in seq_len(pick(1:4, 1))) out <- c(out, rule(), bare(), gap(.07))
     c(out, if (runif(1) < .8) "")
   }
+  # A User-agent line that names nobody, below a rule. A comment or a space after its colon is another line to Bingbot.
+  bare <- function() if (odd && runif(1) < .12) c(gap(.2), paste0(if (runif(1) < .2) "UserAgent:" else "User-agent:", pick(c("", "", "", " ", " # c"), 1)), rule())
   star <- if (runif(1) < .15) "UserAgent: *" else "User-agent: *"
   out <- unlist(lapply(pick(names_pool, pick(1:3, 1, prob = c(3, 4, 2)), prob = weight), group))
   if (runif(1) < .6) {
-    s <- c(star, gap(.05), vapply(seq_len(pick(1:3, 1)), function(k) rule(), ""), "")
+    s <- c(star, gap(.05), vapply(seq_len(pick(1:3, 1)), function(k) rule(), ""), bare(), "")
     out <- if (runif(1) < .7) c(s, out) else c(out, s)
     if (runif(1) < .15) out <- c(out, "", "User-agent: *", gap(.2), if (runif(1) < .3) "User-agent: other", rule(), rule())
   }

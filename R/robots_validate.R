@@ -1779,9 +1779,9 @@ NULL
 #' directly after a rule with a value. Blank and comment lines between them
 #' do not count. A space or comment after the colon keeps the group open.
 #' These readings follow tests in Bing Webmaster Tools and inferences from
-#' them. Other tokens use the ordinary field names. Where such a line makes the two
-#' crawlers read a file otherwise, the rows about Bing read each in the groups
-#' it follows and name it.
+#' them. Other tokens use the ordinary field names. Where such a line makes
+#' the two crawlers read a file otherwise, the rows about Bing read each in
+#' the groups it follows and name it.
 #'
 #' For `disallow_tied_by_allow`, an Allow and a Disallow with the same
 #' pattern match the same paths with the same priority, and Allow wins the
@@ -16437,7 +16437,7 @@ rule_missing_slash_advice <- function(value, written) {
 # Allow again as its folder with a `$` (RobotsMatcher::HandleAllow(),
 # src/robots.cc), whatever follows `index.htm` (#135). "" for another rule, or
 # where the folder holds something no URL does. Bing's own crawlers also try
-# the folder, but the whole rule can be inert there, so say this for Google only.
+# the folder, but the whole rule can be inert there, so this names Google only.
 rule_index_allow_codes <- c("rule_inner_whitespace", "rule_control_character",
                             "rule_unencoded_character")
 rule_index_allow_note <- function(type, value) {

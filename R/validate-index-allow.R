@@ -509,8 +509,8 @@ index_allow_batch <- function(table, groups, found, from, size, left) {
 }
 
 # `found` without a folder that an earlier Allow already gave all the crawlers
-# Google's or Bing's matcher is asked for. Two groups can name one crawler. `told`: as in
-# index_allow_limits().
+# Google's or Bing's matcher is asked for. Two groups can name one crawler.
+# `told`: as in index_allow_limits().
 index_allow_once <- function(table, groups, found, told) {
   sets <- table$sets
   reads <- split(sets$reads, paste(sets$group, sets$reader))
@@ -546,7 +546,8 @@ index_allow_rows <- function(rules, found) {
 
 # The names the row gives the readers that open a folder.
 index_allow_labels <- c(google = "Google's matcher",
-                        bing = "the package's Bing matcher", claude = "Claude-User",
+                        bing = "the package's Bing matcher",
+                        claude = "Claude-User",
                         chatgpt = "ChatGPT-User")
 
 # The readers of `text` (index_allow_split()) in words, as list(text, many).

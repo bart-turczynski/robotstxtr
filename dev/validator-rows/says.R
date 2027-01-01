@@ -45,12 +45,14 @@ read_file <- function(x) {
   # Google's parser accepts a missing colon only between exactly two words
   # (src/robots.cc). "User-agent bingbot spider" names no crawler here.
   ua <- grepl("^User[- ]?agents?:|^User-?agents?[ \t]+[^ \t:#]+[ \t]*$", sub("#.*", "", x), ignore.case = TRUE)
-  is_rule <- grepl("^(Allow|Disall?ow(ed)?)( |:)", x, ignore.case = TRUE)
+  is_rule <- grepl("^(Allow(AITraining)?|Disall?ow(ed)?)( |:)", x, ignore.case = TRUE)
   group <- integer(length(x)); g <- 0L; after <- TRUE
   for (k in seq_along(x)) { if (ua[k] && after) { g <- g + 1L; after <- FALSE }; if (is_rule[k]) after <- TRUE; group[k] <- g }
   list(x = x, ua = ua, is_rule = is_rule, group = group, name = ifelse(ua, sub("^User[- ]?agents?:?[ \t]*", "", x, ignore.case = TRUE), ""),
        nul = grepl("^[^#]*\001", x))
 }
+# `Disallow /a:/b` is `Disallow: /b` to Google, Bingbot and AdIdxBot.
+late_colon <- function(x) sub("^(Allow|Dis[a-z]*) [^:#]*:", "\\1:", x)
 names_at <- function(file, line) unique(file$name[file$ua & file$group == file$group[line]])
 # The crawlers a statement about each of `names` is about, with the matcher that speaks for each and how a row that leaves
 # one out calls it. `covered`: a `*` stands for Yandex's and Bing's crawlers that no group names too.
@@ -132,7 +134,7 @@ anchor <- function(file, m, code) {
   out
 }
 # allow_end_anchor_query (#41): the Allow opens the path, and the Disallow for the whole site blocks it with the query.
-whole_site <- function(x) { v <- sub(" *#.*$", "", sub("\001.*$", "", sub("^Dis[a-z]*:? *", "", x))); grepl("^Dis", x) & grepl("^/?[*]*$", v) & nzchar(v) }
+whole_site <- function(x) { x <- late_colon(x); v <- sub(" *#.*$", "", sub("\001.*$", "", sub("^Dis[a-z]*:? *", "", x))); grepl("^Dis", x) & grepl("^/?[*]*$", v) & nzchar(v) }
 shut_out <- function(file, m, code) unlist(lapply(found(m, "line (\\d+) opens '([^']*)' but not '([^']*)'"), function(h) {
   L <- as.integer(h[1])
   finding(file, code, m, names_at(file, L), function(who) list("opens the path" = by_line(file, h[2], who, L), "not with the query" = blocks(ask(file$x, h[3], who)),
@@ -154,7 +156,7 @@ render <- function(file, m, code) {
       "blocks the file" = blocks(ask(file$x, h[2], who)), "blocks it alone" = blocks(ask(only_rules(file, L, is_type(file)), h[2], who), L)))),
     unlist(lapply(others, function(z) lapply(numbers(z[1]), function(o) { names <- names_at(file, L); if (nzchar(z[2])) names <- names[vapply(names, function(n) grepl(paste0("'", n, "'"), z[2], fixed = TRUE), NA)]
       finding(file, code, m, names, function(who) {
-      own <- vapply(c("x", "y", "z", "zq7"), function(z) utils::URLencode(gsub("[*]+", z, sub("[*]*[$]?$", "", sub("\001.*$", "", sub("^Disal+ow(ed)?:? ", "", file$x[o]))))), "")
+      own <- vapply(c("x", "y", "z", "zq7"), function(z) utils::URLencode(gsub("[*]+", z, sub("[*]*[$]?$", "", sub("\001.*$", "", sub("^Disal+ow(ed)?:? *", "", late_colon(file$x[o])))))), "")
       list("render: other line" = any(vapply(c(h[2], own), function(p) blocks(ask(only_rules(file, o, is_type(file)), p, who), o), NA)))
     }) })), recursive = FALSE)))
 }
@@ -196,7 +198,7 @@ slash_pair <- function(file, m, code, at) {
 position <- function(file, m, code, at) unlist(lapply(found(m, "such as ([^ ]*)[.](?: |$)"), function(h)
   finding(file, code, m, names_at(file, at), function(who) list("misses the later parameter" = !ask(file$x, h[1], who)$l %in% at))), recursive = FALSE)
 # A rule said to have no effect decides no path, with or without the rest of the file as it is.
-probes <- function(line) { v <- sub("^[A-Za-z]+:? ", "", line); v <- gsub("\001.*$", "", v); p <- gsub("[*]+", "x", sub("[$]$", "", v)); p <- if (startsWith(p, "/")) p else paste0("/", p); p <- utils::URLencode(p); unique(c(p, paste0(p, "z"), paste0(p, "?x=1"))) }
+probes <- function(line) { v <- sub("^[A-Za-z]+:? *", "", late_colon(line)); v <- gsub("\001.*$", "", v); p <- gsub("[*]+", "x", sub("[$]$", "", v)); p <- if (startsWith(p, "/")) p else paste0("/", p); p <- utils::URLencode(p); unique(c(p, paste0(p, "z"), paste0(p, "?x=1"))) }
 inert <- function(file, m, code, at) {
   if (grepl("Google|Bing|Yandex", sub(as_google, "", m, fixed = TRUE))) return(list())
   y <- file$x; y[at] <- unmatched(y[at])
@@ -206,8 +208,9 @@ inert <- function(file, m, code, at) {
 # --- What a crawler obeys ----------------------------------------------------
 # Every rule line is given a path of its own, so that each decides one: what a rule says does not change whose it is.
 gets <- function(file, who) {
-  L <- which(grepl("^(Allow|Disall?ow(ed)?)( |:)", file$x)); y <- file$x; y[L] <- sprintf("%s /line%d/", sub("^([A-Za-z]+:?).*$", "\\1", y[L]), L)
-  y[L] <- sub("^Allow", "Disallow", y[L])
+  L <- which(grepl("^(Allow(AITraining)?|Disall?ow(ed)?)( |:)", file$x)); y <- file$x; y[L] <- sprintf("%s /line%d/", sub("^([A-Za-z]+:?).*$", "\\1", y[L]), L)
+  # `DisallowAITraining` has other readers than `AllowAITraining`, which stays.
+  y[L] <- sub("^Allow(?!AI)", "Disallow", y[L], perl = TRUE)
   L[vapply(L, function(k) ask(y, sprintf("/line%d/x", k), who)$l %in% k, NA)]
 }
 standard <- function(file) which(grepl("^(Allow|Disallow):( |$)", file$x) & !file$nul)

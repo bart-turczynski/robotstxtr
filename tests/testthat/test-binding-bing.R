@@ -257,7 +257,8 @@ test_that("public facade evaluates Bing on supplied and fetched 200 bodies", {
 
 # robotstxtbing 0.4.0 spec 9.2.4, written out here as the second source beside
 # the vendored parser: Bing Webmaster Tools tester readings on two dates, not
-# crawler logs. Only Bingbot obeys AllowAITraining.
+# crawler logs. Both Bing crawlers obey these, AllowAITraining only Bingbot,
+# and no other token does.
 bb_upper <- function(x) chartr(paste(letters, collapse = ""),
                                paste(LETTERS, collapse = ""), x)
 bb_cased <- function(x) c(x, ascii_lower(x), bb_upper(x))

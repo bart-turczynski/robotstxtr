@@ -362,8 +362,9 @@ test_that("Bing reads the path after the first colon for its own crawlers", {
     group <- paste0("User-agent: ", token, "|")
     for (key in c("Disallow /a:", "Disalow /a:", "Disallow/a:")) {
       row <- mr_rows(paste0(group, key, "/b"), c("/a", "/b"), "bing", token)
-      expect_identical(mr_letter(row), c("A", if (token == "FooBot") "A" else "D"))
-      if (token != "FooBot") expect_identical(row$matched_rule_value[[2L]], "/b")
+      own <- token != "FooBot"
+      expect_identical(mr_letter(row), c("A", if (own) "D" else "A"))
+      if (own) expect_identical(row$matched_rule_value[[2L]], "/b")
     }
     body <- paste0(group, "Disallow: /|Allow /a:/b")
     expect_identical(mr_letter(mr_rows(body, "/b", "bing", token)),
