@@ -34,17 +34,16 @@ by Google’s own matcher.
 
 `robotstxtr` evaluates whether a URL may be crawled according to a
 site’s `robots.txt` rules. It wraps a vendored, upstream-test-validated
-snapshot of Google’s open-source C++ `robots.txt` parser and matcher, so
-allow and disallow decisions match Googlebot’s behavior — including the
-quirky parts (longest-match wins, `Allow`-beats-`Disallow` ties, `*`/`$`
-wildcards, case-sensitive paths, percent-escape canonicalization). It
-can also fetch `robots.txt` for you under a deterministic, conservative
-policy, through the `ssrfr` guard against server-side request forgery,
-construct fetch origins with `rurl`, and return richly typed, vectorized
-decisions with per-rule match metadata.
+snapshot of Google’s open-source C++ `robots.txt` parser and matcher. By
+default, decisions are those of Google’s open-source matcher, including
+the quirky parts (longest-match wins, `Allow`-beats-`Disallow` ties,
+`*`/`$` wildcards, case-sensitive paths, percent-escape
+canonicalization). Googlebot itself can differ.
 
-This is a faithful, upstream-test-validated replica of the pinned
-matcher, not a claim of universal behavioral identity with Googlebot.
+The package can also fetch `robots.txt` for you under a deterministic,
+conservative policy, through the `ssrfr` guard against server-side
+request forgery, construct fetch origins with `rurl`, and return richly
+typed, vectorized decisions with per-rule match metadata.
 
 ## Installation
 
