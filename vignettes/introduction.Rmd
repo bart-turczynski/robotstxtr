@@ -291,8 +291,8 @@ the end of the URL, so write `/a$*` for `/a%24`. For a `+` or a `;`, write two
 rules, one with the character and one with its escape. Both agents also rebuild
 a query, for example by sorting its parameters. The readers don't do that yet,
 so their answers for a URL with a query are approximate. All this was seen with
-the vendors' API tools on 31 December 2026, not with their crawlers or apps, and
-the vendors can change it. `?robots_evaluation_details` has the details.
+the vendors' API tools on 31 December 2026 and 1 January 2027, not with their
+crawlers or apps, and the vendors can change it. `?robots_evaluation_details` has the details.
 
 ## Summary
 

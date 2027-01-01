@@ -418,7 +418,8 @@ ChatGPT-User. It reads the same escapes in the path as the plain character,
 but for \verb{\%3B} (\verb{;}), and checks more than that form (below).
 
 Since schema revision \code{2027-01-01.1} both readers read the escapes in a path
-as both agents were seen to on two test hosts (31 December 2026):
+as both agents were seen to on two test hosts (31 December 2026 and 1
+January 2027):
 \itemize{
 \item \code{"chatgpt"} checks only the URL with the plain characters.
 \verb{Disallow: /a$b} stops \verb{/a\%24b} too, and \verb{Disallow: /a\%24b} stops neither
