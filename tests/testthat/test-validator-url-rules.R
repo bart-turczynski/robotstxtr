@@ -336,6 +336,8 @@ test_that("lines for listed paths are written only where they fit (#267)", {
   }
   expect_match(said(499000L), "`Disallow: /x` and `Disallow: *.js$`.",
                fixed = TRUE)
-  expect_match(said(499995L), "Write one line for each path you mean.",
-               fixed = TRUE)
+  # No room for a line more, so none is asked for (#285).
+  full <- said(499995L)
+  expect_match(full, "This one lists several", fixed = TRUE)
+  expect_no_match(full, "Write one line", fixed = TRUE)
 })

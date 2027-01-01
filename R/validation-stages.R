@@ -309,7 +309,8 @@ report_invalid_utf8 <- function(doc, log) {
 # (msnbot, BingPreview) are not recorded, so a rule only they read, or no
 # crawler does (before any User-agent line), gets no row.
 # No row says to add the escaped form where the file could pass a reader's size
-# limit with those of all rows added (lines_fit_size_limits(), #229).
+# limit, or Bing's matcher its limit of rules, with those of all rows added
+# (lines_fit_size_limits(), #229; rules_fit_bing_limit(), #285).
 report_bing_unicode <- function(doc, log) {
   raw_lines <- doc$raw_lines
   apart <- bing_rule_crawlers(doc$views)
@@ -346,7 +347,8 @@ report_bing_unicode <- function(doc, log) {
   }
   added <- vapply(rows, `[[`, 0, "added")
   fits <- lines_fit_size_limits(length(doc$stored_bytes),
-                                bytes = added[added > 0])
+                                bytes = added[added > 0]) &&
+    rules_fit_bing_limit(doc$views, sum(added > 0))
   for (row in rows) {
     advice <- if (fits || row$added == 0) row$advice
     log$add(row$line, "warning", row$code, row$directive,
@@ -614,11 +616,14 @@ validation_loop <- function(doc, known, log, robots_url) {
   later("crawl_delay", crawl_delay_names(groups))
   # Whether the file has room for the lines the rules that list paths ask for.
   later("several_fit", {
-    rules <- parsed$value[parsed$type %in% c("allow", "disallow")]
-    paths <- lapply(grep("[\t\v\f ]", rules, value = TRUE, useBytes = TRUE),
-                    rule_several_paths)
+    lists <- which(parsed$type %in% c("allow", "disallow") &
+                     grepl("[\t\v\f ]", parsed$value, useBytes = TRUE))
+    paths <- lapply(parsed$value[lists], rule_several_paths)
+    # The lines they take the place of, where Bing counts those.
+    gone <- parsed$line[lists[lengths(paths) > 0L]]
     lines_fit_size_limits(length(doc$stored_bytes), bytes = 10 +
-                            nchar(as.character(unlist(paths)), "bytes"))
+                            nchar(as.character(unlist(paths)), "bytes")) &&
+      rules_fit_bing_limit(doc$views, sum(lengths(paths)), gone)
   })
   later("ordinary_rule", validation_ordinary_rules(doc))
   loop
@@ -1080,7 +1085,7 @@ report_value_findings <- function(loop, at, findings, full_url = NULL,
         message <- if (!is.null(at$note)) {
           paste("The rule lists several paths.", at$note)
         } else rule_several_paths_message(
-          at$type, several, loop$several_fit && !rule_paths_unclear(at$value)
+          at$type, several, !rule_paths_unclear(at$value), loop$several_fit
         )
       }
     }
