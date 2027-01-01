@@ -97,10 +97,12 @@ user_agent_word_separators <- function(words) {
 
 # The names on the package's list, in lower case.
 user_agent_listed_names <- function() {
-  constant_once("user_agent_listed_names", function() {
-    unique(ascii_lower(c(user_agent_cut_crawler_tokens(),
-                         crawler_token_list()$token)))
-  })
+  constant_once("user_agent_listed_names", user_agent_listed_names_build)
+}
+
+user_agent_listed_names_build <- function() {
+  unique(ascii_lower(c(user_agent_cut_crawler_tokens(),
+                       crawler_token_list()$token)))
 }
 
 # The crawler on the package's list that each of `entries` names, its
