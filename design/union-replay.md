@@ -68,8 +68,10 @@ Google answer changed. `changes-since-8d9dcce.tsv` lists them.
 These causes are shown, not attributed. For each changed answer, the replay
 masks one change in the file: it replaces the text that the change is about by
 text that has no such effect, and keeps every line number. Exactly one mask per
-answer brings the old decision and the old line back. The masked files were
-also read once with the libraries of 8d9dcce, which gave the old answers too, so
+answer brings the old decision and the old line back. For the nine answers about
+`€`, `’` and `Đ` the mask puts the same Cyrillic letter in the rule and in the
+URL, because a rule with another letter would not match the old URL. The masked
+questions were also asked once of the libraries of 8d9dcce, which gave the old answers too, so
 the masks themselves change nothing. No changed answer is unresolved.
 
 On 168 of the 171 Bing legs the answer is now Google's. The other three are the
@@ -137,8 +139,9 @@ These compare 674471d with ee55c1f, as `changes.tsv` does.
 
 ## Matching: Tier B
 
-Tier B rewrites the engine names in `User-agent` lines to `*`, so all legs
-read the same group and only matching can differ.
+Tier B rewrites the engine names in `User-agent` lines to `*`, so how a library
+matches crawler names no longer matters. What can differ is how it matches
+rules, which lines it reads, and where a group ends (cell `tw-b-02883`).
 
 | | Cells | In contract | Unanimous | Split |
 | --- | ---: | ---: | ---: | ---: |

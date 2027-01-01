@@ -13,7 +13,8 @@ a crawler or a webmaster tester.
 ## Who owns what
 
 robotstxt-cpp-bing owns the corpus builder, the runner, the frozen records of
-the 2026-07-24 run and the corpus of the 2026-12-12 run (BING-nnonuwkh). Nothing of it is copied here: the replay reads its records
+the 2026-07-24 run, and the corpus and the Tier B records of the 2026-12-12 run
+(BING-nnonuwkh). Nothing of it is copied here: the replay reads its records
 out of one named commit, by path, and the manifest holds their digests. A
 change to the builder belongs there.
 
@@ -125,8 +126,10 @@ Outside the tests, because the records of the run are not committed:
   `new_rule_sha256` from the body at the reported line. A leg that changed only
   its reason or its rule digest, under the same decision, rule type and line,
   would not be noticed there. `replay.R` compares the full records for
-  `changes.tsv`. `changes-since-8d9dcce.tsv` was compared once, by hand, with
-  the full records of both runs: every shared column is equal.
+  `changes.tsv`, and for Tier B of `changes-since-8d9dcce.tsv`: it rebuilds the
+  records of 8d9dcce from those of 77483be and the changes between the two. Tier A
+  of that table was compared once, by hand, with the full records of both runs:
+  every shared column is equal.
 - The `corpus_file`, `tier_a_` and `tier_b_` digests in the manifest.
 - That the masked bodies get the old answers from the libraries of 8d9dcce too.
   That was checked once, by hand, with the package installed from that commit.
@@ -144,7 +147,9 @@ Outside the tests, because the records of the run are not committed:
 
 The causes in `UR_MASKS` are shown by evaluation. A mask replaces the lines that
 one change is about, for example `Disallow /x` by `#`, so that the change has
-nothing to act on; line numbers stay. The change is the cause when the pin then
+nothing to act on; line numbers stay. The mask `bing-inert-added` changes the
+URL too: it puts the same Cyrillic letter in the rule and in the URL, since a rule
+with another letter would not match the old URL. The change is the cause when the pin then
 gives the old decision from the old line.
 
 The older causes, in `UR_CAUSES`, are attributions from the bytes, not a rerun of

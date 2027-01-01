@@ -32,7 +32,9 @@ UR_PIN_OLD <- "674471dbe9545567bef74dd88dab3dc9bc9d8f24"
 UR_RECORDS <- c(
   old_corpus = "comparisons/three-way/corpus/corpus.records",
   old_results = "comparisons/three-way/results/union-three-way.records",
-  corpus = "comparisons/three-way/corpus-77483be/corpus.records"
+  corpus = "comparisons/three-way/corpus-77483be/corpus.records",
+  tier_b_77483be =
+    "comparisons/three-way/results/union-three-way-77483be.records"
 )
 UR_SINCE <- "results-8d9dcce"
 
@@ -438,7 +440,9 @@ ur_cause <- function(row, body, target, causes = UR_CAUSES) {
 # These are shown, not attributed. Each mask replaces what one later change of
 # the libraries is about, line for line, by text that both the old and the new
 # library read as the old one read the original. A change is the cause when the
-# new library then gives the old decision from the old line.
+# new library then gives the old decision from the old line. One mask,
+# "bing-inert-added", puts the same other letter in the URL too: a rule with
+# another letter would not match the URL as it was.
 
 UR_MASKS <- data.frame(
   cause = c("bing-added-field-name", "bing-no-colon-rule",
@@ -885,6 +889,56 @@ ur_reprefix <- function(manifest, from, to) {
   take
 }
 
+# The full Tier B record of 8d9dcce, whose records are not committed: that of
+# 77483be with the changes that `changes`, the table of the step between them,
+# lists. Stops unless the result is the committed Tier B table.
+ur_since_records <- function(before, changes, table) {
+  changes <- changes[changes$tier == "B", ]
+  for (i in seq_len(nrow(changes))) {
+    row <- changes[i, ]
+    at <- match(row$new_id, before$id)
+    was <- function(f) before[[paste(row$leg, f, sep = "_")]][[at]]
+    if (is.na(at) || was("decision") != row$old_decision ||
+          was("matched_line") != row$old_line ||
+          was("matched_rule_value_sha256") != row$old_rule_sha256) {
+      stop("a listed change does not start from the record: ", row$new_id,
+           call. = FALSE)
+    }
+    new <- c(decision = row$new_decision, reason = row$new_reason,
+             matched_rule_type =
+               if (row$new_line == "none") "none" else row$new_decision,
+             matched_rule_value_sha256 = row$new_rule_sha256,
+             matched_line = row$new_line)
+    for (f in names(new)) {
+      before[[paste(row$leg, f, sep = "_")]][[at]] <- new[[f]]
+    }
+  }
+  if (!identical(ur_as_read(ur_tier_table(before)), table)) {
+    stop("the rebuilt Tier B records are not the committed table",
+         call. = FALSE)
+  }
+  before
+}
+
+# Stops unless the full records of Tier B differ on the legs that `recent`
+# lists, with the same answers and rules. The tables hold no reason and no
+# reported digest, so a change of one of those alone shows only here. Google
+# reports some rules rewritten, so its digests are not the body's.
+ur_same_legs <- function(before, now, recent) {
+  full <- ur_changes(before, now, seq_len(nrow(before)))
+  recent <- recent[recent$tier == "B", ]
+  take <- c("new_id", "leg", "old_decision", "new_decision", "old_reason",
+            "new_reason", "old_line", "new_line", "old_rule_sha256",
+            "new_rule_sha256")
+  plain <- function(x) {
+    x[x$leg == "google", c("old_rule_sha256", "new_rule_sha256")] <- "google"
+    ur_as_read(x[take])
+  }
+  if (!identical(plain(full), plain(recent))) {
+    stop("the records of Tier B differ on other legs", call. = FALSE)
+  }
+}
+
 # A run in the shape of ur_run(), from its two committed tier tables. They
 # leave out two columns: the reason, "decided" for an evaluated cell, and the
 # rule's digest, taken here from the value at the reported line. Google reports
@@ -1077,6 +1131,13 @@ ur_main <- function(args, here) {
                         corpus$rows, bodies)
   recent <- explain(ur_changes(since, now, ur_join(since, now)),
                     UR_CAUSES[0L, ])
+  before <- ur_since_records(
+    ur_run(corpus$rows[corpus$rows$tier == "B", ],
+           ur_records(blobs$tier_b_77483be)$rows),
+    ur_read(file.path(here, UR_SINCE, "changes-since-77483be.tsv")),
+    ur_read(since_path[[2L]])
+  )
+  ur_same_legs(before, new[new$tier == "B", ], recent)
 
   runner <- new.env(parent = globalenv())
   sys.source(file.path(here, "runner.R"), envir = runner)

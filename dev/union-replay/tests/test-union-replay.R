@@ -273,6 +273,70 @@ test_that("this tree's package repeats the changed legs in both URL modes", {
   }
 })
 
+test_that("the full Tier B records are compared, not only the tables", {
+  b <- u_corpus$tier == "B"
+  start <- u$ur_run(u_corpus[b, ], u$ur_records(u_blobs$tier_b_77483be)$rows)
+  step <- u$ur_read(file.path(u_here, u$UR_SINCE,
+                              "changes-since-77483be.tsv"))
+  table <- u$ur_read(file.path(u_here, u$UR_SINCE, "tier-b.tsv"))
+  before <- u$ur_since_records(start, step, table)
+  # One change left out, or one that starts from another rule, stops it.
+  one <- which(step$tier == "B")[[1L]]
+  expect_error(u$ur_since_records(start, step[-one, ], table),
+               "not the committed table")
+  other <- step
+  other$old_rule_sha256[[one]] <- "other"
+  expect_error(u$ur_since_records(start, other, table),
+               "does not start from the record")
+  # The new side with each change of the table, and nothing else.
+  now <- before
+  recent <- u_recent[u_recent$tier == "B", ]
+  new <- c(decision = "new_decision", reason = "new_reason",
+           matched_line = "new_line",
+           matched_rule_value_sha256 = "new_rule_sha256")
+  for (f in names(new)) {
+    for (l in c("bing", "yandex")) {
+      rows <- recent[recent$leg == l, ]
+      at <- match(rows$new_id, now$id)
+      now[[paste(l, f, sep = "_")]][at] <- rows[[new[[f]]]]
+    }
+  }
+  expect_no_error(u$ur_same_legs(before, now, u_recent))
+  # A digest or a reason that alone changed is not in the tables and stops it.
+  quiet <- match(FALSE, now$id %in% recent$new_id)
+  for (f in c("bing_matched_rule_value_sha256", "yandex_reason")) {
+    moved <- now
+    moved[[f]][[quiet]] <- "other"
+    expect_error(u$ur_same_legs(before, moved, u_recent), "on other legs")
+  }
+  # The same for the rule of a leg that is listed.
+  listed <- match(recent$new_id[recent$leg == "bing"][[1L]], now$id)
+  moved <- now
+  moved$bing_matched_rule_value_sha256[[listed]] <- "other"
+  expect_error(u$ur_same_legs(before, moved, u_recent), "on other legs")
+})
+
+test_that("the mask for an inert letter needs the URL changed with the rule", {
+  rows <- u_recent_live[u_recent$cause == "bing-inert-added", ]
+  expect_identical(nrow(rows), 9L)
+  evaluate <- robotstxtr::robots_evaluate_text_v1
+  paired <- lapply(u_targets, function(t) {
+    charToRaw(u$ur_mask_inert(rawToChar(t)))
+  })
+  for (i in seq_len(nrow(rows))) {
+    row <- rows[i, ]
+    body <- stats::setNames(
+      list(u$ur_mask_body("bing-inert-added", u_bodies[[row$body_sha256]],
+                          row$token)), row$body_sha256
+    )
+    alone <- u$ur_evaluate(row, body, u_targets, "rfc3986", evaluate)
+    both <- u$ur_evaluate(row, body, paired, "rfc3986", evaluate)
+    expect_identical(c(alone$decision, alone$line), c("allow", "none"))
+    expect_identical(c(both$decision, both$line),
+                     c(row$old_decision, row$old_line))
+  }
+})
+
 test_that("since 8d9dcce 188 legs changed, each through one shown cause", {
   expect_identical(
     c(table(paste(u_recent$leg, u_recent$tier, u_recent$cause))),
