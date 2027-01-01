@@ -424,3 +424,14 @@ test_that("a row about a path no URL has names the folder Bing tries too", {
                    c(bing = "disallow"))
   expect_match(note(txt), google, fixed = TRUE)
 })
+
+test_that("a folder with an escape and a plain one each name their readers", {
+  # The row on the escaped folder is made last (#257) and never names Bing's
+  # matcher (#207); the rows still come in file order.
+  rows <- ix_rows(ix_body("User-agent: *", "Disallow: /",
+                          "Allow: /a%24b/index.html", "Allow: /d/index.html"))
+  expect_identical(rows$line, 3:4)
+  expect_identical(grepl("the package's Bing matcher", rows$message),
+                   c(FALSE, TRUE))
+  expect_identical(grepl("To open it", rows$message), c(FALSE, TRUE))
+})

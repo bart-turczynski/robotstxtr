@@ -90,3 +90,38 @@ test_that("a name shortened by Google can fall back to star elsewhere", {
   expect_length(row, 1L)
   expect_no_match(row, "blocks nothing")
 })
+
+test_that("a whole block and a delay below a nameless line go together", {
+  # Bing keeps the delay in the group that it blocks, or for nobody (#292),
+  # and the row on the block (#293) says the same with and without the delay.
+  delay <- c("User-agent:", "Crawl-delay: 5")
+  cases <- list(
+    list(c("User-agent: bingbot", "Disallow: /"), TRUE, "Bingbot reads it."),
+    list(c("User-agent: bingbot", "Disallow: /*", "Disallow:"), TRUE,
+         "Bingbot reads it."),
+    list(c("User-agent: *", "Disallow: */*"), FALSE, "slows none down"),
+    list(c("User-agent: *", "Disallow: /", "Host: x"), TRUE, "such as Bingbot")
+  )
+  for (case in cases) {
+    body <- paste0(c(case[[1L]], delay), "\n", collapse = "")
+    expect_identical(
+      robots_parse_text(body, "bing")$crawl_delays$used_by_reader, case[[2L]]
+    )
+    answer <- robots_evaluate_text_v1(
+      body, paste0("https://example.com", c("/", "/a?x=1")), "bingbot",
+      reader = "bing"
+    )$results
+    expect_identical(answer$url_decision, c("disallow", "disallow"))
+    found <- robots_validate_text(body)$diagnostics
+    row <- found$message[startsWith(found$message, "`Crawl-delay`")]
+    expect_match(row, case[[3L]], fixed = TRUE)
+    block <- function(body) {
+      d <- robots_validate_text(body)$diagnostics
+      d$message[d$code == "search_crawlers_blocked"]
+    }
+    expect_match(block(body), "Bingbot", fixed = TRUE)
+    expect_identical(
+      block(body), block(paste0(case[[1L]], "\n", collapse = ""))
+    )
+  }
+})
