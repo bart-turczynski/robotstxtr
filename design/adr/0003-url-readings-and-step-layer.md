@@ -561,3 +561,13 @@ seen to (same page).
 - **Both in one list** run one after the other: ChatGPT-User's rules then read
   what Claude-User's wrote.
 - **Schema revision** `2027-01-01.2`.
+
+Amendment (2027-01-01, #273): the catalog gains `decode_query_unreserved`, after
+`decode_path_unreserved`, and `gemini` its first default steps:
+`uppercase_escapes`, `decode_path_unreserved` and this one
+([reserved-escapes.md](../reserved-escapes.md#what-gemini-does)).
+
+- **A step of its own.** `decode_path_unreserved` leaves a query alone, which
+  the other two agents write anew by rules of their own. To widen it would
+  change their lists.
+- **Schema revision** `2027-01-01.3`.

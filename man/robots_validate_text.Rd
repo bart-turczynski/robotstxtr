@@ -169,8 +169,9 @@ a line's group, a Sitemap line or, for Bing, a \code{Crawl-delay} line in such a
 group or, for Yandex, a \code{Clean-param} line, and the reader accepts its
 value. A reader is left out where the package knows its rule matches no URL,
 such as \code{Disallow: private}, for Bing and Yandex one holding a raw accented
-letter, for Bing one holding bytes no UTF-8 URL can hold or, for the RFC
-9309 matcher, one with text after a \code{$}. Yandex alone is named for an empty
+letter, for Bing one holding bytes no UTF-8 URL can hold, for Gemini one
+with an escaped letter, digit, \code{-}, \verb{_} or \code{~} or, for the RFC 9309 matcher,
+one with text after a \code{$}. Yandex alone is named for an empty
 \code{Disallow}, which it reads as allowing every URL. Every other line sets no
 rule for any reader (blank and comment lines not counted) and is only
 counted, though such a line can still keep two User-agent groups apart. The

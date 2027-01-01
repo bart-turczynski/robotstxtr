@@ -93,8 +93,9 @@ validation_unsupported <- c(
 #' group or, for Yandex, a `Clean-param` line, and the reader accepts its
 #' value. A reader is left out where the package knows its rule matches no URL,
 #' such as `Disallow: private`, for Bing and Yandex one holding a raw accented
-#' letter, for Bing one holding bytes no UTF-8 URL can hold or, for the RFC
-#' 9309 matcher, one with text after a `$`. Yandex alone is named for an empty
+#' letter, for Bing one holding bytes no UTF-8 URL can hold, for Gemini one
+#' with an escaped letter, digit, `-`, `_` or `~` or, for the RFC 9309 matcher,
+#' one with text after a `$`. Yandex alone is named for an empty
 #' `Disallow`, which it reads as allowing every URL. Every other line sets no
 #' rule for any reader (blank and comment lines not counted) and is only
 #' counted, though such a line can still keep two User-agent groups apart. The
@@ -3054,8 +3055,8 @@ html_google_view <- function(bytes, groups, sitemaps = integer()) {
 # The lines of `view` (html_google_view()) that bind the agent reader
 # `reader`, as its matcher selects them: the groups naming the token it
 # answers to, else, unless it ignores them, the `*` groups. Its lines are the
-# User-agent lines that select those groups, and their rules. No Sitemap line:
-# no probe saw an agent use one.
+# User-agent lines that select those groups, and their rules, less those that
+# no URL of it can match. No Sitemap line: no probe saw an agent use one.
 html_agent_lines <- function(view, reader) {
   table <- engine_reader_group_selection_v1()
   row <- table[table$reader == reader & table$robots_product_token %in%
@@ -3067,8 +3068,24 @@ html_agent_lines <- function(view, reader) {
   }
   rules <- view$rules[view$rules$group %in% agents$group[binds], ,
                       drop = FALSE]
+  if (identical(reader, "gemini")) {
+    rules <- rules[!html_gemini_misses(rules$value), , drop = FALSE]
+  }
   html_line_kinds(c(agents$line[binds], rules$line),
                   c(rep("user-agent", sum(binds)), rules$type))
+}
+
+# Whether each rule value holds the escape of a letter, a digit, `-`, `_` or
+# `~`. Gemini's reader decodes those in a URL and not in a rule (#273), so such
+# a rule matches no valid URL there. Only one with a stray `%`, such as
+# `/%%341`, can still hold `%41` once it is decoded.
+html_gemini_misses <- function(value) {
+  escapes <- regmatches(
+    value, gregexpr("%[0-9A-Fa-f]{2}", value, useBytes = TRUE)
+  )
+  vapply(escapes, function(escape) {
+    any(strtoi(substr(escape, 2L, 3L), 16L) %in% agent_unreserved_escapes_v1())
+  }, NA)
 }
 
 # The lines of Bing's own parse inventory that it uses, from `views`

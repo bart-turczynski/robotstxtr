@@ -104,6 +104,8 @@
 
 * Both readers also rebuild a URL's query as the agents were seen to, for example by sorting its parameters. `Disallow: /q?x=1` stops neither at `/q?x=1&a=1` (#251).
 
+* `reader = "gemini"` reads `%61` in a URL as `a` and `%2c` as `%2C`, as Gemini was seen to. So `Disallow: /page` stops `/p%61ge` (#273).
+
 * `vignette("introduction")` shows how Claude-User and ChatGPT-User change a URL before they check robots.txt (#256).
 
 * `catch_all = TRUE` in the v1 functions asks what a crawler may do when no group names it (#50).
@@ -144,7 +146,7 @@
 
 * `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`; `"*"` is still an error there. It has two new columns and new values of `group_selection`. `token_policy` is now `recorded_profiles` there.
 
-* The contract's schema revision is `2027-01-01.2`; it was `2026-08-25.1`.
+* The contract's schema revision is `2027-01-01.3`; it was `2026-08-25.1`.
 
 ## Fetching
 

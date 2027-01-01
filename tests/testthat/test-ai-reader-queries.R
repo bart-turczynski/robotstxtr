@@ -53,7 +53,7 @@ test_that("each reader writes a query as its agent asked for it", {
     query_path(query_ask("Allow: /", "/g?x=!'()~", "claude")),
     "/g?x=%21%27%28%29~"
   )
-  # Gemini's fetcher has no step.
+  # Gemini's fetcher keeps the order and these escapes.
   expect_identical(
     query_path(query_ask("Allow: /", "/g?b=2&a=1&x=%3A", "gemini")),
     "/g?b=2&a=1&x=%3A"

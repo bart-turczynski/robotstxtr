@@ -50,7 +50,7 @@ the six on 2026-12-09 (ROBO-vawdllds), in the unreleased revision
 | `rfc9309` | `rfc9309` | `rfc9309` | `url_normalization` as given | the rfc9309 ruleset; the matcher's 512,000-byte window | `match_rfc9309_v1()` |
 | `chatgpt` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s ChatGPT steps | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
 | `claude` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s Claude steps | `agent_preset_policy_table_v1()`; the whole-host refusal over 500,000 bytes (`claude_size_refused_v1()`) | `match_google_batch_v1()` |
-| `gemini` | `google` | `google` | fixed: none (`character()`), the URL as given; its handling is unmeasured | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
+| `gemini` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s Gemini steps (#273) | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
 
 `chatgpt` and `claude` are today's presets renamed: `chatgpt_user` becomes
 `chatgpt` and `claude_user` becomes `claude`. For their measured tokens,
@@ -710,9 +710,8 @@ filled as given.
 
 **N5 is not set under `gemini`** (ROBO-vawdllds). N5 says the reader's URL
 steps and status and size cells were measured on its token and are assumed
-for another. Under `gemini` nothing but the group binding was measured on
-GoogleAgent-URLContext: it has no URL steps, and its status and size cells
-are Google's or `documentation_gap`. The note would claim a measurement that
+for another. Under `gemini` the URL steps were (#273), but its status and
+size cells are Google's or `documentation_gap`. The note would claim a measurement that
 does not exist, so another token under `gemini` carries no note; its
 `application_choice` tier and S10 source say what it is.
 
@@ -961,7 +960,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | chatgpt × any other token | `exact_else_wildcard` | `application_choice` | S10 | OAI-SearchBot as a caller token; GPTBot; RandomBot. URL steps and cells assumed (N5). |
 | claude × any other token | `exact_else_wildcard` | `application_choice` | S10 | Claude-SearchBot; RandomBot. URL steps and cells assumed (N5). |
 | rfc9309 × any | `exact_else_wildcard` | `application_choice` | S13 | RFC 9309 section 2.2.1; `design/rfc9309-matcher.md` section 5 (ROBO-tcgppljp, 2026-12-04; until then no matcher). |
-| gemini × any other token | `exact_else_wildcard` | `application_choice` | S10 | Google-Extended as a caller token; Googlebot; RandomBot. No N5: only the group binding was measured on GoogleAgent-URLContext (4.3). |
+| gemini × any other token | `exact_else_wildcard` | `application_choice` | S10 | Google-Extended as a caller token; Googlebot; RandomBot. No N5: no status or size cell was measured on GoogleAgent-URLContext (4.3). |
 
 Two records bear on rows labeled `application_choice` without making them
 recorded tokens, because neither was measured on the reader's surface:

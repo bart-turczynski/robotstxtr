@@ -542,8 +542,9 @@ still reads the bytes as Google's C++ does.
 
 \code{"gemini"} is
 Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
-\code{url_context} tool. Which group it obeys is the only measured behavior that
-this reader models. It comes from our live tests (2026-12-08 to 2026-12-10 on
+\code{url_context} tool. This reader models two measured behaviors: which group it
+obeys, and how it reads the escapes in a URL. Which group comes from our live
+tests (2026-12-08 to 2026-12-10 on
 the Gemini app, \code{gemini.google.com} and
 the API, and 2026-11-20 on the API): it obeys a \code{Google-Extended} group, else
 \code{*},
@@ -557,15 +558,36 @@ GoogleAgent-URLContext row selects with \code{Google-Extended}
 \code{"exact_else_wildcard"}, \code{observed}, source
 \code{"agent-view-research:rendering/google.md"} (a file in our notes on those
 tests, which are not public); the rule itself is inferred
-from those cases (\code{readers$behaviors}, \code{group_binding}). It has no URL
-steps, so the URL is read as given (see the next section), and
-\code{url_preprocessing_note} also names a lower-case \verb{\%HH} escape, a trailing
-\code{/} on a path other than \code{/} and a \code{/} in the query
-(\verb{left as given, unmeasured for gemini: ...}); its row is not compared
+from those cases (\code{readers$behaviors}, \code{group_binding}).
+
+Before it compares a URL with a rule, \code{"gemini"} writes an escaped letter,
+digit, \code{-}, \verb{_} or \code{~} in the path or the query as the plain character, and
+the hex digits of every other escape in upper case. Nothing else changes: it
+decodes no other escape and leaves a query's parameters as they are. So
+\verb{Disallow: /page} stops \verb{/p\%61ge}, and \verb{Disallow: /a:b} doesn't stop
+\verb{/a\%3Ab}. Not measured:
+\itemize{
+\item The decoding of some characters. The check was seen for letters and \code{-} in
+a path and for a digit in a query. For the others, such as \verb{\%31} in a path
+or \verb{\%61} in a query, it is inferred.
+\item The upper case of any escape but \verb{\%2c}, such as \verb{\%2e} or \verb{\%c3\%a9}. It is
+inferred.
+\item An escaped dot: \verb{/a\%2Ehtml} stays so, and \verb{Disallow: /a.html} doesn't stop
+it.
+\item A letter outside ASCII in the path: a raw one and an escaped one both stay.
+\item A \code{/} at the end of a path: it stays.
+\item An escaped letter, digit, \code{-}, \verb{_} or \code{~} in a rule. The rule stays as it
+is, so \verb{Disallow: /p\%61ge} stops neither \verb{/page} nor \verb{/p\%61ge}.
+}
+
+\code{url_preprocessing_note} names an escape whose upper case is inferred, an
+escaped dot, a raw letter outside ASCII, a \code{/} at the end of the path and a
+\code{/} in the query. A \code{"gemini"} row is not compared
 for disagreement (\verb{not compared under the gemini reader}); it reads
 Google's 512,000-byte window, labeled as Google's, and only the google
 2xx status cells. Another token under it is read with its own group,
-else \code{*} (\code{application_choice}). The fetcher requests the page before
+else \code{*} (\code{application_choice}), and the same URL steps, which is an
+assumption. The fetcher requests the page before
 refusing it, and its verdict
 comes from a stored copy or a later check (inferred: no robots.txt read
 came near the asks). In one test, a new Disallow took effect between about
@@ -577,13 +599,11 @@ came near the asks). In one test, a new Disallow took effect between about
 \itemize{
 \item ChatGPT-User, Claude-User and Gemini's GoogleAgent-URLContext: seen in live
 tests through each vendor's API, on two dates each, from 31 December 2026
-to 2 January 2027. Gemini writes an escaped letter, digit, \code{-}, \verb{_} or \code{~}
-as the plain character and the hex digits of other escapes in upper case
-before it compares. The \code{"gemini"} reader doesn't do that yet: for
-\verb{Disallow: /page} it allows \verb{/p\%61ge}, which Gemini refuses.
-\item ClaudeBot, GPTBot and OAI-SearchBot: not known. Our server logs have too few
-such requests. Under \code{"claude"} or \code{"chatgpt"} they get the URL steps of
-Claude-User or ChatGPT-User, which is an assumption.
+to 2 January 2027. The section before this one says what each reader does,
+and what was not measured.
+\item ClaudeBot, GPTBot and OAI-SearchBot: not known. Our server logs have too
+few such requests. Under \code{"claude"} or \code{"chatgpt"} they get the URL steps
+of Claude-User or ChatGPT-User, which is an assumption.
 \item The vendors' own apps: not tested for this.
 }
 }
