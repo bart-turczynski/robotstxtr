@@ -142,7 +142,8 @@ be about one line, as where crawlers stacked on one group each lose other
 \code{*} rules; the message then gives both numbers. Ten rows or fewer stay
 as they are. A code with two severities, such as \code{user_agent_cut}, is
 counted separately for each. Summarizing these rows preserves
-\code{validation_status}. A row with no \code{line} is never summarized.
+\code{validation_status}, except on an HTML body (see "HTML bodies" below). A row
+with no \code{line} is never summarized.
 
 \code{per_line = TRUE} gives every row. Use it to count the rows of a code or
 to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and

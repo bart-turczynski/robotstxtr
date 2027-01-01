@@ -1744,7 +1744,7 @@ test_that("every check says how it knows for whom its rows hold", {
     "named_group_not_obeyed", "wildcard_group_not_obeyed",
     "agent_family_partial", "query_slash_encoded",
     "rule_query_parameter_position", "rule_query_crawl_not_index",
-    "rule_star_led_pattern"
+    "rule_star_led_pattern", "cloudflare_managed_text"
   )
   expect_setequal(unlist(lapply(validation_checks, `[[`, "codes")),
                   c(step, table, every_matcher, none))

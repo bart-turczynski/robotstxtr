@@ -68,7 +68,8 @@ validation_unsupported <- c(
 #' `*` rules; the message then gives both numbers. Ten rows or fewer stay
 #' as they are. A code with two severities, such as `user_agent_cut`, is
 #' counted separately for each. Summarizing these rows preserves
-#' `validation_status`. A row with no `line` is never summarized.
+#' `validation_status`, except on an HTML body (see "HTML bodies" below). A row
+#' with no `line` is never summarized.
 #'
 #' `per_line = TRUE` gives every row. Use it to count the rows of a code or
 #' to read each finding's own message. `diagnostic_count`, `warning_count` and
