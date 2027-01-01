@@ -647,7 +647,8 @@ test_that("an AI reader is not named for a rule its URL steps miss (#277)", {
     c("/a%2Bb", "/a%2Bb", "/a+b"),
     c("/a%2Eb", "/a%2Eb"),
     c("/a$", "/a"),
-    c("/q?a+b", "/q?a+b", "/q?a+b=")
+    # Claude drops a parameter without a value (#251).
+    c("/q?a+b", "/q?a+b", "/q?a+b=", "/q?a+b=1")
   )
   for (type in c("Disallow:", "Allow:")) {
     for (case in c(missed, met)) {
