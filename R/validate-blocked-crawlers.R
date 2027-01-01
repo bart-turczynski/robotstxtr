@@ -171,12 +171,20 @@ ai_answer_crawlers <- list(
 # ai_answers_blocked_training_open: one finding for each company
 # whose fetcher the file keeps out of the whole site while its training crawler
 # may fetch pages, on the line that blocks. `claude_user`: whether Claude-User
-# reads the file as Google does (run_group_rule_checks()). NULL for none.
+# reads the file as Google does (run_group_rule_checks()). No finding where the
+# fetcher's group is found by a name with other text (ai_names_unsure()): the
+# user_agent_cut row says that its reading is unknown (#288). NULL for none.
 ai_answers_blocked_diagnostics <- function(doc, claude_user = TRUE) {
   rows <- lapply(ai_answer_crawlers, function(company) {
     reads <- ai_fetcher_readers[
       ai_fetcher_readers$key == ascii_lower(company$fetcher), ]
     if (reads$reader == "claude" && !claude_user) {
+      return(NULL)
+    }
+    agents <- doc$groups$agents
+    named <- !agents$global & agents$key == reads$group
+    if (ai_names_unsure(doc, if (any(named)) named else
+      agents$global & reads$star)) {
       return(NULL)
     }
     rules <- google_crawler_rules(doc$groups, reads$group, reads$star)
@@ -205,6 +213,16 @@ ai_answers_blocked_diagnostics <- function(doc, claude_user = TRUE) {
   found[order(found$line), , drop = FALSE]
 }
 
+# Whether one of the User-agent lines `at` (over the agents) holds more than the
+# name that Google's parser takes from it: `Claude-User/1.0`, `* foo`. How an AI
+# company's crawler reads such a line is unknown. The parser's line limit can
+# hide the other text, so a line over it counts too.
+ai_names_unsure <- function(doc, at) {
+  agents <- doc$groups$agents[at, , drop = FALSE]
+  any(agents$cut | (agents$global & agents$name != "*")) ||
+    any(lengths(doc$raw_lines[agents$line]) > google_body_line_bytes)
+}
+
 # ClaudeBot has been seen to stop at a Crawl-delay between User-agent lines
 # (design/ai-reader-validation-rules.md, R3). Don't rely on a group joined
 # across one. Compare the number of delays before the selected name and
@@ -220,14 +238,14 @@ ai_training_split <- function(doc, own) {
         findInterval(last[agents$group[selected]], delay))
 }
 
-# Check the name as written too: the parser's line limit can hide a version
-# suffix. A group of an older name that ClaudeBot may obey must not block it.
+# Whether the training crawler of `company` may fetch pages, and is surely given
+# the rules that say so. A group of an older name that ClaudeBot may obey must
+# not block it.
 ai_training_open <- function(doc, company) {
   agents <- doc$groups$agents
   key <- ascii_lower(company$training)
   own <- agents$key == key
-  if (any(agents$cut[own]) ||
-      any(lengths(doc$raw_lines[agents$line[own]]) > google_body_line_bytes)) {
+  if (ai_names_unsure(doc, own)) {
     return(FALSE)
   }
   if (company$training == "ClaudeBot" && ai_training_split(doc, own)) {

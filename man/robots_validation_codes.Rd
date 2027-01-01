@@ -779,9 +779,12 @@ also prevents a finding because Claude drops a final slash and can
 open \code{/robots.txt/}. Google's matcher must let the training
 crawler fetch the home page and two sample paths at different depths
 both in the original file and without path-specific Allows.
-No finding if the training crawler's name has a suffix or its
-User-agent line exceeds 16,663 bytes. For Anthropic there is also no
-finding if the body is not valid UTF-8, if a group naming
+No finding if a User-agent line that names one of the two crawlers, or
+\code{OAI-SearchBot}, holds more than the name, as in
+\code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler reads
+such a line is unknown. Where \code{Claude-User} follows
+\code{User-agent: *}, that line counts too. For Anthropic there is also
+no finding if the body is not valid UTF-8, if a group naming
 \code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
 or if a Crawl-delay separates the User-agent line ClaudeBot follows
 from a later name in the same group. One row per
