@@ -72,9 +72,10 @@ validation_log <- function(raw_lines) {
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
 # `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
 # `over_window` (the stored body is longer than Google's window),
-# `claude_refuses` (it is longer than Claude's fetcher takes), `budget` and
-# `own`, the crawlers with a reader of their own (own_readers(), within
-# `budget`).
+# `claude_refuses` (it is longer than Claude's fetcher takes), `marked`, the
+# lines around the text marked as Cloudflare's (cloudflare_block(); the groups it
+# names are `groups$marked`), `budget` and `own`, the crawlers with a reader of
+# their own (own_readers(), within `budget`).
 validation_document <- function(bytes, stored_bytes, body_truncated,
                                 budget = NULL) {
   reading <- google_body_reading(bytes, all = TRUE)
@@ -84,6 +85,10 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
   has_bom <- length(bytes) >= 3L && identical(bytes[1:3], utf8_bom)
   groups <- hidden_directive_groups(
     validation_groups(reading, raw_lines, views), hidden, reading$lines$inside
+  )
+  marked <- cloudflare_block(raw_lines)
+  groups$marked <- unique(
+    groups$agents$group[cloudflare_holds(marked, groups$agents$line)]
   )
   doc <- list(
     bytes = bytes, stored_bytes = stored_bytes, raw_lines = raw_lines,
@@ -103,7 +108,7 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
     over_window = length(stored_bytes) > google_body_limit(),
     claude_refuses = file_over_size(length(stored_bytes), body_truncated,
                                     claude_refusal_limit_v1()),
-    budget = budget
+    marked = marked, budget = budget
   )
   doc$own <- own_readers(doc, budget)
   doc
@@ -444,13 +449,14 @@ validation_repeats <- function(doc, tied, escape_twin, is_prefix, unread) {
     ]
   }
   idle_rules_kept(list(tied = tied, duplicates = duplicates), groups, views,
-                  which(is_prefix))
+                  which(is_prefix), doc$marked)
 }
 
 # The rows `found` of validation_repeats(), each with what it adds where
 # deleting the rules they call idle would join two groups (#131). A repeat only
-# through a cut is idle for Google alone, so nobody is told to delete it.
-idle_rules_kept <- function(found, groups, views, prefix_lines) {
+# through a cut is idle for Google alone, so nobody is told to delete it, and
+# nobody is told to change a line between the markers `marked`.
+idle_rules_kept <- function(found, groups, views, prefix_lines, marked) {
   tied <- vapply(found$tied, `[[`, integer(1L), "line")
   repeats <- which(!found$duplicates$cut_only)
   at <- c(tied, found$duplicates$line[repeats])
@@ -458,6 +464,7 @@ idle_rules_kept <- function(found, groups, views, prefix_lines) {
     return(found)
   }
   note <- idle_rule_keep_note(groups, views, at, prefix_lines)
+  note[cloudflare_holds(marked, at)] <- ""
   found$tied <- Map(function(row, note) {
     row$message <- paste0(row$message, note)
     row
@@ -696,7 +703,13 @@ report_prefix_key <- function(loop, at) {
   if (!is.null(effect)) {
     loop$log$add(
       at$line, effect$severity, effect$code, at$action,
-      prefix_rule_effect_message(prefix_key$shown, at$value, effect, key_note)
+      paste0(
+        prefix_rule_effect_message(prefix_key$shown, at$value, effect,
+                                   key_note),
+        if (any(cloudflare_holds(loop$doc$marked, effect$allow))) {
+          sprintf(" Line %d is in text marked as Cloudflare's.", effect$allow)
+        }
+      )
     )
     return(invisible())
   }

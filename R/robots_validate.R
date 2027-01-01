@@ -907,7 +907,11 @@ NULL
 #'     the later group's first line naming it; the message lists the earlier
 #'     lines. A warning where one of the groups has an Allow and another a
 #'     Disallow with the same pattern, and the Disallow still binds another
-#'     crawler: the Allow wins, and the message says for whom. A name on
+#'     crawler: the Allow wins, and the message says for whom. Where one of
+#'     the groups stands in text marked as Cloudflare's (between its lines
+#'     \code{# BEGIN Cloudflare Managed content} and
+#'     \code{# END Cloudflare Managed Content}), the message says so and does
+#'     not say to put the groups together. A name on
 #'     line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 #'     read that line as User-agent.}
 #'   \item{\code{user_agent_duplicate_in_group} (info)}{
@@ -941,7 +945,11 @@ NULL
 #'   \item{\code{disallow_tied_by_allow} (warning)}{
 #'     A Disallow never takes effect: an Allow with the identical pattern
 #'     applies to the same crawlers and wins the tie. Anchored on the
-#'     Disallow line; the message names the Allow line. Not reported for a
+#'     Disallow line; the message names the Allow line. Where one of the two
+#'     stands in text marked as Cloudflare's, as for
+#'     \code{user_agent_repeated_group}, the message says so and, where the
+#'     \code{Allow: /} there cancels the site's own \code{Disallow: /}, what
+#'     to write instead. Not reported for a
 #'     line with an \code{accepted_directive_prefix_canceled} or
 #'     \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 #'     work, shared with \code{duplicate_rule}, patterns get no row and
@@ -5866,8 +5874,9 @@ ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
            agents, search_groups, all_agents$group[all_agents$global],
            same_group_rules(groups$rules, user_groups, search_groups),
            function(n) {
-             chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
-                                 line_bytes)
+             !any(user_groups %in% groups$marked) &&
+               chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
+                                   line_bytes)
            }
          )),
     list(wildcard_group_row(groups, agents, views,
@@ -7373,12 +7382,15 @@ joined_run_ends_before <- function(line, lines) {
 # them together on Google alone: Yandex counts as one that does not merge them,
 # the row names a Bing crawler, and an AI fetcher gets no row. `ties`: a
 # function of the rows, the lines that name a crawler for each engine and the
-# names, giving repeated_tie_sentences().
+# names, giving repeated_tie_sentences(). Where one of the groups stands between
+# the markers `marked` (cloudflare_block()), the row says so and doesn't say to
+# put the groups together (#279).
 repeated_group_diagnostics <- function(groups, skip = integer(),
                                        owned = integer(), cap = 5L,
                                        claude_user = TRUE, has_bom = FALSE,
                                        bing_follows = NULL, views = NULL,
-                                       own = NULL, ties = NULL) {
+                                       own = NULL, ties = NULL,
+                                       marked = NULL) {
   agents <- groups$agents
   if (has_bom) {
     agents <- agents[agents$line != 1L, , drop = FALSE]
@@ -7472,6 +7484,11 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
   others_from <- lapply(by_id, function(rows) {
     match(TRUE, named[rows] != named[[rows[[1L]]]])
   })
+  # The rank of a token's first group in the marked text.
+  in_marked <- cloudflare_holds(marked, line)
+  marked_from <- if (any(in_marked)) {
+    lapply(by_id, function(rows) match(TRUE, in_marked[rows]))
+  }
   message <- vapply(row, function(k) {
     i <- later[[k]]
     n <- rank[[i]] - 1L
@@ -7483,7 +7500,10 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
       if (!is.null(bing)) bing_crawler_labels[[bing]],
       claude_user,
       isTRUE(rank[[i]] >= others_from[[id[[i]]]]),
-      said[[k]]
+      said[[k]],
+      if (isTRUE(rank[[i]] >= marked_from[[id[[i]]]])) {
+        line[[by_id[[id[[i]]]][[marked_from[[id[[i]]]]]]]]
+      }
     )
   }, "")
   check_rows("user_agent_repeated_group", line[later[row]], message,
@@ -7507,10 +7527,11 @@ bing_crawler_of_ids <- function(groups, agents, id) {
 # the `n` lines naming it in earlier groups. `splits`: per engine but Google,
 # whether it does not merge these groups. `bing_apart`: the Bing crawler that
 # does not follow every one of them, or NULL. `tie`: repeated_tie_sentences(),
-# or "".
+# or "". `marked`: the first of these lines in text marked as Cloudflare's, or
+# NULL.
 repeated_group_message <- function(token, at, crawler, shown, n, splits,
                                    bing_apart, claude_user, shared,
-                                   tie = "") {
+                                   tie = "", marked = NULL) {
   several <- n > 1L
   limited <- any(splits)
   merge <- if (limited) {
@@ -7520,7 +7541,9 @@ repeated_group_message <- function(token, at, crawler, shown, n, splits,
     paste("Google, Bing and Yandex merge every group that names the same",
           "crawler")
   }
-  advice <- if (limited) {
+  advice <- if (!is.null(marked)) {
+    cloudflare_group_note(marked)
+  } else if (limited) {
     engine_groups_note
   } else if (shared) {
     # One group can change the rules of the others (#135).
@@ -8002,7 +8025,8 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
                                        !rules$empty & !flags$root],
                          max(agents$group)) > 0L,
     # Every Disallow of every path, `/*$` too: one left in place still blocks.
-    block_lines = per_group(rules$line[blocks], rules$group[blocks])
+    block_lines = per_group(rules$line[blocks], rules$group[blocks]),
+    marked = groups$marked
   )
   pair <- pair[pair$id %in% hit, , drop = FALSE]
   first_root <- rules$line[flags$root][match(pair$group,
@@ -8145,7 +8169,8 @@ empty_disallow_change <- function(lines, shared, every, to, global_only,
 # `names`, whose first full block is `rule`, a row of the rules. `groups_of`
 # holds each one's groups; `known` the lookups by group; `on` what Bing and
 # Yandex do for all of them, and whether an Allow opens some paths for one of
-# them (`opened`).
+# them (`opened`). A block in text marked as Cloudflare's (#279) is left as it
+# is: an `Allow: /` in place of the empty `Disallow:` lets the crawlers in.
 empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
                                    cap) {
   global_only <- identical(names, "*")
@@ -8177,6 +8202,9 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
     empty_disallow_reach(empties, if (global_only) "the same crawlers" else
       crawlers)
   }
+  marked <- with_block %in% known$marked
+  beaten <- any(marked) && identical(blocks, lines_in(known$root_lines, gs))
+  fixed <- any(with_empty %in% known$marked) || (any(marked) && !beaten)
   advice <- function(lines, lg, every, to) {
     shared <- !all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)
     empty_disallow_change(lines, shared, every, to, global_only, several)
@@ -8184,13 +8212,21 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
                            on, any(known$longer_in[gs])),
+    if (any(marked)) {
+      sprintf(" Line %d is in text marked as Cloudflare's.",
+              lines_in(known$block_lines, with_block[marked])[[1L]])
+    },
     # A changed line does the same for every reader only in the same groups.
-    if (on$bing && on$yandex && on$alike) {
+    if (on$bing && on$yandex && on$alike && !fixed) {
       sprintf(
         " If %s meant to be let in, %s; if %s meant to be kept out%s, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
-        advice(blocks, with_block, "rule that blocks every path",
-               "an empty `Disallow:`"),
+        if (beaten) {
+          advice(empties, with_empty, "empty `Disallow:`", "`Allow: /`")
+        } else {
+          advice(blocks, with_block, "rule that blocks every path",
+                 "an empty `Disallow:`")
+        },
         if (several) "they are" else "it is",
         if (on$opened) " of all other paths" else "",
         advice(empties, with_empty, "empty `Disallow:`", "`Disallow: /`")

@@ -524,6 +524,25 @@ adv_merge_groups <- function(message, line, file) {
   ))
 }
 
+# "To block these crawlers, write `Disallow: /*` on line 33: ... it wins in the
+# package's Google and Bing matchers, but not in its Yandex matcher."
+adv_block_again <- function(message, file) {
+  said <- adv_capture("To block [^,]*, write `([^`]*)` on line ([0-9]+):",
+                      message)
+  if (is.null(said)) {
+    return(list())
+  }
+  at <- as.integer(said[[2L]])
+  list(adv_case("block again", adv_replace(at, said[[1L]]),
+                function(crawlers, before, after) {
+    who <- adv_follow(before, at, crawlers)
+    sure <- who & crawlers$reader %in% c("google", "bing")
+    adv_goal(shut = who, must = lapply(c("/", "/advneutral"), function(path) {
+      list(who = sure, path = path, allowed = FALSE)
+    }))
+  }))
+}
+
 # "Repeat these Disallows and the Allow on line 3 in it", or "in the group at
 # line 4": the `*` rules on those lines, after the group's last rule.
 adv_repeat_star <- function(message, line, file) {
@@ -614,8 +633,15 @@ adv_reopened <- function(message, line, file) {
 # the cases (adv_case()) of its advice: list() where it gives none.
 adv_cases <- list(
   # The line never decides anything, so a reader may take it out, unless the
-  # row says to keep it.
+  # row says to keep it or it stands in text marked as Cloudflare's.
   disallow_tied_by_allow = function(message, line, file) {
+    if (grepl("(The Disallow is|Both lines are) in text marked", message)) {
+      return(list())
+    }
+    again <- adv_block_again(message, file)
+    if (length(again) > 0L) {
+      return(again)
+    }
     if (grepl("Keep the line", message, fixed = TRUE)) {
       return(list(adv_case("empty Allow in its place",
                            adv_replace(line, "Allow:"))))
@@ -813,7 +839,9 @@ adv_cases <- list(
                     adv_agent_goal(text)))
   },
   user_agent_groups_same_rules = adv_one_group,
-  user_agent_repeated_group = adv_merge_groups,
+  user_agent_repeated_group = function(message, line, file) {
+    c(adv_merge_groups(message, line, file), adv_block_again(message, file))
+  },
   user_agent_joined_across_blank = adv_joined,
   user_agent_joined_across_directive = adv_joined,
   byte_order_mark = function(message, line, file) {
@@ -887,7 +915,8 @@ adv_empty_disallow <- function(message, line, file) {
         }
       ))
     })
-  }, said, c("Disallow:", "Disallow: /"), c(TRUE, FALSE),
+  }, said, c(if (grepl("`Allow: /`", said[[1L]], fixed = TRUE)) "Allow: /" else
+    "Disallow:", "Disallow: /"), c(TRUE, FALSE),
   USE.NAMES = FALSE)
 }
 

@@ -182,6 +182,8 @@
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
+* Rows on groups and rules that meet say when one is in text marked as Cloudflare's, and what to change instead (#279).
+
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
 
 * The validator says which readers recognize a rule or `User-agent` line with a misspelled name or a missing colon (#259).
