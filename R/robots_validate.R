@@ -10174,7 +10174,8 @@ tied_disallow_diagnostics <- function(groups, readings = no_readings(groups),
   value <- disallows$value[owner]
   message <- sprintf(
     paste0(
-      "Disallow never takes effect: the Allow on line %d has the ",
+      if (isTRUE(groups$bing_bare)) "The Allow on line %d has the " else
+        "Disallow never takes effect: the Allow on line %d has the ",
       "identical pattern, and Allow wins ties (RFC 9309 section 2.2.2)."
     ),
     hit
@@ -18383,7 +18384,7 @@ validation_prefix_key_sentence <- function(note) {
 # Content-Signal stance (no operator documents the directive) and the
 # pointer to a separate training group (ROBO-xekipkgh).
 validation_prefix_key_message <- function(key, type, note = NULL,
-                                          state = NULL) {
+                                          state = NULL, bare = FALSE) {
   name <- switch(type, disallow = "Disallow", allow = "Allow",
                  "user-agent" = "User-agent")
   what <- switch(type, disallow = "a Disallow rule", allow = "an Allow rule",
@@ -18396,17 +18397,18 @@ validation_prefix_key_message <- function(key, type, note = NULL,
     "Bing and Yandex may read this line differently."
   )
   if (identical(type, "disallow")) {
-    message <- paste(message, prefix_key_training_note(key))
+    message <- paste(message, prefix_key_training_note(key, bare))
   }
   message
 }
 
-prefix_key_training_note <- function(key) {
+prefix_key_training_note <- function(key, bare = FALSE) {
   paste0(
     "No crawler operator documents a `", key, "` directive. ",
     "For an AI-training opt-out, use a separate ",
     "`User-agent: __usage_ai-training` group, not stacked under another ",
-    "User-agent line."
+    "User-agent line.",
+    if (isTRUE(bare)) paste0(" ", bing_bare_note)
   )
 }
 

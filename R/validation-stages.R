@@ -732,7 +732,8 @@ report_prefix_key <- function(loop, at) {
   }
   loop$log$add(
     at$line, "warning", "accepted_directive_prefix", at$action,
-    validation_prefix_key_message(prefix_key$shown, at$type, key_note, state)
+    validation_prefix_key_message(prefix_key$shown, at$type, key_note, state,
+                                  loop$doc$groups$bing_bare)
   )
 }
 
@@ -750,7 +751,8 @@ report_other_directive <- function(loop, at) {
       "no crawler operator documents honoring it; for an ",
       "AI-training preference use a separate ",
       "`User-agent: __usage_ai-training` group, not stacked ",
-      "under another User-agent line."
+      "under another User-agent line.",
+      if (isTRUE(loop$doc$groups$bing_bare)) paste0(" ", bing_bare_note)
     ))
   } else if (identical(at$action, "license")) {
     k <- loop$rsl_row[[at$line]]

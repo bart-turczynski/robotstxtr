@@ -92,6 +92,98 @@ test_that("a file only Bing's crawlers group apart is said to be that", {
   expect_no_match(row$message, "field name", fixed = TRUE)
 })
 
+test_that("AI-training notes carry the Bing caution when a bare line applies", {
+  cs <- c("User-agent: *", "Disallow: /a", "Content-Signal: ai-train=no",
+          "User-agent:", "Disallow: /private")
+  expect_identical(ba_decision(cs), "disallow")
+  expect_identical(
+    ba_decision(replace(cs, 3L, "User-agent: __usage_ai-training")), "allow"
+  )
+  row <- ba_rows(cs, 3L)
+  expect_identical(row$code, "content_signal_directive")
+  expect_match(row$message, ba_note, fixed = TRUE)
+
+  prefix <- c("User-agent: *", "Disallow: /a", "DisallowAITraining: no",
+              "User-agent:", "Disallow: /private")
+  row <- ba_rows(prefix, 3L)
+  row <- row[row$code == "accepted_directive_prefix", ]
+  expect_identical(nrow(row), 1L)
+  expect_match(row$message, ba_note, fixed = TRUE)
+
+  # A prefix-state row already has the caution once.
+  state <- c("User-agent: *", "Disallow: /a", "DisallowAITraining: /a",
+             "User-agent:", "Disallow: /private")
+  row <- ba_rows(state, 3L)
+  row <- row[row$code == "accepted_directive_prefix_redundant", ]
+  expect_length(gregexpr(ba_note, row$message, fixed = TRUE)[[1L]], 1L)
+
+  # Without a bare User-agent line the text stays unchanged.
+  cs_plain <- paste0(
+    "Content-Signal comes from an expired Internet-Draft and ",
+    "no crawler operator documents honoring it; for an ",
+    "AI-training preference use a separate ",
+    "`User-agent: __usage_ai-training` group, not stacked ",
+    "under another User-agent line."
+  )
+  expect_identical(ba_rows(cs[-4L], 3L)$message, cs_plain)
+  expect_identical(ba_rows(replace(cs, 4L, "User-agent: "), 3L)$message,
+                   cs_plain)
+  row <- ba_rows(prefix[-4L], 3L)
+  row <- row[row$code == "accepted_directive_prefix", ]
+  expect_identical(
+    row$message,
+    paste(
+      "Google reads key `DisallowAITraining` as Disallow (prefix match), so",
+      "for Google this line is a Disallow rule; RFC 9309 defines no such",
+      "record. Its value does not start with `/` or `*`, so it matches no",
+      "path. Bing and Yandex may read this line differently. No crawler",
+      "operator documents a `DisallowAITraining` directive. For an AI-training",
+      "opt-out, use a separate `User-agent: __usage_ai-training` group, not",
+      "stacked under another User-agent line."
+    )
+  )
+})
+
+test_that("a tied Disallow with a bare line uses neutral wording", {
+  lines <- c("User-agent: *", "Allow: /a", "Crawl-delay: 5", "Disallow: /a",
+             "User-agent:", "Disallow: /private")
+  expect_identical(ba_decision(lines), "allow")
+  expect_identical(ba_decision(lines[-4L]), "disallow")
+  row <- ba_rows(lines, 4L)
+  expect_identical(row$code, "disallow_tied_by_allow")
+  expect_no_match(row$message, "never takes effect", fixed = TRUE)
+  expect_match(row$message, ba_note, fixed = TRUE)
+  expect_identical(
+    row$message,
+    paste(
+      "The Allow on line 2 has the identical pattern, and Allow wins ties",
+      "(RFC 9309 section 2.2.2).", ba_note
+    )
+  )
+
+  # Without a bare User-agent line the text stays unchanged.
+  tied_plain <- paste(
+    "Disallow never takes effect: the Allow on line 2 has the identical",
+    "pattern, and Allow wins ties (RFC 9309 section 2.2.2)."
+  )
+  expect_identical(ba_rows(lines[-5L], 4L)$message, tied_plain)
+  expect_identical(ba_rows(replace(lines, 5L, "User-agent: "), 4L)$message,
+                   tied_plain)
+  root <- c("User-agent: *", "Allow: /", "Crawl-delay: 5", "Disallow: /",
+            "User-agent:", "Disallow: /private")
+  expect_no_match(ba_rows(root, 4L)$message, "never takes effect",
+                  fixed = TRUE)
+  expect_match(ba_rows(root, 4L)$message, ba_note, fixed = TRUE)
+  expect_identical(
+    ba_rows(root[-5L], 4L)$message,
+    paste(
+      "Disallow never takes effect: the Allow on line 2 has the identical",
+      "pattern, and Allow wins ties (RFC 9309 section 2.2.2).",
+      "With Allow: / this Disallow: / blocks nothing."
+    )
+  )
+})
+
 test_that("the bare lines are those at which the matcher ends a group", {
   # For each line above and each empty line: does /b stay in the group?
   above <- c("Disallow: /a", "Disallow:", "Allow: /a", "AllowAITraining: /a",
