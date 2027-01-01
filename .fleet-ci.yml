@@ -162,6 +162,7 @@ gate_locale_tests:
   - tests/testthat/test-validator-own-readers.R
   - tests/testthat/test-validator-plain-rules.R
   - tests/testthat/test-validator-prefix-state.R
+  - tests/testthat/test-validator-several-names.R
   - tests/testthat/test-validator-text-claims.R
   - tests/testthat/test-yandex-unicode-warning.R
 

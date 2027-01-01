@@ -188,6 +188,8 @@
 
 * The validator says what to write when one rule lists several paths, names who reads `Crawl-delay`, `Clean-param` and `Host`, and warns less about lines that do no harm (#267).
 
+* The validator warns about a `User-agent` line that lists several crawlers, such as `GPTBot, CCBot`, and then leaves out rows that go by its names (#267).
+
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
