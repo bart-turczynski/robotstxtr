@@ -2,8 +2,9 @@
 #'
 #' A key is the address of the robots.txt file that covers a URL: its scheme,
 #' host and port, then `/robots.txt`. URLs with the same key share one file, so
-#' [robots_fetch()] and the functions that fetch ask for it once per call. This
-#' function makes no request.
+#' [robots_fetch()] and the other functions that fetch ask for it once per call;
+#' only [robots_compare_fetches()] repeats requests. This function makes no
+#' request.
 #'
 #' @param url Character vector of input URLs.
 #' @return An unnamed character vector in input order. Invalid inputs have

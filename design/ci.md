@@ -137,7 +137,7 @@ missing credential is an error.
 
 ## Runner
 
-Every job but `x-macos` runs on robotstxtr's own project runner, a
+Every job but `x-macos` and `t2-sanitizers` runs on robotstxtr's own project runner, a
 self-hosted Docker runner on one Mac (`mac-docker`, rseo
 `design/adr/0003-fleet-ci-runs-on-self-hosted-runners.md`).
 The template's jobs carry no `tags:`, and that runner also runs untagged
@@ -235,7 +235,7 @@ them (ROBO-vtckabwd).
 Dropping the timing tests is a recorded decision
 ([test-refactor-spec.md](test-refactor-spec.md), "Retire outright at
 cutover"). What is left is `test-adversarial-limits.R`'s time limits on
-hostile inputs, which run everywhere and stop a runaway, so no job catches a
+hostile inputs, which run wherever `NOT_CRAN` is set and stop a runaway, so no job catches a
 check that merely becomes slower.
 
 ## macOS

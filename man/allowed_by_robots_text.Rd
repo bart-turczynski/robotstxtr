@@ -77,11 +77,13 @@ AI-training policy token \verb{__usage_ai-training}, which \code{*} never covers
 (an Internet-Draft, draft-kelley-aipref-training-preference-signal-00).
 
 A \code{user_agent} that is not an RFC 9309 \code{identifier} (ASCII
-letters, \verb{_} and \code{-}), such as \code{"Googlebot/2.1"} or a full HTTP
-\code{User-Agent} string, is matched as given and can never equal a file's
+letters, \verb{_} and \code{-}), such as \code{"Googlebot/2.1"}, \code{"MJ12bot"} or a full
+HTTP \code{User-Agent} string, is matched as given and can never equal a file's
 cut \code{User-agent} value, so it silently reads \verb{User-agent: *};
 \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuse such a
-token on every backend instead.
+token on every backend instead. A digit in a plain name is enough: Google's
+parser reads the line \code{User-agent: MJ12bot} as \code{MJ}, so \code{"MJ12bot"} doesn't
+find that group and gets the \code{*} rules.
 
 \verb{Disallow: /*} beats \verb{Allow: /} here, because Google's open-source matcher
 counts the trailing \code{*} in the length of the rule. Google's page on

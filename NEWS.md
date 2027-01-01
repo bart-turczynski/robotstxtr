@@ -204,7 +204,7 @@
 
 * A check that would take too long on a large file stops and says so (`rule_check_stopped`).
 
-* The validator checks more and so takes longer: about a second for some files of a few kilobytes.
+* The validator runs more checks than in 0.3.1. A file of a few kilobytes can take several tenths of a second to check (#270).
 
 ## Documentation
 
