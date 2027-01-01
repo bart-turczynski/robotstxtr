@@ -1309,10 +1309,10 @@ NULL
 #'     five redirects to this file. Google stops after five and reads the
 #'     site as having no robots.txt; \code{message} says what is known of
 #'     Yandex and Bing.}
-#'   \item{\code{redirect_other_path} (info)}{
+#'   \item{\code{redirect_other_path} (info or warning)}{
 #'     The fetch redirected to another path on the same host, such as the
 #'     home page; a warning when the page reached is HTML.}
-#'   \item{\code{redirect_same_site} (info)}{
+#'   \item{\code{redirect_same_site} (info or warning)}{
 #'     The fetch redirected to another host of the same registrable domain,
 #'     such as \code{www} and the bare domain; a warning when the page
 #'     reached is HTML.}

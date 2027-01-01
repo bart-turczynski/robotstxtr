@@ -138,7 +138,7 @@
 
 * `as_legacy_robots_decisions_v1()` also takes a result that robotstxtr 0.3.1 saved (#146).
 
-* `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`; `"*"` is still an error there. It has two new columns, new values of `group_selection`, and `token_policy` is `recorded_profiles`.
+* `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`; `"*"` is still an error there. It has two new columns and new values of `group_selection`. `token_policy` is now `recorded_profiles` there.
 
 * The contract's schema revision is `2027-01-01.1`; it was `2026-08-25.1`.
 

@@ -58,6 +58,9 @@ crawl_delay_row <- function(value, who) {
             who$unknown)
   } else if (refused) {
     paste0(ignored, ".")
+  } else if (who$lost) {
+    sprintf(paste0("%s. Its group names Bingbot, but Bing's matcher doesn't ",
+                   "read the line as part of that group."), ignored)
   } else if (who$star) {
     sprintf(paste0("%s. Under `User-agent: *` it is for the other crawlers ",
                    "that read it%s."), ignored,
@@ -84,11 +87,12 @@ crawl_delay_row <- function(value, who) {
 
 # A function that gives, for a line, what the User-agent lines of its group
 # before it say of a `Crawl-delay` there: `reads`, the crawlers named that
-# follow it; `unknown`, the first name of a crawler of which that is not known,
-# NA for none; `star`, whether one is `*`; `none`, whether there is no such
-# line. `groups` are validation_groups()'. Bingbot goes by the groups that
-# Bing's matcher reads, which a line such as `Host:` can end. Each group is
-# looked through once.
+# follow it; `lost`, whether one names Bingbot in Google's reading of the file
+# and not in Bing's; `unknown`, the first name of a crawler of which that is
+# not known, NA for none; `star`, whether one is `*`; `none`, whether there is
+# no such line. `groups` are validation_groups()'. Bingbot goes by the groups
+# that Bing's matcher reads, which a line such as `Host:` can end. Each group
+# is looked through once.
 crawl_delay_names <- function(groups) {
   agents <- groups$agents
   # A version after the name is no part of it. Bytes outside ASCII name no
@@ -110,6 +114,7 @@ crawl_delay_names <- function(groups) {
   others <- setdiff(names(crawl_delay_readers), "bingbot")
   reads <- lapply(others, function(x) first(key == x))
   bing <- bing_group_ids(groups)
+  written <- first(key == "bingbot")
   bingbot <- agents$line[key == "bingbot"]
   bingbot <- bingbot[match(seq_len(max(bing, 0L)), bing[bingbot])]
   count <- cumsum(tabulate(agents$line, length(bing)))
@@ -117,16 +122,17 @@ crawl_delay_names <- function(groups) {
   function(line) {
     i <- count[[line]]
     if (i == 0L) {
-      return(list(reads = character(), unknown = NA_character_, star = FALSE,
-                  none = TRUE))
+      return(list(reads = character(), lost = FALSE, unknown = NA_character_,
+                  star = FALSE, none = TRUE))
     }
     named <- vapply(reads, before, NA, i)
     bingbot_line <- if (bing[[line]] > 0L) bingbot[[bing[[line]]]] else NA
+    bound <- !is.na(bingbot_line) && bingbot_line < line
     list(
       reads = c(
-        if (!is.na(bingbot_line) && bingbot_line < line) "Bingbot",
-        unname(crawl_delay_readers[others[named]])
+        if (bound) "Bingbot", unname(crawl_delay_readers[others[named]])
       ),
+      lost = before(written, i) && !bound,
       unknown = if (before(unknown, i)) {
         ai_training_name(agents$name[[unknown[[i]]]])
       } else {
