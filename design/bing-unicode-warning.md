@@ -97,8 +97,13 @@ records of the same names agree. Each form matches only its own spelling,
 so the message advises adding the upper-case escaped form and keeping the
 raw one, naming the first character's escape. Where the rule's group and
 directive already hold that escaped form, it says so and advises keeping
-both. If the value shows signs of stray text, the warning instead asks
-the reader to check the intended URL. It still reports an escaped twin.
+both. That form counts in either hex case: those records vary the case of the
+URL's escapes, and a lower-case escape in a rule matched the upper-case URL in
+Bing's tester (the `percent-hexcase-indifferent` cells behind the
+[2026-12-05 amendment](robotstxtbing-v2-spec.md) of section 10), so the
+package's Bing matcher upper-cases the escapes of a rule. If the value shows
+signs of stray text, the warning instead asks the reader to check the intended
+URL. It still reports an escaped twin.
 The check uses the Unicode advisories' replacement and invisible character
 sets, the trailing character check and the two-sequence mojibake threshold
 on the full value, including characters beyond the ten listed.
