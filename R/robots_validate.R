@@ -2008,15 +2008,15 @@ NULL
 #' start with `/` or `*`. It looks in the path for `\.`, a range in brackets
 #' such as `[0-9]` or `[a-z]`, a choice such as `(a|b)`, or `.*` after a
 #' folder name and slash as in `/search/.*`. It skips that last case if the
-#' group also has `/.*` or `/*/.*`, which can target names that start with a
-#' dot. It skips `/index.*`, `filter[price]=`, parentheses in ordinary names
+#' file also has a rule such as `/.*` or `/*/.*`, which can target names that
+#' start with a dot. It skips `/index.*`, `filter[price]=`, parentheses in ordinary names
 #' and paths written with backslashes.
 #'
 #' The check builds an example URL path, picking one alternative or a member
 #' of a range and replacing `.*` with `x`. It tries the rule on its own with
 #' the package's Google, Bing, Yandex and RFC 9309 matchers. A warning means
 #' all four missed the example. It gives the plain form only when the meaning
-#' is clear and all four match that form to the example. For instance,
+#' is clear and all four match that form, on its own, to the example. For instance,
 #' `/.*\.pdf$` becomes `/*.pdf$`, which really does match `/x.pdf`. A range,
 #' a choice or `+` gets no suggested replacement.
 #'

@@ -1890,15 +1890,15 @@ name a crawler. It reads patterns of up to 500 printable ASCII bytes that
 start with \code{/} or \code{*}. It looks in the path for \verb{\\.}, a range in brackets
 such as \verb{[0-9]} or \verb{[a-z]}, a choice such as \code{(a|b)}, or \verb{.*} after a
 folder name and slash as in \verb{/search/.*}. It skips that last case if the
-group also has \verb{/.*} or \verb{/*/.*}, which can target names that start with a
-dot. It skips \verb{/index.*}, \verb{filter[price]=}, parentheses in ordinary names
+file also has a rule such as \verb{/.*} or \verb{/*/.*}, which can target names that
+start with a dot. It skips \verb{/index.*}, \verb{filter[price]=}, parentheses in ordinary names
 and paths written with backslashes.
 
 The check builds an example URL path, picking one alternative or a member
 of a range and replacing \verb{.*} with \code{x}. It tries the rule on its own with
 the package's Google, Bing, Yandex and RFC 9309 matchers. A warning means
 all four missed the example. It gives the plain form only when the meaning
-is clear and all four match that form to the example. For instance,
+is clear and all four match that form, on its own, to the example. For instance,
 \verb{/.*\\.pdf$} becomes \verb{/*.pdf$}, which really does match \verb{/x.pdf}. A range,
 a choice or \code{+} gets no suggested replacement.
 

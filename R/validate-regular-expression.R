@@ -25,10 +25,11 @@ regex_rule_diagnostics <- function(groups, nul_cut = integer()) {
     return(structure(slash_rows(character()), lines = integer()))
   }
   at <- which(rules$value %in% value & rules$group %in% named)
-  # A group with a rule for dot files may mean just those in a folder too.
-  dot <- rules$group[rules$value %in% c("/.*", "/*/.*", "/.*$", "/*/.*$")]
-  folder <- startsWith(piece[match(rules$value[at], value)], "/")
-  at <- at[!folder | !rules$group[at] %in% dot]
+  # A file with a rule for dot files may mean just those in a folder too. In
+  # any group, as readers merge groups.
+  if (any(grepl("^[/*]*/[.][/*$]*$", rules$value, useBytes = TRUE))) {
+    at <- at[!startsWith(piece[match(rules$value[at], value)], "/")]
+  }
   lines <- rules$line[at]
   sample <- regex_rule_sample(value)
   matched <- regex_rule_readers(value, sample)
@@ -42,8 +43,7 @@ regex_rule_diagnostics <- function(groups, nul_cut = integer()) {
   at <- at[keep]
   of <- of[keep]
   out <- slash_rows(rules$type[at], rules$line[at], regex_rule_message(
-    rules$type[at], value[of], piece[of], sample[of], plain[of],
-    regex_rule_twin(rules, at, plain[of])
+    rules$type[at], value[of], piece[of], sample[of], plain[of]
   ))
   out <- out[order(out$line), , drop = FALSE]
   rownames(out) <- NULL
@@ -83,12 +83,15 @@ regex_rule_shapes <- function(value) {
 }
 
 # Build one example, never evaluating a rule as a regular expression.
-# Read simple ranges, choices and repetitions. Skip what is left over.
+# Read simple ranges, choices and repetitions. Skip what is left over. A `?`
+# that is escaped or starts a parameter is one in the URL, no repetition.
 regex_rule_sample <- function(value) {
   steps <- list(
     c("[$]$", ""),
     c("\\\\[.][*]?", "\001"),
-    c("\\\\([/_?=&-])", "\\1"),
+    c("\\\\[?][*+?]?", "\002"),
+    c("[?]([A-Za-z0-9_-]+=)", "\002\\1"),
+    c("\\\\([/_=&-])", "\\1"),
     c("\\[[_-]?[01]-9[^]]*\\][+*?]?", "1"),
     c("\\[[_-]?a-[zf][^]]*\\][+*?]?", "a"),
     c("\\[[_-]?A-[ZF][^]]*\\][+*?]?", "A"),
@@ -96,7 +99,8 @@ regex_rule_sample <- function(value) {
     c("\\(([^()|]*)([|][^()]*)?\\)[+?]?", "\\1"),
     c("/[?]$", "/"),
     c("[*]+", "x"),
-    c("\001", ".")
+    c("\001", "."),
+    c("\002", "?")
   )
   for (step in steps) {
     value <- gsub(step[[1L]], step[[2L]], value, useBytes = TRUE)
@@ -182,26 +186,16 @@ regex_rule_rfc <- function(pattern, path) {
   }), use.names = FALSE)
 }
 
-# The line of the first rule with each `plain` form that the group of the rule
-# `at` already has, with its type; NA for none.
-regex_rule_twin <- function(rules, at, plain) {
-  key <- function(k, value) paste(rules$group[k], rules$type[k], value)
-  every <- seq_len(nrow(rules))
-  line <- rules$line[match(key(at, plain), key(every, rules$value))]
-  ifelse(is.na(plain), NA_integer_, line)
-}
-
-regex_rule_message <- function(type, value, piece, sample, plain, twin) {
+# The matchers saw the plain form as the only rule of a file, so the message
+# says no more than that.
+regex_rule_message <- function(type, value, piece, sample, plain) {
   allow <- type == "allow"
   key <- ifelse(allow, "Allow", "Disallow")
   verb <- ifelse(allow, "open", "block")
-  advice <- ifelse(
-    !is.na(twin),
-    sprintf(" Line %d already has the plain form, '%s: %s'.", twin, key, plain),
-    sprintf(paste0(" The plain form is '%s: %s'. That line does %s URLs ",
-                   "such as '%s', so use it only if you mean that."),
-            key, plain, verb, sample)
-  )
+  advice <- sprintf(paste0(
+    " The plain form is '%s: %s'. On its own, that line %ss URLs such as ",
+    "'%s', so use it only if you mean that."
+  ), key, plain, verb, sample)
   advice[is.na(plain)] <- ""
   sprintf(paste0(
     "'%s' reads like a regular expression. In robots.txt only '*' and a ",

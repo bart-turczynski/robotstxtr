@@ -64,6 +64,11 @@ test_that("the plain form is there where each part has one reading", {
   expect_regular("/a*\\.pdf", "/ax.pdf")
   expect_regular("/a\\.*", "/a.")
   expect_regular("/a\\.b?c", "/a.b?c")
+  # An escaped `?`, and one before a parameter, is a `?` in the URL.
+  expect_regular("/[0-9]\\?q=b$", "/1?q=b")
+  expect_regular("/(red|blue)\\?lang=en$", "/red?lang=en")
+  expect_regular("/[0-9]?q=b", "/1?q=b")
+  expect_regular("/[0-9]?/b", "/1/b")
   expect_regular("/a/.+\\.pdf", "/a/x.pdf")
   expect_regular("/.*\\.(pdf|doc)$", "/x.pdf")
   expect_regular("/x/[a-z]{2}/p$", "/x/aa/p")
@@ -103,11 +108,20 @@ test_that("literal queries, hidden files and backslash paths stay quiet", {
   rules <- c("/?size=[0-9]", "/?opt=(a|b)", "/?next=/a/.*", "/a/.*css$",
              "/a/.*.js$", "/\\a\\.b", "/a/.*jpg", "/(a|b)*.html")
   expect_identical(re_rows(paste("Disallow:", rules))$line, integer())
-  for (dot in c("/.*", "/*/.*")) {
+})
+
+test_that("a rule for dot files keeps the folder form silent in every group", {
+  for (dot in c("/.*", "/*/.*", "*/.*", "/.", "/*/.*$")) {
     rows <- re_rows(paste("Disallow:", dot), "Disallow: /folder/.*",
-                    "User-agent: foo", "Disallow: /search/.*")
-    expect_identical(rows$line, 5L)
+                    "Disallow: /.*\\.pdf$", "User-agent: *",
+                    "Allow: /folder/.*")
+    expect_identical(rows$line, 4L, info = dot)
   }
+  # The advice would open what is blocked now: merged groups, one crawler.
+  txt <- re_body("Disallow: /folder/", "Disallow: /*/.*", "User-agent: *",
+                 "Allow: /folder/.*")
+  expect_setequal(re_answers(txt, "/folder/.env"), "allow")
+  expect_setequal(re_answers(txt, "/folder/x"), "disallow")
 })
 
 test_that("the RFC matcher reads many rules together but decides each alone", {
@@ -159,16 +173,14 @@ test_that("no other row advises on such a line as on a plain pattern", {
   expect_match(rows$message, "The Disallow on line 3 blocks", fixed = TRUE)
 })
 
-test_that("a plain form the group already has is named by its line", {
-  rows <- re_rows("Disallow: /search/", "Disallow: /search/.*",
-                  "Allow: /b/.*", "", "User-agent: foo", "Allow: /b/",
-                  "Disallow: /search/.*")
-  expect_identical(rows$line, c(3L, 4L, 8L))
-  expect_match(rows$message[[1L]],
-               "Line 2 already has the plain form, 'Disallow: /search/'.",
+test_that("the row says what the plain form does on its own", {
+  # Beside this Allow it blocks nothing.
+  lines <- c("Disallow: /search/", "Allow: /search/")
+  expect_setequal(re_answers(re_body(lines), "/search/x"), "allow")
+  rows <- re_rows("Disallow: /search/.*", "Allow: /search/")
+  expect_match(rows$message,
+               "On its own, that line blocks URLs such as '/search/x'",
                fixed = TRUE)
-  # Of the same type and group only.
-  expect_no_match(rows$message[2:3], "already", fixed = TRUE)
 })
 
 test_that("only a line that some reader reads as a rule gets the row", {
