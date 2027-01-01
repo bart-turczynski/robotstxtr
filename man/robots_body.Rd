@@ -16,7 +16,7 @@ exactly one.}
 
 \item{n}{A single positive number giving the maximum number of body bytes to
 include in the preview. Defaults to \code{20}. Use \code{n = Inf} for the full body.
-It changes nothing when \code{raw = TRUE}, but must still be a positive number.}
+It changes nothing when \code{raw = TRUE}, but must still be positive.}
 
 \item{raw}{A single logical. When \code{TRUE}, return the stored raw vector
 unchanged (byte-for-byte identical to \code{x$robots$body[[i]]}) instead of a
@@ -24,8 +24,8 @@ rendered preview. Defaults to \code{FALSE}.}
 }
 \value{
 When \code{raw = FALSE}, a length-one character string (a preview, or the
-full body when \code{n = Inf}), marked \code{Encoding = "UTF-8"} or \code{Encoding = "bytes"} unless it is plain ASCII. When \code{raw = TRUE}, the stored raw vector unchanged (or \code{NULL}
-when the selected source stored no body).
+full body when \code{n = Inf}), marked \code{Encoding = "UTF-8"} or \code{Encoding = "bytes"} unless it is plain ASCII. When \code{raw = TRUE}, the stored raw
+vector unchanged (or \code{NULL} when the selected source stored no body).
 }
 \description{
 Returns the robots.txt body stored in a \code{robots_decisions} object. Each

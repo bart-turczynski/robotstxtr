@@ -88,8 +88,9 @@ lowered to it.}
 }
 \value{
 An S3 object of class \code{robots_fetches}: a named list with two
-components, \code{map} (one row per input URL, in input order: \code{input_id}, \code{url},
-\code{robots_url}, \code{source_id}, \code{http_status}, \code{fetch_outcome}, and \code{error_stage}, \code{error_class} and
+components, \code{map} (one row per input URL, in input order: \code{input_id},
+\code{url}, \code{robots_url}, \code{source_id}, \code{http_status}, \code{fetch_outcome}, and
+\code{error_stage}, \code{error_class} and
 \code{error_message} for an invalid URL or a failed fetch) and \code{robots} (one
 row per fetched source, with the fetched body stored once as a raw vector
 in \code{robots$body}, and the final response's \code{Retry-After} as the character

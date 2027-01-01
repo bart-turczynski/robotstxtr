@@ -40,15 +40,15 @@
 #'   exactly one.
 #' @param n A single positive number giving the maximum number of body bytes to
 #'   include in the preview. Defaults to `20`. Use `n = Inf` for the full body.
-#'   It changes nothing when `raw = TRUE`, but must still be a positive number.
+#'   It changes nothing when `raw = TRUE`, but must still be positive.
 #' @param raw A single logical. When `TRUE`, return the stored raw vector
 #'   unchanged (byte-for-byte identical to `x$robots$body[[i]]`) instead of a
 #'   rendered preview. Defaults to `FALSE`.
 #'
 #' @return When `raw = FALSE`, a length-one character string (a preview, or the
 #'   full body when `n = Inf`), marked `Encoding = "UTF-8"` or `Encoding =
-#'   "bytes"` unless it is plain ASCII. When `raw = TRUE`, the stored raw vector unchanged (or `NULL`
-#'   when the selected source stored no body).
+#'   "bytes"` unless it is plain ASCII. When `raw = TRUE`, the stored raw
+#'   vector unchanged (or `NULL` when the selected source stored no body).
 #'
 #' @examples
 #' x <- allowed_by_robots_text("user-agent: *\ndisallow: /x", "http://x/x", "b")

@@ -336,8 +336,9 @@
 #' destination component.
 #'
 #' @return An S3 object of class `robots_fetches`: a named list with two
-#'   components, `map` (one row per input URL, in input order: `input_id`, `url`,
-#'   `robots_url`, `source_id`, `http_status`, `fetch_outcome`, and `error_stage`, `error_class` and
+#'   components, `map` (one row per input URL, in input order: `input_id`,
+#'   `url`, `robots_url`, `source_id`, `http_status`, `fetch_outcome`, and
+#'   `error_stage`, `error_class` and
 #'   `error_message` for an invalid URL or a failed fetch) and `robots` (one
 #'   row per fetched source, with the fetched body stored once as a raw vector
 #'   in `robots$body`, and the final response's `Retry-After` as the character

@@ -312,7 +312,9 @@ if (interactive()) {
   # Acquisition evidence is recorded neutrally, apart from the decision, so
   # the policy applied to the response stays auditable.
   print(
-    decisions$evidence[c("source_id", "final_http_status", "evidence_status")]
+    decisions$evidence[
+      c("source_id", "final_http_status", "evidence_status")
+    ]
   )
 }
 }
