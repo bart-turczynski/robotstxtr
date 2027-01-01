@@ -1,6 +1,6 @@
 # `robotstxtbing` backend integration contract v7
 
-- Status: owner-approved pin for robotstxtr 0.4.0, 2027-01-01
+- Status: pin for robotstxtr 0.4.0 (robotstxtr#203), 2027-01-01
 - Contract ID: `robotstxtr.bing-backend/v7`
 - Supersedes: [v6](robotstxtbing-integration-v6-spec.md)
 - Host facades: `robotstxtr.engine-aware/v1` and `/v2`
@@ -10,7 +10,7 @@
 This replaces the pin and matcher identity in v6. The earlier contracts
 still apply except where the following sections change them.
 
-## 1. Approved immutable pin
+## 1. Immutable pin
 
 | Field | Value |
 | --- | --- |
