@@ -786,8 +786,8 @@ reader_selection_sources_v1 <- function() {
     S8 = "agent-view-research:access-and-blocklists/claude-blocklist.md",
     S9 = "agent-view-research:access-and-blocklists/claude-blocklist.md",
     S10 = agent_preset_policy_source_v1(),
-    S11 = "BING-qbleilcu",
-    S12 = "YDX-vmsxfcsc",
+    S11 = "design/engine-profiles.md#group-selection-bing",
+    S12 = "design/engine-profiles.md#group-selection-yandex",
     S13 = "design/rfc9309-matcher.md#group-selection",
     S14 = "agent-view-research:rendering/google.md"
   )
@@ -811,14 +811,14 @@ reader_group_note_v1 <- function(id, value = NULL) {
     id,
     N1 = paste(
       "ChatGPT-User obeys the OAI-SearchBot group, never its own or `*`",
-      "(observed, agent-view-research:converters/openai.md,",
+      "(observed,",
       "2026-11-13 to 16 and 2026-12-02)"
     ),
     N2 = paste(
       "ClaudeBot's own crawl left Google's parser on three recorded classes:",
-      "a `Crawl-delay` line ending stacked `User-agent` lines (rl51), a group",
-      "named `ClaudeBot/1.0` (rl53) and `DisallowAITraining` not read as",
-      "`Disallow` (rl59) (observed 2026-11-22, AGEN-sutozgdb), and this",
+      "a `Crawl-delay` line ending stacked `User-agent` lines, a group",
+      "named `ClaudeBot/1.0` and `DisallowAITraining` not read as",
+      "`Disallow` (observed 2026-11-22), and this",
       "reader applies Claude-User's parser to it (assumed)"
     ),
     N3 = paste(
@@ -827,9 +827,8 @@ reader_group_note_v1 <- function(id, value = NULL) {
     ),
     N4 = paste(
       "msnbot is not a recorded Bing token: the 2012 tier in which bingbot",
-      "falls back to a `msnbot` group is contradicted (robotstxtr",
-      "backend-evidence-inventory row nc-msnbot), so this row reads msnbot",
-      "as any other token"
+      "falls back to a `msnbot` group is contradicted, so this row reads",
+      "msnbot as any other token"
     ),
     N5 = sprintf(
       paste(
@@ -850,9 +849,9 @@ reader_group_note_v1 <- function(id, value = NULL) {
     ),
     N8 = paste(
       "ChatGPT-User was observed with groups naming OAI-SearchBot,",
-      "ChatGPT-User, GPTBot and `*` (AGEN-anxylhbt, 2026-11-13 to 16, and",
-      "AGEN-ypakknxh, 2026-12-07) and ChatGPT, OpenAI and OAI (AGEN-hpjulvuu,",
-      "2026-12-07, counting API refusals of unconfirmed wording, without",
+      "ChatGPT-User, GPTBot and `*` (2026-11-13 to 16, and",
+      "2026-12-07) and ChatGPT, OpenAI and OAI",
+      "(2026-12-07, counting API refusals of unconfirmed wording, without",
       "which one chat ask about 80 min after the read supports it), not with",
       "a group naming another crawler: that such a group does not bind it is",
       "inferred"
@@ -1301,7 +1300,7 @@ agent_preset_behaviors_v1 <- function() {
         row(preset, "raw_non_ascii", FALSE, "observed", encoding,
             "2026-11-29", paste(
               "raw \u00e9, NBSP and U+0301 targets meet their escaped rules,",
-              "without NFC (AGEN-hdmtqpwx, AGEN-gdkpgfgd, API only);",
+              "without NFC (API only);",
               "other Unicode characters and URL components unmeasured;",
               "not modeled: the reader leaves raw bytes as given"
             ))
@@ -1313,7 +1312,7 @@ agent_preset_behaviors_v1 <- function() {
         row(preset, "raw_space", FALSE, "observed", encoding,
             "2026-11-29", paste(
               "a raw target space meets a %20 rule, but a raw rule space",
-              "does not (AGEN-hdmtqpwx, AGEN-gdkpgfgd, 2 of 2 each, API",
+              "does not (2 of 2 each, API",
               "only); not modeled: the reader leaves the space as given"
             ))
       },
@@ -1351,7 +1350,7 @@ agent_preset_behaviors_v1 <- function() {
         row(preset, "dot_segments", FALSE, "inferred", dots,
             "2026-11-29", paste(
               "target .. segments resolve, rule segments do not",
-              "(AGEN-hsvkltop, AGEN-menyhnfc, 20 of 20 per API);",
+              "(20 of 20 per API);",
               "not modeled: dot segments are left as given"
             ))
       },
@@ -1362,7 +1361,7 @@ agent_preset_behaviors_v1 <- function() {
         row(preset, "encoded_dot_segments", FALSE, "inferred", dots,
             "2026-11-29", paste(
               "target %2E%2E segments resolve, rule segments do not",
-              "(AGEN-hsvkltop, AGEN-menyhnfc, API only); other encoded",
+              "(API only); other encoded",
               "dot shapes unmeasured; not modeled: left as given"
             ))
       },
@@ -1382,7 +1381,7 @@ agent_preset_behaviors_v1 <- function() {
             } else openai, "2026-12-07", paste(
               "401, 403, 404, 410 allow all; 429, 500, 503",
               if (identical(preset, "claude")) "refuse all" else "allow all",
-              "(AGEN-euhyoelj, new hosts, one day, one host per variant;",
+              "(new hosts, one day, one host per variant;",
               "ChatGPT chat n=1 per path carries the strict reading,",
               "API control inconclusive; good file later failing untested).",
               "Other 4xx/5xx, 206 and transport stay documentation_gap:",
@@ -1403,13 +1402,13 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "an OAI-SearchBot group binds (43/43), also one naming both; a",
         "ChatGPT-User group (26/26), `*` (49/49) and a GPTBot group (5/5)",
-        "never do (AGEN-anxylhbt, ROBO-kmhnnvuf), nor does a separate",
+        "never do, nor does a separate",
         "ChatGPT-User group or `*` beside an OAI-SearchBot group",
-        "(AGEN-ypakknxh; on the strict reading, which drops the API refusals",
+        "(on the strict reading, which drops the API refusals",
         "of unconfirmed wording, each refused cell rests on one chat ask,",
         "which supports but does not decide it), nor a `ChatGPT`, `OpenAI`",
         "or `OAI` group",
-        "(AGEN-hpjulvuu, counting API refusals of unconfirmed wording);",
+        "(counting API refusals of unconfirmed wording);",
         "asked in Chat mode on chatgpt.com and through the Responses API"
       )
     ),
@@ -1417,8 +1416,8 @@ agent_preset_behaviors_v1 <- function() {
       "chatgpt", "matcher", TRUE, "observed", ports, "2026-11-26",
       paste(
         "Google's robots.cc fingerprints and index.htm shortcut match, 68/68",
-        "on the normalized URL, 67/68 raw (AGEN-nweunrii, AGEN-qiymugzt,",
-        "AGEN-rklwcfkj): Google-compatible lineage, not proof of the",
+        "on the normalized URL, 67/68 raw:",
+        "Google-compatible lineage, not proof of the",
         "implementation"
       )
     ),
@@ -1426,28 +1425,28 @@ agent_preset_behaviors_v1 <- function() {
       "chatgpt", "uppercase_escapes", TRUE, "inferred", openai,
       "2026-11-26 and 2026-12-07",
       paste(
-        "uppercase in the request observed 2026-12-07 (AGEN-bazlvbok, one",
-        "host); before matching, inferred from one verdict (r103-esc1-lo,",
-        "the one raw miss of 37/38)"
+        "uppercase in the request observed 2026-12-07 (one",
+        "host); before matching, inferred from one verdict",
+        "(the one raw miss of 37/38)"
       )
     ),
     row(
       "chatgpt", "query_slash", TRUE, "observed", openai, "2026-11-26",
       paste(
         "a `/` in the query is kept: `/c13?q=/` was sent raw on the wire",
-        "and allowed under `Allow: /c13?q=/index.html` (AGEN-nweunrii, one",
+        "and allowed under `Allow: /c13?q=/index.html` (one",
         "case)"
       )
     ),
     row(
       "chatgpt", "body_limit", FALSE, "inferred", ports, "2026-11-29",
       paste(
-        "rules at bytes 516,000 and 1,040,000 apply, at 1,060,000 do not",
-        "(AGEN-rwvxvydy, AGEN-rseglbyq); cut after 1,040,013 and at or",
+        "rules at bytes 516,000 and 1,040,000 apply, at 1,060,000 do not;",
+        "cut after 1,040,013 and at or",
         "before 1,060,000, near 1 MiB. Intentional divergence: Google's",
         "512,000-byte window applies, labeled as Google's. The 2026-12-07",
-        "gzip/redirect and 2026-12-08 boundary probes (AGEN-olornzgu,",
-        "AGEN-tbrzocjw) are inconclusive on the strict reading; no exact",
+        "gzip/redirect and 2026-12-08 boundary probes",
+        "are inconclusive on the strict reading; no exact",
         "ChatGPT cut or crossing-line policy is claimed by this reader"
       )
     ),
@@ -1466,10 +1465,10 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "a robots.txt served as `text/html` (PHP warnings above a block in",
         "`<p>`) whose OAI-SearchBot record starts its own lines binds it:",
-        "`/d/` refused 2 of 2, `/ok/` fetched 2 of 2 (AGEN-ubefccfc, rl115;",
-        "one Responses API session, not a probe matrix; not run on",
-        "chatgpt.com, where rl115 no longer resolved): modeled, its rule",
-        "lines are read as Google's parser reads them and the `html` content",
+        "`/d/` refused 2 of 2, `/ok/` fetched 2 of 2",
+        "(one Responses API session, not a probe matrix; not run on",
+        "chatgpt.com, where the test host no longer resolved): modeled, its",
+        "rule lines are read as Google's parser reads them and the `html` content",
         "flag changes no decision"
       )
     ),
@@ -1480,11 +1479,11 @@ agent_preset_behaviors_v1 <- function() {
         "a same-site cross-host robots.txt 301 is followed and the rules",
         "come from the body it lands on: a 301 to a rule-free homepage left",
         "`/p/` fetched, one to a robots.txt denying OAI-SearchBot `/p/` had",
-        "it refused (AGEN-ubefccfc, Responses API, 2 of 2 per cell;",
-        "chatgpt.com the same, n=1 per cell, AGEN-jnntsdaw); OAI-SearchBot",
+        "it refused (Responses API, 2 of 2 per cell;",
+        "chatgpt.com the same, n=1 per cell); OAI-SearchBot",
         "made the hops and ChatGPT-User requested no robots.txt; a",
         "cross-site redirect is untested: modeled, followed within the",
-        "5-hop budget (chain length: ROBO-gkrjmhel)"
+        "5-hop budget"
       )
     ),
     row(
@@ -1492,14 +1491,14 @@ agent_preset_behaviors_v1 <- function() {
       "2026-12-07 to 2026-12-10",
       paste(
         "after OAI-SearchBot's first read of a new host the refusal starts",
-        "some time later, at a delay that differs by host (AGEN-hnmjzaco:",
-        "six API hosts, still fetched 5 to 240 s after the read, one never",
+        "some time later, at a delay that differs by host",
+        "(six API hosts, still fetched 5 to 240 s after the read, one never",
         "refused; inconclusive on the strict reading, which drops the API",
         "refusals of unconfirmed wording; Chat mode on one host); on a known",
         "host a newly allowed path fetched 15 to 128 s after the next",
         "read, while an old copy still allowed a newly blocked path up to",
-        "6 h, gone by 8 h (AGEN-pyrcvxmv, AGEN-bxpojzci, AGEN-gtpeqyiy,",
-        "API only; copy coexistence inferred): not modeled, the reader",
+        "6 h, gone by 8 h",
+        "(API only; copy coexistence inferred): not modeled, the reader",
         "reads the body it is given"
       )
     ),
@@ -1519,8 +1518,7 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "ChatGPT Chat has earlier group-binding and nonstandard-field",
         "observations but no complete probe matrix; Work mode, agent mode",
-        "and Codex are not covered (converters/openai.md, \"Not covered\";",
-        "ROBO-ldulplqs)"
+        "and Codex are not covered"
       )
     ),
     common("chatgpt"),
@@ -1536,8 +1534,8 @@ agent_preset_behaviors_v1 <- function() {
         "its own group, else `*`: its own group binding, also over `*`, `*`",
         "binding in a file naming no other crawler, and a group naming only",
         "a measured sibling token or OAI-SearchBot not binding it in a file",
-        "with no `*` group are observed (AGEN-olwbyctv, AGEN-hpjulvuu,",
-        "ROBO-kmhnnvuf), any other group or such a group beside `*` not",
+        "with no `*` group are observed,",
+        "any other group or such a group beside `*` not",
         "binding it is inferred, and each row's `group_selection_provenance`",
         "says which"
       )
@@ -1558,7 +1556,7 @@ agent_preset_behaviors_v1 <- function() {
         "each invalid UTF-8 sequence in robots.txt acts as U+FFFD before",
         "matching: a partial byte-order mark cost line 1, and a rule ending",
         "in a raw `\\xFF` or `\\xC3` refused the `%EF%BF%BD` page and let",
-        "the byte's own escape through (AGEN-jigjrqep, 4 of 4 files, both",
+        "the byte's own escape through (4 of 4 files, both",
         "days; Claude API web_fetch_20250910, not the web_fetch_20260309 of",
         "the other rows; crawlers and other surfaces not tested; no claim",
         "about the parser's language); only `EF`, `EF BB`, `FF` and a",
@@ -1571,7 +1569,7 @@ agent_preset_behaviors_v1 <- function() {
     ),
     row(
       "claude", "uppercase_escapes", TRUE, "observed", claude,
-      "2026-11-26", "edge logs: `%3cb` arrives as `%3Cb` (diag-pctcase)"
+      "2026-11-26", "edge logs: `%3cb` arrives as `%3Cb`"
     ),
     row(
       "claude", "strip_trailing_slash", TRUE, "observed", claude,
@@ -1579,7 +1577,7 @@ agent_preset_behaviors_v1 <- function() {
     ),
     row(
       "claude", "encode_query_slash", TRUE, "observed", claude,
-      "2026-11-26", "edge logs: `?q=/` arrives as `?q=%2F` (diag-qslash)"
+      "2026-11-26", "edge logs: `?q=/` arrives as `?q=%2F`"
     ),
     row(
       "claude", "body_limit", TRUE, "observed", claude,
@@ -1587,9 +1585,9 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "a robots.txt over 500,000 bytes refuses the whole host, an",
         "allow-all one too: 500,000 bytes fetched, 500,001 refused;",
-        "observed for 500,001 to 600,051 bytes of plain text",
-        "(AGEN-yrhoneml), and at 1,048,576 and 5,242,880 bytes",
-        "(AGEN-olornzgu); other larger sizes inferred, including sizes",
+        "observed for 500,001 to 600,051 bytes of plain text,",
+        "and at 1,048,576 and 5,242,880 bytes;",
+        "other larger sizes inferred, including sizes",
         "between those points and inferred beyond. At 500,001 decoded",
         "bytes gzip, HTML and a same-site cross-host redirect also refused",
         "(API 2 asks and claude.ai 1 per host, 2026-12-07); counting decoded",
@@ -1630,8 +1628,7 @@ agent_preset_behaviors_v1 <- function() {
       "claude", "other_access_paths", ports,
       paste(
         "claude.ai has earlier observations (the 500,000-byte refusal,",
-        "parser cells that reused the API's reads; both in",
-        "access-and-blocklists/claude-blocklist.md) but no complete probe",
+        "parser cells that reused the API's reads) but no complete probe",
         "matrix"
       )
     ),
@@ -1647,21 +1644,19 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "a `Google-Extended` group, else `*`, a rule inferred from its",
         "cases, and each row's `group_selection_provenance` says whether its",
-        "own case was observed: a `Google-Extended` group (rl266) and a",
-        "`*`-only file (rl124) bind it on the Gemini app, gemini.google.com",
-        "and the Gemini API (AGEN-hbazqviz, from 2026-12-08, the web's rl266",
-        "from 2026-12-09; the web's rl266 and rl96 held again on 2026-12-10,",
-        "when its rl124 could not be scored),",
-        "and groups naming only OAI-SearchBot and Claude-User (rl96) do not,",
+        "own case was observed: a `Google-Extended` group and a",
+        "`*`-only file bind it on the Gemini app, gemini.google.com",
+        "and the Gemini API (from 2026-12-08, the `Google-Extended` group on",
+        "the web from 2026-12-09 and again on 2026-12-10),",
+        "and groups naming only OAI-SearchBot and Claude-User do not,",
         "on all three; on the API only, a lone `GoogleAgent-URLContext`,",
         "`Google-Agent` or `Google` group does not bind it and a lower-case",
-        "`google-extended` group does (rl279 to rl282, two rounds,",
-        "2026-12-09, AGEN-aukjnski; two allowed `/ok/` pages came back",
+        "`google-extended` group does (two rounds,",
+        "2026-12-09; two allowed `/ok/` pages came back",
         "blocked at the hosts' first contact in round 1 and were read in",
-        "round 2; rl279 and rl281 held again on 2026-12-10), and a",
+        "round 2; two of the four cells held again on 2026-12-10), and a",
         "`GoogleAgent-URLContext` group beside a",
-        "`Google-Extended` group does not (2026-11-20, news-ai-access",
-        "NEWS-gdvcehug)"
+        "`Google-Extended` group does not (2026-11-20)"
       )
     ),
     unmeasured(
@@ -1676,7 +1671,7 @@ agent_preset_behaviors_v1 <- function() {
       "2026-11-20 and 2026-12-08 to 2026-12-10",
       paste(
         "every refused page was requested and served 200 before the refusal",
-        "(the API on 2026-11-20, news-ai-access; the app, the web and the API",
+        "(the API on 2026-11-20; the app, the web and the API",
         "on 2026-12-08 and 2026-12-09, and the web again on 2026-12-10), so a",
         "disallow here still lets the page request reach the site: not",
         "modeled"
@@ -1685,10 +1680,11 @@ agent_preset_behaviors_v1 <- function() {
     row(
       "gemini", "stored_copy", FALSE, "inferred", google, "2026-12-09",
       paste(
-        "no robots.txt read came near the API and web asks on rl124 and",
-        "rl266, so the verdict comes from a stored copy or a later check;",
+        "no robots.txt read came near the API and web asks on two",
+        "test hosts, so the verdict comes from a stored copy or a later",
+        "check;",
         "Googlebot did read robots.txt about 1 s after a page request in the",
-        "app (rl124) and at the API's first contact with rl280 and rl282:",
+        "app and at the API's first contact with two other hosts:",
         "not modeled, the reader reads the body it is given"
       )
     ),
@@ -1697,7 +1693,7 @@ agent_preset_behaviors_v1 <- function() {
       paste(
         "a new `Google-Extended` Disallow took effect between about 2 minutes",
         "and 41 hours after the change, on the Gemini API, one change on one",
-        "site (news-ai-access NEWS-gdvcehug); the app and the web are",
+        "site; the app and the web are",
         "unmeasured: not modeled, the reader reads the body it is given"
       )
     ),
@@ -1723,14 +1719,13 @@ agent_preset_behaviors_v1 <- function() {
       "gemini", "other_access_paths", google,
       paste(
         "the Gemini app and gemini.google.com agree with the API on the",
-        "`Google-Extended`, `*` and rl96 cells but have no complete probe",
-        "matrix: the lone-group and lower-case cells and the change delay",
+        "`Google-Extended`, `*` and other-vendor cells but have no complete",
+        "probe matrix: the lone-group and lower-case cells and the change delay",
         "were not asked there; the mobile app is unmeasured, since on",
         "2026-12-10 it fetched none of the disallowed pages it was asked for;",
         "on 2026-11-16 the app fetched as `Google` and",
         "neither a `Google-Extended` nor a `*` Disallow stopped it, which had",
-        "changed by 2026-12-08, at a date unknown (rendering/google.md,",
-        "converters/landscape.md)"
+        "changed by 2026-12-08, at a date unknown"
       )
     ),
     common("gemini")
@@ -1973,7 +1968,7 @@ claude_refusal_note_v1 <- function(evidence, token) {
   sprintf(
     paste(
       "Claude's API refuses every URL on this host because robots.txt is",
-      "%s bytes, over its 500,000-byte limit (%s in agent-view's probes,",
+      "%s bytes, over its 500,000-byte limit (%s in robotstxtr's live tests,",
       "%s%s)"
     ),
     claude_refusal_size_v1(evidence), tier,
@@ -2343,7 +2338,7 @@ engine_backend_capability_v1 <- function() {
         "Yandex backend selects groups for its recorded Yandex vendor ",
         "profiles (supported_profiles, profile yandex-0.4.0) as Yandex was ",
         "observed to; any other token in RFC 9309's identifier grammar gets ",
-        "the core's generic token mode (exact_else_wildcard), project ",
+        "a generic token mode (exact_else_wildcard), project ",
         "behavior rather than observed Yandex behavior. It is not backed by ",
         "Google matching."
       ),
@@ -2358,7 +2353,7 @@ engine_backend_capability_v1 <- function() {
       note = paste0(
         "Bing backend selects groups for its recorded Bing vendor profiles ",
         "(supported_profiles) as Bing was observed to; any other token in ",
-        "RFC 9309's identifier grammar gets the core's generic token mode ",
+        "RFC 9309's identifier grammar gets a generic token mode ",
         "(exact_else_wildcard), project behavior rather than observed Bing ",
         "behavior. It is not backed by Google matching."
       ),
@@ -4424,30 +4419,29 @@ NULL
 #' The Yandex and Bing backends decide their recorded vendor profiles
 #' (`YandexBot`, with its alias `Yandex`, and `YandexAdditionalBot`;
 #' `bingbot` and `adidxbot`) as the vendors were observed to select groups.
-#' Since schema revision `2026-12-07.1` they decide any other token passing
-#' the grammar below too, by the cores' generic token mode: the groups
-#' naming the token whole, else `*`, labeled
+#' They decide any other token passing the grammar below too, by a generic
+#' mode: the groups naming the token whole, else `*`, labeled
 #' `group_selection = "exact_else_wildcard"` and provenance
-#' `project_behavior`, not as the named crawler's behavior. Before it such a
-#' row was the core's refusal. On both, `group_token` is the token as given
+#' `project_behavior`, not as the named crawler's behavior.
+#' On both, `group_token` is the token as given
 #' when a group names it, `"*"` when the `*` groups decided, and `NA` when
 #' no group applies. This boundary is published as
-#' `robots_engine_contract_v1()$matcher_capability`. Since schema revision
-#' `2026-12-06.1` `YandexBot` and `Yandex` select the groups whose value is
+#' `robots_engine_contract_v1()$matcher_capability`.
+#' `YandexBot` and `Yandex` select the groups whose value is
 #' the longest ASCII case-insensitive prefix of `YandexBot/3.0`, at least
 #' `Yandex` long (`group_selection = "prefix_else_wildcard"`), and `bingbot`
 #' also the groups naming `bingbot` followed by `/`, a space or `*`
-#' (`"exact_or_suffix_else_wildcard"`). Since `2026-12-26.3` a dot or a digit
+#' (`"exact_or_suffix_else_wildcard"`). A dot or a digit
 #' after the name counts too, for `bingbot` and for `adidxbot`
-#' (`"exact_or_suffix_only"`, which never reads `*`). Since `2026-12-25.1`
+#' (`"exact_or_suffix_only"`, which never reads `*`).
 #' `YandexAdditionalBot` selects the groups named `YandexAdditionalBot/1.0`,
 #' else those named `YandexAdditional`, `YandexAdditional/`,
 #' `YandexAdditional/1.0`, `YandexAdditionalBot`, `YandexAdditionalBot/`,
 #' `YandexAdditionalBot/1` or `YandexAdditionalBot/1.`, in any ASCII case, and
-#' never `*` (`"ranked_names_only"`); before, only the exact name.
+#' never `*` (`"ranked_names_only"`).
 #'
 #' @section The RFC 9309 matcher:
-#' Since schema revision `2026-12-04.1` the `rfc9309` backend has a matcher
+#' The `rfc9309` backend has a matcher of this package's own
 #' (`design/rfc9309-matcher.md`). It decides every row that reaches
 #' matching, `allow` or `disallow`, under one reading of RFC 9309 that
 #' follows every SHOULD and makes one documented choice wherever the RFC is
@@ -4478,8 +4472,7 @@ NULL
 #' (RFC 9309 section 2.2.2).
 #'
 #' @section Names that are refused:
-#' Since schema revision `2026-11-22.1` on the `google` and `rfc9309`
-#' backends, and since `2026-11-28.3` on every backend, a row whose token is
+#' On every backend, a row whose token is
 #' not one or more ASCII letters, `_` or `-` (the `identifier` rule of
 #' RFC 9309 section 2.2.1, published as
 #' `matcher_capability$<backend>$product_token_grammar`) is refused under
@@ -4494,18 +4487,14 @@ NULL
 #' `product-token` is `identifier / "*"`, but `*` names no crawler, so a
 #' caller's token must be an `identifier`. The token is not trimmed or
 #' rewritten: `error_message` names the leading valid part
-#' (`Googlebot` for `Googlebot/2.1`) as a hint only. On the `yandex` and
-#' `bing` backends such a token (`YandexBot/3.0`, `bingbot/2.0`) was the
-#' core's own refusal, or the decision of a cell that skips the matcher,
-#' before `2026-11-28.3`; it is now this input row there too.
-#' [allowed_by_robots_text()] and [allowed_by_robots_url()] read any token
-#' as before.
+#' (`Googlebot` for `Googlebot/2.1`) as a hint only.
+#' [allowed_by_robots_text()] and [allowed_by_robots_url()] refuse no such
+#' token: they match it as given.
 #'
 #' @section Google's crawlers:
 #' Under the `google` ruleset with the `google` backend, the result is also a
 #' crawler-aware layer above the matcher for the Google crawler tokens
-#' published as `matcher_capability$google$crawler_tokens` (schema revision
-#' `2026-11-12.1`). A crawler that Google's common-crawlers page lists with a
+#' published as `matcher_capability$google$crawler_tokens`. A crawler that Google's common-crawlers page lists with a
 #' parent token (`Googlebot-Image`, `Googlebot-Video`, `Googlebot-News`,
 #' `Google-InspectionTool` and `Google-CloudVertexBot` list `Googlebot`;
 #' `GoogleOther-Image` and `GoogleOther-Video` list `GoogleOther`) obeys the
@@ -4544,23 +4533,19 @@ NULL
 #' where an operator states that robots.txt may not always apply
 #' (`Amzn-User`, `ChatGPT-User`, `Storebot-Google`) and that `Applebot`
 #' follows a `Googlebot` group where the file has none of its own, another
-#' `"application_choice"` row. Until
-#' schema revision `2026-12-26.2` `APIs-Google` was one of the crawlers above
-#' that ignore only `*`.
+#' `"application_choice"` row.
 #'
 #' @section What a Yandex row reports:
-#' The Yandex backend is active (since schema revision `2026-07-18.2`). An
-#' evaluated Yandex row publishes `reason` as one of `default_allow`,
+#' An evaluated Yandex row publishes `reason` as one of `default_allow`,
 #' `rule_allow`, `rule_disallow`, or `effective_empty_disallow`; a non-evaluated
 #' Yandex row reports `matcher_status = "not_evaluated"` with
 #' `reason = "unsupported_product_token"`
-#' (`error_class = "robots_unsupported_product_token"`; since schema
-#' revision `2026-12-07.1` only a token the facades already refuse reaches
-#' it) or `reason = "invalid_request_target"`
+#' (`error_class = "robots_unsupported_product_token"`; no token gets
+#' there today, as one it would refuse is refused before) or `reason = "invalid_request_target"`
 #' (`error_class = "robots_invalid_request_target"`) at
-#' `error_stage = "input"`. The activation adds the public
-#' `matched_rule_value_raw` list column (one element per row: exact owning-rule
-#' bytes, `raw(0)` for an effective-empty Disallow, or `NULL` for an absent
+#' `error_stage = "input"`. The
+#' `matched_rule_value_raw` list column has one element per row (the exact bytes
+#' of the rule that decided, `raw(0)` for an effective-empty Disallow, or `NULL` for an absent
 #' rule); it is populated for rows the Yandex, Bing and `rfc9309` matchers
 #' evaluate, and `NULL` elsewhere. The
 #' vendored-matcher identity is published as
@@ -4597,13 +4582,13 @@ NULL
 #' (`design/engine-profiles.md` section 7).
 #'
 #' @section How the URL is read:
-#' Since schema revision `2026-11-21.1`, `url_normalization` decides which
+#' `url_normalization` decides which
 #' URL the matcher reads (`design/adr/0002-evaluator-url-preprocessing.md`).
 #' Under `"rfc3986"`, the default, the URL is split the RFC 3986 way and
 #' rebuilt as scheme, `//`, host and port, the path with its dot segments
-#' removed (section 5.2.4), and the query: userinfo is left out, so Google no
-#' longer reads `https://u;v@host/x` from its `;`, and the fragment is
-#' dropped. Only the literal segments `.` and `..` are removed; no byte is
+#' removed (section 5.2.4), and the query: userinfo is left out, so that
+#' Google's matcher doesn't read `https://u;v@host/x` from its `;`, and the
+#' fragment is dropped. Only the literal segments `.` and `..` are removed; no byte is
 #' percent-encoded, decoded or case-folded, so `/%2e%2e/` is kept. A URL that
 #' is not a valid RFC 3986 URI (a raw space, a byte outside ASCII, a
 #' backslash, another character RFC 3986 excludes, or a `%` without two hex
@@ -4611,7 +4596,7 @@ NULL
 #' keeps the bytes before its first `/` and has its dot segments removed from
 #' there on, unless that would start the path with `//` and so read as a
 #' host (`"/a/..//h/x"`): then it is evaluated as given. Under `"none"` the
-#' matcher reads the URL as given, as before. The `url` column always holds
+#' matcher reads the URL as given. The `url` column always holds
 #' the input and `matcher_url` the URL the matcher read.
 #' `url_preprocessing_note` is `NA` under `"none"`, and under `"rfc3986"`
 #' when the input is a valid RFC 3986 URI with an authority and the
@@ -4623,7 +4608,7 @@ NULL
 #' [allowed_by_robots_text()] and [allowed_by_robots_url()] read the URL as
 #' given.
 #'
-#' Since schema revision `2026-11-21.2`, `"whatwg"` reads the URL as the
+#' `"whatwg"` reads the URL as the
 #' WHATWG URL Standard serializes it (through `rurl::serialize_url()`),
 #' which models browsers and Node `fetch`. It removes literal and encoded
 #' dot segments (`/%2e%2e/` too) and, unlike `"rfc3986"`, changes the
@@ -4653,12 +4638,9 @@ NULL
 #' `"whatwg"`, on the rows the matcher decided (`url_decision` not `NA`).
 #' Under `"rfc3986"` the `"whatwg"` form is computed only for those rows;
 #' under `"whatwg"` it is the URL the matcher reads, so it is computed for
-#' every non-empty row. Comparing with the WHATWG form makes the default
-#' `"rfc3986"` cost about 3 to 10 times the old preprocessing; `"none"` is
-#' unchanged. Under `"none"` the flag is never computed: a decided row is
-#' `NA`, with `disagreement_clients`
-#' `not compared under url_normalization = "none"`, and nothing beyond the
-#' old reading runs. It is `TRUE` when the two differ and
+#' every non-empty row. Under `"none"` the flag is never computed: a decided
+#' row is `NA`, with `disagreement_clients`
+#' `not compared under url_normalization = "none"`. It is `TRUE` when the two differ and
 #' are decided differently, or when `"whatwg"` cannot parse the URL, and
 #' `FALSE` otherwise. Any other row (an `NA` or empty URL, an empty token,
 #' `capability_unavailable`, a policy decision, a token or target the
@@ -4696,7 +4678,7 @@ NULL
 #' is compared.
 #'
 #' @section Readers:
-#' Since schema revision `2026-11-28.3`, `reader` names a parser together
+#' `reader` names a parser together
 #' with its policy cells (`design/reader-token-model.md`): `"google"`,
 #' `"bing"`, `"yandex"` and `"rfc9309"` are those engines' own ruleset and
 #' backend, reading `url_normalization` as given, and `"chatgpt"`,
@@ -4714,20 +4696,20 @@ NULL
 #' its status cell never reaches the matcher, in five columns after
 #' `group_token`: `reader` (`NA` without one); `group_selection`
 #' (`"exact_else_wildcard"`, `"exact_only"`,
-#' `"exact_else_parent_else_wildcard"`, and since schema revision
-#' `2026-12-06.1` `"exact_or_suffix_else_wildcard"` for `bingbot` and
-#' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`, and since
-#' `2026-12-25.1` `"ranked_names_only"` for `YandexAdditionalBot`, and since
-#' `2026-12-25.2` `"wildcard_only"` under `catch_all = TRUE`, and since
-#' `2026-12-26.3` `"exact_or_suffix_only"` for `adidxbot`);
+#' `"exact_else_parent_else_wildcard"`,
+#' `"exact_or_suffix_else_wildcard"` for `bingbot`,
+#' `"exact_or_suffix_only"` for `adidxbot`,
+#' `"prefix_else_wildcard"` for `YandexBot` and `Yandex`,
+#' `"ranked_names_only"` for `YandexAdditionalBot`, and
+#' `"wildcard_only"` under `catch_all = TRUE`);
 #' `group_selection_provenance`, one of
 #' `robots_engine_contract_v1()$readers$group_selection_provenances`
 #' (`documented`, `tester_observed`, `observed`, `assumed`,
-#' `application_choice`, `project_behavior`, and since schema revision
-#' `2026-11-29.1` `inferred`); `group_selection_source`;
+#' `application_choice`, `project_behavior`, `inferred`);
+#' `group_selection_source`;
 #' and `group_note`, the notes that apply, joined by `"; "`. The three
 #' selection columns and `group_note` are `NA` on an input-invalid row.
-#' Since schema revision `2026-12-04.1` every valid `rfc9309`-backend row
+#' Every valid `rfc9309`-backend row
 #' selects as RFC 9309 section 2.2.1 says: `"exact_else_wildcard"`,
 #' `application_choice`, source
 #' `"design/rfc9309-matcher.md#group-selection"`. A token Google's crawler
@@ -4735,24 +4717,23 @@ NULL
 #' backend, and any other token on the google backend is Google's
 #' documented own group, else `*` (`documented`). On `bing` and `yandex`
 #' the recorded profiles keep their tester-observed mode, and any other
-#' token is assigned the cores' generic mode (`project_behavior`), which
-#' decides it since schema revision `2026-12-07.1`; `msnbot` on
+#' token is decided by the generic mode (`project_behavior`); `msnbot` on
 #' the `bing` backend and a token starting with `yandex` on the `yandex`
 #' backend carry a note on the
 #' vendor tier this mode does not model. `group_token` keeps its meaning,
-#' the group that decided. Since schema revision `2026-11-29.1`, a
+#' the group that decided. A
 #' ChatGPT-User row under `"chatgpt"` or a Claude-User row under `"claude"`
 #' that the matcher decided carries the tier of the case that decided it,
-#' read from Google's parse of the body: `observed` where agent-view's
-#' probes covered that case, and `inferred` (Google's rule, with a note
-#' saying what was measured; narrowed in `2026-12-07.1`) for `*` deciding
+#' read from Google's parse of the body: `observed` where our live
+#' tests covered that case, and `inferred` (Google's rule, with a note
+#' saying what was measured) for `*` deciding
 #' a Claude-User row beside a group naming another token, unless the file
 #' has no `*` group and names only tokens whose groups were measured not to
 #' bind it (`Claude-SearchBot`, `ClaudeBot`, `anthropic-ai`, `claude-web`,
 #' `Claude`, `Anthropic`, `Claude-` and `OAI-SearchBot`), and ChatGPT-User
 #' with no `OAI-SearchBot` group beside a group naming a token other than
 #' ChatGPT-User, GPTBot, `ChatGPT`, `OpenAI` or `OAI`. Under `"gemini"` a
-#' GoogleAgent-URLContext row is `inferred` (note N9) where a
+#' GoogleAgent-URLContext row is `inferred` where a
 #' `Google-Extended` group decides beside a `*` group, where `*` decides
 #' beside a group naming any token, or where no group applies beside a
 #' group naming a token other than `GoogleAgent-URLContext`,
@@ -4760,16 +4741,16 @@ NULL
 #' row keeps its pair's tier.
 #' This `inferred` is not the `inferred` `evidence_tier` of the `behaviors`
 #' table: that one labels a behavior deduced from verdicts, this one a row
-#' whose deciding case no probe covered.
+#' whose deciding case no test covered.
 #'
 #' @section The ChatGPT, Claude and Gemini readers:
-#' The `"chatgpt"` and `"claude"` readers are the presets of schema
-#' revisions `2026-11-28.1` and `2026-11-28.2` (`"chatgpt_user"` and
-#' `"claude_user"`), renamed. They read the file as one measured AI user
-#' agent does, on the API surface its complete probe matrix ran on:
-#' agent-view's live probes of 2026-11-12 to 2026-11-26, published with an
-#' evidence tier, a source and the dates per behavior as
-#' `robots_engine_contract_v1()$readers`.
+#' The `"chatgpt"` and `"claude"` readers read the file as one AI user agent
+#' was seen to do in our live tests: we asked each agent to fetch pages of test
+#' sites with many different robots.txt files, and compared what it fetched with
+#' what the file allows. The full set of tests ran on one API each, from
+#' 2026-11-12 to 2026-11-26. `robots_engine_contract_v1()$readers` gives, for
+#' each behavior, how well it is known (`evidence_tier`), the source and the
+#' dates.
 #' Either reader fixes the `"google"` ruleset and backend, the URL steps
 #' and the status and size cells; `robots_policy_ruleset` and
 #' `matcher_backend` may be left out, one given must agree, and
@@ -4821,10 +4802,9 @@ NULL
 #' `disagreement_clients`
 #' `not compared under the chatgpt or claude reader`. `"chatgpt"` reads
 #' Google's 512,000-byte window, labeled as Google's: an intentional
-#' divergence from the measured cut near 1 MiB (2026-11-29). Since schema
-#' revision `2026-11-28.2`, `"claude"` models
+#' divergence from the measured cut near 1 MiB (2026-11-29). `"claude"` models
 #' the Claude API refusing the whole host when robots.txt is over
-#' 500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
+#' 500,000 bytes, an allow-all file too (our live tests, 2026-11-12:
 #' 500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
 #' bytes of plain text, with additional refusal observations at 1 and
 #' 5 MiB, and at 500,001 decoded bytes as gzip, HTML and a same-site
@@ -4839,7 +4819,7 @@ NULL
 #' match: `policy_note` says, in plain words, "Claude's API refuses every
 #' URL on this host because robots.txt is N bytes, over its 500,000-byte
 #' limit (observed for 500,001 to 600,051 bytes of plain text in
-#' agent-view's probes, 2026-11-12)". The tier is `"inferred: observed for
+#' robotstxtr's live tests, 2026-11-12)". The tier is `"inferred: observed for
 #' ..."` for other larger sizes or a cut; the 1 and 5 MiB points are
 #' separately labeled observed, with size as the cause inferred.
 #' A same-site redirect is recorded as measured at 500,001 bytes;
@@ -4863,14 +4843,14 @@ NULL
 #' row and under every other reader; `policy_body_limit_bytes` is 500,000
 #' on `"claude"` rows and the limit of the ruleset elsewhere.
 #'
-#' Since schema revision `2026-12-07.1` (ROBO-gjhhpmaf), `"claude"` reads
+#' `"claude"` reads
 #' a body that is not valid UTF-8 as
 #' Claude-User did: each invalid sequence becomes U+FFFD (`EF BF BD`)
 #' before parsing and matching, one per maximal subpart as the WHATWG
 #' `TextDecoder` counts them (`readers$behaviors`, `replacement_decoding`).
 #' So a partial byte-order mark (`EF`, `EF BB`) costs line 1, and
 #' `Disallow: /t/` followed by a raw `\xFF` disallows `/t/%EF%BF%BD` and
-#' allows `/t/%FF`. agent-view measured this through the Claude API
+#' allows `/t/%FF`. We measured this through the Claude API
 #' `web_fetch_20250910` tool (`claude-haiku-5-5`) on 2026-12-07 and
 #' 2026-12-08 UTC, 4 of 4 files served as `charset=utf-8`: `EF`, `EF BB`,
 #' `FF` and a truncated `C3`. The crawlers and other surfaces were not
@@ -4878,18 +4858,17 @@ NULL
 #' multi-byte invalid run, decoding as UTF-8 when the server declares
 #' another charset, and Google's 512,000-byte window applied to the
 #' decoded bytes. A valid UTF-8 body, a
-#' leading byte-order mark included, is read byte for byte as before.
+#' leading byte-order mark included, is read byte for byte.
 #' `matcher_input_bytes`, `matched_rule_value` and the deciding-case tier
 #' read the decoded body; the 500,000-byte refusal counts the served
 #' bytes, before this decoding. Every other reader, and a call without one,
 #' still reads the bytes as Google's C++ does.
 #'
-#' Since schema revision `2026-12-07.1` (ROBO-vawdllds), `"gemini"` is
+#' `"gemini"` is
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
-#' `url_context` tool. Only its group binding was measured (agent-view's
-#' probes of 2026-12-08 to 2026-12-10 on the Gemini app,
-#' `gemini.google.com` and the API, and `news-ai-access`'s own-site test of
-#' 2026-11-20 on the API): it obeys a `Google-Extended` group, else `*`,
+#' `url_context` tool. Only which group it obeys was measured, in our live
+#' tests (2026-12-08 to 2026-12-10 on the Gemini app, `gemini.google.com` and
+#' the API, and 2026-11-20 on the API): it obeys a `Google-Extended` group, else `*`,
 #' and not a group naming only other vendors' agents (OAI-SearchBot and
 #' Claude-User). On the API only, the `Google-Extended` token matched whole
 #' and ASCII case-insensitively, and a lone group naming itself,
@@ -4898,7 +4877,8 @@ NULL
 #' GoogleAgent-URLContext row selects with `Google-Extended`
 #' (`group_token` `"Google-Extended"` where that group decided),
 #' `"exact_else_wildcard"`, `observed`, source
-#' `"agent-view-research:rendering/google.md"`; the rule itself is inferred
+#' `"agent-view-research:rendering/google.md"` (a file in our notes on those
+#' tests, which are not public); the rule itself is inferred
 #' from those cases (`readers$behaviors`, `group_binding`). Nothing else was
 #' measured: it has no URL steps, so the URL is read as given, and
 #' `url_preprocessing_note` also names a lower-case `%HH` escape, a trailing
@@ -4907,9 +4887,7 @@ NULL
 #' for disagreement (`not compared under the gemini reader`); it reads
 #' Google's 512,000-byte window, labeled as Google's, and only the google
 #' 2xx status cells. Another token under it is read with its own group,
-#' else `*` (`application_choice`), with no note: N5 would say the URL
-#' steps and cells were measured on GoogleAgent-URLContext, and they were
-#' not. The fetcher requests the page before refusing it, and its verdict
+#' else `*` (`application_choice`). The fetcher requests the page before refusing it, and its verdict
 #' comes from a stored copy or a later check (inferred: no robots.txt read
 #' came near the asks); neither is modeled.
 #'
@@ -4927,8 +4905,7 @@ NULL
 #' limits of its own, the package's and not Bing's (see "Limits of the Bing
 #' matcher" in [robots_evaluate_text_v1()]). Yandex documents a 500 KB limit
 #' with no unit, over which the site is open (documented); a Yandex tester run
-#' of 2026-07-17
-#' (`YDX-zhkgttrw`) showed no size message up to 512,000 bytes, its first
+#' of 2026-07-17 showed no size message up to 512,000 bytes, its first
 #' at 512,001, and every rule still evaluated (tester). robotstxtr takes
 #' the line from the tester and the outcome from the documentation:
 #' `allow_all` on a fetched body over 512,000 bytes, or a ceiling cut (the
@@ -4953,7 +4930,7 @@ NULL
 #' the body they are given. ChatGPT Chat and `claude.ai` have earlier
 #' observations
 #' (the ChatGPT group binding was counted in Chat mode too, and the Claude
-#' size refusal on `claude.ai`) but no complete probe matrix, so the
+#' size refusal on `claude.ai`) but not the full set of tests, so the
 #' two readers are scoped to the two APIs.
 #'
 #' @seealso [robots_engine_contract_v1()], which publishes these facts as data
@@ -4993,7 +4970,7 @@ NULL
 #'   `"yandex"` and `"bing"` backends decide their recorded profiles,
 #'   published on the engine contract as
 #'   `matcher_capability$<backend>$supported_profiles`, as recorded, and any
-#'   other token by the cores' generic token mode, labeled
+#'   other token by a generic mode, labeled
 #'   `project_behavior`; [robots_resolve_matcher_profile_v1()] says which
 #'   up front. Under
 #'   `reader = "chatgpt"`, `"claude"` or `"gemini"` it may be left out, and
@@ -5020,8 +4997,7 @@ NULL
 #'   Responses API `web_search`), `"claude"` (Claude-User, Claude API
 #'   `web_fetch`) or `"gemini"` (GoogleAgent-URLContext, Gemini API
 #'   `url_context`), which also fix the URL steps and the status and size
-#'   cells. It replaces the unreleased `preset`. See
-#'   [robots_evaluation_details].
+#'   cells. See [robots_evaluation_details].
 #' @param url_steps Experimental. `NULL` (the default) for the reader's own
 #'   URL steps, or a character vector of step names from
 #'   `robots_engine_contract_v1()$url_steps`, which replaces them;
@@ -5075,8 +5051,7 @@ NULL
 #'
 #' @section A crawler that no group names:
 #' The catch-all group of a robots.txt file is `User-agent: *`.
-#' `catch_all = TRUE` (since schema revision `2026-12-25.2`) asks what a
-#' crawler may do when no group in the file names it. The `*` groups decide,
+#' `catch_all = TRUE` asks what a crawler may do when no group in the file names it. The `*` groups decide,
 #' and without one the file's rules allow everything. The engine's size limit
 #' and its answer to a failed fetch still apply. Leave
 #' `robots_product_token` out, or `NULL`. A group that the engine reads as
@@ -5144,8 +5119,8 @@ NULL
 #' (see [robots_evaluation_details]).
 #'
 #' @section Experimental URL steps:
-#' `url_steps` (since schema revision `2026-12-03.1`,
-#' `design/adr/0003-url-readings-and-step-layer.md`) is a research tool for
+#' `url_steps` (`design/adr/0003-url-readings-and-step-layer.md`) is a
+#' research tool for
 #' learning how crawlers read URLs, not a measured reader surface, and may
 #' change. It replaces the URL steps of any reader, or of the call without
 #' one, with steps named from one catalog, published in catalog order as
@@ -5340,8 +5315,7 @@ evaluate_supplied_v1 <- function(robots_txt, url, robots_product_token,
 #' result is not a claim of compatibility with the named crawler.
 #'
 #' A row whose token is outside the RFC 9309 identifier rule is refused as
-#' input on every backend (on `bing` and `yandex` since schema revision
-#' `2026-11-28.3`), as in [robots_evaluate_text_v1()], before any fetch: no
+#' input on every backend, as in [robots_evaluate_text_v1()], before any fetch: no
 #' request is made for it, its `source_id` is `NA`, an origin no valid row
 #' shares is not fetched at all, and an origin whose `/robots.txt` would
 #' answer 404 does not turn it into `allow_all`. A valid row on the same
@@ -5602,8 +5576,7 @@ robots_evaluate_url_v1 <- function(url, robots_product_token,
 #' match that token as given and answer.
 #'
 #' The `reader`, `group_selection`, `group_selection_provenance`,
-#' `group_selection_source` and `group_note` columns (schema revision
-#' `2026-11-28.3`) are not carried over either. Rows built under
+#' `group_selection_source` and `group_note` columns are not carried over either. Rows built under
 #' `reader = "google"`, `"chatgpt"`, `"claude"` or `"gemini"` are `google` /
 #' `google` rows and convert; rows of the `bing`, `yandex` and `rfc9309` readers
 #' are refused, as every other ruleset or backend is.

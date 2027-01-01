@@ -57,16 +57,15 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'
 #' A `recorded_profiles` backend (`"yandex"`, `"bing"`) publishes a closed set
 #' of recorded selectors, whose group selection the vendor was observed to
-#' use. Since schema revision `2026-12-07.1` every other token in RFC 9309's
-#' identifier grammar (one or more ASCII letters, `_` or `-`) gets the
-#' vendored core's generic token mode, `"exact_else_wildcard"`, labeled
-#' `project_behavior`: the core's reading of a token no vendor crawls as, not
-#' the vendor's behavior (ROBO-bqfdoimn). Before it, the backends were
-#' `bounded_profiles` and such a token aborted here.
+#' use. Every other token in RFC 9309's
+#' identifier grammar (one or more ASCII letters, `_` or `-`) gets a
+#' generic mode, `"exact_else_wildcard"`, labeled
+#' `project_behavior`: this package's reading of a token no vendor crawls as,
+#' not the vendor's behavior.
 #'
 #' A token outside that grammar, such as `"YandexBot/3.0"`, `"Bingbot/2.0"`,
 #' `"*"` or `"123"`, is refused by [robots_evaluate_text_v1()] and
-#' [robots_evaluate_url_v1()] before any core sees it, so no mode is reported
+#' [robots_evaluate_url_v1()] before any matcher sees it, so no mode is reported
 #' for it: on `"yandex"` and `"bing"` the function aborts, with the facades'
 #' input message and the classes `robots_invalid_product_token` and
 #' `robotstxtr_unresolvable_matcher_profile`.
@@ -95,8 +94,8 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #'   the token matched ASCII case-insensitively, as the backend spells it:
 #'   `"BINGBOT"` gives `bingbot`, and the alias `"Yandex"` gives `Yandex`,
 #'   not `YandexBot`; `profile_id` says which profile it selects),
-#'   `group_label`, `group_selection`, `profile_revision`, and, since schema
-#'   revision `2026-12-07.1`, `group_selection_provenance` and `note`.
+#'   `group_label`, `group_selection`, `profile_revision`,
+#'   `group_selection_provenance` and `note`.
 #'
 #'   On `"yandex"` and `"bing"` a recorded token fills the profile columns,
 #'   with `group_selection_provenance` `"tester_observed"` and `note` `NA`. An
@@ -145,7 +144,7 @@ resolve_profile_looks_like_crawler <- function(token, accepted) {
 #' # comes back in `accepted_token`.
 #' robots_resolve_matcher_profile_v1("bing", "BINGBOT")
 #'
-#' # A robot no profile records gets the core's generic token mode, labeled
+#' # A robot no profile records gets the generic mode, labeled
 #' # project behavior.
 #' robots_resolve_matcher_profile_v1("bing", c("BingPreview", "RandomBot"))
 #'

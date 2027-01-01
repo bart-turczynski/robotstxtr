@@ -344,7 +344,7 @@ under the google ruleset cites this section.
   that tier is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`) and is
   historical guidance at most, so `msnbot` is not a recorded profile and a `msnbot` group never binds
   bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
-  which the backend refuses.
+  which decides it since schema revision `2026-12-07.1`.
 
 What the crawlers themselves fetched from files with malformed lines agrees with the profiles above `[observed]`
 (December 2026, read last on 2026-12-31,

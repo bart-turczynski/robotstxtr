@@ -21,8 +21,8 @@ A data frame with one row per resolved selector and the columns
 the token matched ASCII case-insensitively, as the backend spells it:
 \code{"BINGBOT"} gives \code{bingbot}, and the alias \code{"Yandex"} gives \code{Yandex},
 not \code{YandexBot}; \code{profile_id} says which profile it selects),
-\code{group_label}, \code{group_selection}, \code{profile_revision}, and, since schema
-revision \code{2026-12-07.1}, \code{group_selection_provenance} and \code{note}.
+\code{group_label}, \code{group_selection}, \code{profile_revision},
+\code{group_selection_provenance} and \code{note}.
 
 On \code{"yandex"} and \code{"bing"} a recorded token fills the profile columns,
 with \code{group_selection_provenance} \code{"tester_observed"} and \code{note} \code{NA}. An
@@ -66,16 +66,15 @@ accepted. Performs no fetch and no matching.
 \details{
 A \code{recorded_profiles} backend (\code{"yandex"}, \code{"bing"}) publishes a closed set
 of recorded selectors, whose group selection the vendor was observed to
-use. Since schema revision \code{2026-12-07.1} every other token in RFC 9309's
-identifier grammar (one or more ASCII letters, \verb{_} or \code{-}) gets the
-vendored core's generic token mode, \code{"exact_else_wildcard"}, labeled
-\code{project_behavior}: the core's reading of a token no vendor crawls as, not
-the vendor's behavior (ROBO-bqfdoimn). Before it, the backends were
-\code{bounded_profiles} and such a token aborted here.
+use. Every other token in RFC 9309's
+identifier grammar (one or more ASCII letters, \verb{_} or \code{-}) gets a
+generic mode, \code{"exact_else_wildcard"}, labeled
+\code{project_behavior}: this package's reading of a token no vendor crawls as,
+not the vendor's behavior.
 
 A token outside that grammar, such as \code{"YandexBot/3.0"}, \code{"Bingbot/2.0"},
 \code{"*"} or \code{"123"}, is refused by \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} and
-\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} before any core sees it, so no mode is reported
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} before any matcher sees it, so no mode is reported
 for it: on \code{"yandex"} and \code{"bing"} the function aborts, with the facades'
 input message and the classes \code{robots_invalid_product_token} and
 \code{robotstxtr_unresolvable_matcher_profile}.
@@ -103,7 +102,7 @@ robots_resolve_matcher_profile_v1(
 # comes back in `accepted_token`.
 robots_resolve_matcher_profile_v1("bing", "BINGBOT")
 
-# A robot no profile records gets the core's generic token mode, labeled
+# A robot no profile records gets the generic mode, labeled
 # project behavior.
 robots_resolve_matcher_profile_v1("bing", c("BingPreview", "RandomBot"))
 

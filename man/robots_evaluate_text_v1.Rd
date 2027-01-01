@@ -52,7 +52,7 @@ other ruleset, is not a prediction of the named crawler. The
 \code{"yandex"} and \code{"bing"} backends decide their recorded profiles,
 published on the engine contract as
 \verb{matcher_capability$<backend>$supported_profiles}, as recorded, and any
-other token by the cores' generic token mode, labeled
+other token by a generic mode, labeled
 \code{project_behavior}; \code{\link[=robots_resolve_matcher_profile_v1]{robots_resolve_matcher_profile_v1()}} says which
 up front. Under
 \code{reader = "chatgpt"}, \code{"claude"} or \code{"gemini"} it may be left out, and
@@ -84,8 +84,7 @@ engine's ruleset and backend), or \code{"chatgpt"} (ChatGPT-User, OpenAI
 Responses API \code{web_search}), \code{"claude"} (Claude-User, Claude API
 \code{web_fetch}) or \code{"gemini"} (GoogleAgent-URLContext, Gemini API
 \code{url_context}), which also fix the URL steps and the status and size
-cells. It replaces the unreleased \code{preset}. See
-\link{robots_evaluation_details}.}
+cells. See \link{robots_evaluation_details}.}
 
 \item{url_steps}{Experimental. \code{NULL} (the default) for the reader's own
 URL steps, or a character vector of step names from
@@ -163,8 +162,7 @@ repository, \url{https://gitlab.com/bart-turczynski/robotstxtr}.
 \section{A crawler that no group names}{
 
 The catch-all group of a robots.txt file is \verb{User-agent: *}.
-\code{catch_all = TRUE} (since schema revision \code{2026-12-25.2}) asks what a
-crawler may do when no group in the file names it. The \code{*} groups decide,
+\code{catch_all = TRUE} asks what a crawler may do when no group in the file names it. The \code{*} groups decide,
 and without one the file's rules allow everything. The engine's size limit
 and its answer to a failed fetch still apply. Leave
 \code{robots_product_token} out, or \code{NULL}. A group that the engine reads as
@@ -239,8 +237,8 @@ outside the identifier rule, which is refused as input before it gets there
 
 \section{Experimental URL steps}{
 
-\code{url_steps} (since schema revision \code{2026-12-03.1},
-\code{design/adr/0003-url-readings-and-step-layer.md}) is a research tool for
+\code{url_steps} (\code{design/adr/0003-url-readings-and-step-layer.md}) is a
+research tool for
 learning how crawlers read URLs, not a measured reader surface, and may
 change. It replaces the URL steps of any reader, or of the call without
 one, with steps named from one catalog, published in catalog order as

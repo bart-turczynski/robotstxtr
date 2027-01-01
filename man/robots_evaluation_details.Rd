@@ -18,32 +18,31 @@ robots product token and returns Google parsing/matching semantics for it.
 The Yandex and Bing backends decide their recorded vendor profiles
 (\code{YandexBot}, with its alias \code{Yandex}, and \code{YandexAdditionalBot};
 \code{bingbot} and \code{adidxbot}) as the vendors were observed to select groups.
-Since schema revision \code{2026-12-07.1} they decide any other token passing
-the grammar below too, by the cores' generic token mode: the groups
-naming the token whole, else \code{*}, labeled
+They decide any other token passing the grammar below too, by a generic
+mode: the groups naming the token whole, else \code{*}, labeled
 \code{group_selection = "exact_else_wildcard"} and provenance
-\code{project_behavior}, not as the named crawler's behavior. Before it such a
-row was the core's refusal. On both, \code{group_token} is the token as given
+\code{project_behavior}, not as the named crawler's behavior.
+On both, \code{group_token} is the token as given
 when a group names it, \code{"*"} when the \code{*} groups decided, and \code{NA} when
 no group applies. This boundary is published as
-\code{robots_engine_contract_v1()$matcher_capability}. Since schema revision
-\code{2026-12-06.1} \code{YandexBot} and \code{Yandex} select the groups whose value is
+\code{robots_engine_contract_v1()$matcher_capability}.
+\code{YandexBot} and \code{Yandex} select the groups whose value is
 the longest ASCII case-insensitive prefix of \code{YandexBot/3.0}, at least
 \code{Yandex} long (\code{group_selection = "prefix_else_wildcard"}), and \code{bingbot}
 also the groups naming \code{bingbot} followed by \code{/}, a space or \code{*}
-(\code{"exact_or_suffix_else_wildcard"}). Since \code{2026-12-26.3} a dot or a digit
+(\code{"exact_or_suffix_else_wildcard"}). A dot or a digit
 after the name counts too, for \code{bingbot} and for \code{adidxbot}
-(\code{"exact_or_suffix_only"}, which never reads \code{*}). Since \code{2026-12-25.1}
+(\code{"exact_or_suffix_only"}, which never reads \code{*}).
 \code{YandexAdditionalBot} selects the groups named \code{YandexAdditionalBot/1.0},
 else those named \code{YandexAdditional}, \verb{YandexAdditional/},
 \code{YandexAdditional/1.0}, \code{YandexAdditionalBot}, \verb{YandexAdditionalBot/},
 \code{YandexAdditionalBot/1} or \code{YandexAdditionalBot/1.}, in any ASCII case, and
-never \code{*} (\code{"ranked_names_only"}); before, only the exact name.
+never \code{*} (\code{"ranked_names_only"}).
 }
 
 \section{The RFC 9309 matcher}{
 
-Since schema revision \code{2026-12-04.1} the \code{rfc9309} backend has a matcher
+The \code{rfc9309} backend has a matcher of this package's own
 (\code{design/rfc9309-matcher.md}). It decides every row that reaches
 matching, \code{allow} or \code{disallow}, under one reading of RFC 9309 that
 follows every SHOULD and makes one documented choice wherever the RFC is
@@ -76,8 +75,7 @@ target \verb{/robots.txt} is allowed with \code{reason = "robots_txt_implicit_al
 
 \section{Names that are refused}{
 
-Since schema revision \code{2026-11-22.1} on the \code{google} and \code{rfc9309}
-backends, and since \code{2026-11-28.3} on every backend, a row whose token is
+On every backend, a row whose token is
 not one or more ASCII letters, \verb{_} or \code{-} (the \code{identifier} rule of
 RFC 9309 section 2.2.1, published as
 \verb{matcher_capability$<backend>$product_token_grammar}) is refused under
@@ -92,20 +90,16 @@ never name a group and would silently read \verb{User-agent: *}. RFC 9309's
 \code{product-token} is \code{identifier / "*"}, but \code{*} names no crawler, so a
 caller's token must be an \code{identifier}. The token is not trimmed or
 rewritten: \code{error_message} names the leading valid part
-(\code{Googlebot} for \code{Googlebot/2.1}) as a hint only. On the \code{yandex} and
-\code{bing} backends such a token (\code{YandexBot/3.0}, \code{bingbot/2.0}) was the
-core's own refusal, or the decision of a cell that skips the matcher,
-before \code{2026-11-28.3}; it is now this input row there too.
-\code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} read any token
-as before.
+(\code{Googlebot} for \code{Googlebot/2.1}) as a hint only.
+\code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} refuse no such
+token: they match it as given.
 }
 
 \section{Google's crawlers}{
 
 Under the \code{google} ruleset with the \code{google} backend, the result is also a
 crawler-aware layer above the matcher for the Google crawler tokens
-published as \code{matcher_capability$google$crawler_tokens} (schema revision
-\code{2026-11-12.1}). A crawler that Google's common-crawlers page lists with a
+published as \code{matcher_capability$google$crawler_tokens}. A crawler that Google's common-crawlers page lists with a
 parent token (\code{Googlebot-Image}, \code{Googlebot-Video}, \code{Googlebot-News},
 \code{Google-InspectionTool} and \code{Google-CloudVertexBot} list \code{Googlebot};
 \code{GoogleOther-Image} and \code{GoogleOther-Video} list \code{GoogleOther}) obeys the
@@ -146,25 +140,21 @@ crawler does: its \code{group_selection_provenance} is
 where an operator states that robots.txt may not always apply
 (\code{Amzn-User}, \code{ChatGPT-User}, \code{Storebot-Google}) and that \code{Applebot}
 follows a \code{Googlebot} group where the file has none of its own, another
-\code{"application_choice"} row. Until
-schema revision \code{2026-12-26.2} \code{APIs-Google} was one of the crawlers above
-that ignore only \code{*}.
+\code{"application_choice"} row.
 }
 
 \section{What a Yandex row reports}{
 
-The Yandex backend is active (since schema revision \code{2026-07-18.2}). An
-evaluated Yandex row publishes \code{reason} as one of \code{default_allow},
+An evaluated Yandex row publishes \code{reason} as one of \code{default_allow},
 \code{rule_allow}, \code{rule_disallow}, or \code{effective_empty_disallow}; a non-evaluated
 Yandex row reports \code{matcher_status = "not_evaluated"} with
 \code{reason = "unsupported_product_token"}
-(\code{error_class = "robots_unsupported_product_token"}; since schema
-revision \code{2026-12-07.1} only a token the facades already refuse reaches
-it) or \code{reason = "invalid_request_target"}
+(\code{error_class = "robots_unsupported_product_token"}; no token gets
+there today, as one it would refuse is refused before) or \code{reason = "invalid_request_target"}
 (\code{error_class = "robots_invalid_request_target"}) at
-\code{error_stage = "input"}. The activation adds the public
-\code{matched_rule_value_raw} list column (one element per row: exact owning-rule
-bytes, \code{raw(0)} for an effective-empty Disallow, or \code{NULL} for an absent
+\code{error_stage = "input"}. The
+\code{matched_rule_value_raw} list column has one element per row (the exact bytes
+of the rule that decided, \code{raw(0)} for an effective-empty Disallow, or \code{NULL} for an absent
 rule); it is populated for rows the Yandex, Bing and \code{rfc9309} matchers
 evaluate, and \code{NULL} elsewhere. The
 vendored-matcher identity is published as
@@ -207,13 +197,13 @@ the complete lines of its \code{max_bytes} cut, 512,000 bytes by default
 
 \section{How the URL is read}{
 
-Since schema revision \code{2026-11-21.1}, \code{url_normalization} decides which
+\code{url_normalization} decides which
 URL the matcher reads (\code{design/adr/0002-evaluator-url-preprocessing.md}).
 Under \code{"rfc3986"}, the default, the URL is split the RFC 3986 way and
 rebuilt as scheme, \verb{//}, host and port, the path with its dot segments
-removed (section 5.2.4), and the query: userinfo is left out, so Google no
-longer reads \verb{https://u;v@host/x} from its \verb{;}, and the fragment is
-dropped. Only the literal segments \code{.} and \code{..} are removed; no byte is
+removed (section 5.2.4), and the query: userinfo is left out, so that
+Google's matcher doesn't read \verb{https://u;v@host/x} from its \verb{;}, and the
+fragment is dropped. Only the literal segments \code{.} and \code{..} are removed; no byte is
 percent-encoded, decoded or case-folded, so \verb{/\%2e\%2e/} is kept. A URL that
 is not a valid RFC 3986 URI (a raw space, a byte outside ASCII, a
 backslash, another character RFC 3986 excludes, or a \verb{\%} without two hex
@@ -221,7 +211,7 @@ digits) is still evaluated. A URL with no authority, such as \code{"/a/../b"},
 keeps the bytes before its first \code{/} and has its dot segments removed from
 there on, unless that would start the path with \verb{//} and so read as a
 host (\code{"/a/..//h/x"}): then it is evaluated as given. Under \code{"none"} the
-matcher reads the URL as given, as before. The \code{url} column always holds
+matcher reads the URL as given. The \code{url} column always holds
 the input and \code{matcher_url} the URL the matcher read.
 \code{url_preprocessing_note} is \code{NA} under \code{"none"}, and under \code{"rfc3986"}
 when the input is a valid RFC 3986 URI with an authority and the
@@ -233,7 +223,7 @@ full check of the URI: it stays \code{NA} for \verb{https://a.test/a?x[]=1} and
 \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{\link[=allowed_by_robots_url]{allowed_by_robots_url()}} read the URL as
 given.
 
-Since schema revision \code{2026-11-21.2}, \code{"whatwg"} reads the URL as the
+\code{"whatwg"} reads the URL as the
 WHATWG URL Standard serializes it (through \code{rurl::serialize_url()}),
 which models browsers and Node \code{fetch}. It removes literal and encoded
 dot segments (\verb{/\%2e\%2e/} too) and, unlike \code{"rfc3986"}, changes the
@@ -265,12 +255,9 @@ the URL the matcher reads under \code{"rfc3986"} with the one it reads under
 \code{"whatwg"}, on the rows the matcher decided (\code{url_decision} not \code{NA}).
 Under \code{"rfc3986"} the \code{"whatwg"} form is computed only for those rows;
 under \code{"whatwg"} it is the URL the matcher reads, so it is computed for
-every non-empty row. Comparing with the WHATWG form makes the default
-\code{"rfc3986"} cost about 3 to 10 times the old preprocessing; \code{"none"} is
-unchanged. Under \code{"none"} the flag is never computed: a decided row is
-\code{NA}, with \code{disagreement_clients}
-\verb{not compared under url_normalization = "none"}, and nothing beyond the
-old reading runs. It is \code{TRUE} when the two differ and
+every non-empty row. Under \code{"none"} the flag is never computed: a decided
+row is \code{NA}, with \code{disagreement_clients}
+\verb{not compared under url_normalization = "none"}. It is \code{TRUE} when the two differ and
 are decided differently, or when \code{"whatwg"} cannot parse the URL, and
 \code{FALSE} otherwise. Any other row (an \code{NA} or empty URL, an empty token,
 \code{capability_unavailable}, a policy decision, a token or target the
@@ -309,7 +296,7 @@ is compared.
 
 \section{Readers}{
 
-Since schema revision \code{2026-11-28.3}, \code{reader} names a parser together
+\code{reader} names a parser together
 with its policy cells (\code{design/reader-token-model.md}): \code{"google"},
 \code{"bing"}, \code{"yandex"} and \code{"rfc9309"} are those engines' own ruleset and
 backend, reading \code{url_normalization} as given, and \code{"chatgpt"},
@@ -327,20 +314,20 @@ above. Each row reports the group selection it is assigned, also when
 its status cell never reaches the matcher, in five columns after
 \code{group_token}: \code{reader} (\code{NA} without one); \code{group_selection}
 (\code{"exact_else_wildcard"}, \code{"exact_only"},
-\code{"exact_else_parent_else_wildcard"}, and since schema revision
-\code{2026-12-06.1} \code{"exact_or_suffix_else_wildcard"} for \code{bingbot} and
-\code{"prefix_else_wildcard"} for \code{YandexBot} and \code{Yandex}, and since
-\code{2026-12-25.1} \code{"ranked_names_only"} for \code{YandexAdditionalBot}, and since
-\code{2026-12-25.2} \code{"wildcard_only"} under \code{catch_all = TRUE}, and since
-\code{2026-12-26.3} \code{"exact_or_suffix_only"} for \code{adidxbot});
+\code{"exact_else_parent_else_wildcard"},
+\code{"exact_or_suffix_else_wildcard"} for \code{bingbot},
+\code{"exact_or_suffix_only"} for \code{adidxbot},
+\code{"prefix_else_wildcard"} for \code{YandexBot} and \code{Yandex},
+\code{"ranked_names_only"} for \code{YandexAdditionalBot}, and
+\code{"wildcard_only"} under \code{catch_all = TRUE});
 \code{group_selection_provenance}, one of
 \code{robots_engine_contract_v1()$readers$group_selection_provenances}
 (\code{documented}, \code{tester_observed}, \code{observed}, \code{assumed},
-\code{application_choice}, \code{project_behavior}, and since schema revision
-\code{2026-11-29.1} \code{inferred}); \code{group_selection_source};
+\code{application_choice}, \code{project_behavior}, \code{inferred});
+\code{group_selection_source};
 and \code{group_note}, the notes that apply, joined by \code{"; "}. The three
 selection columns and \code{group_note} are \code{NA} on an input-invalid row.
-Since schema revision \code{2026-12-04.1} every valid \code{rfc9309}-backend row
+Every valid \code{rfc9309}-backend row
 selects as RFC 9309 section 2.2.1 says: \code{"exact_else_wildcard"},
 \code{application_choice}, source
 \code{"design/rfc9309-matcher.md#group-selection"}. A token Google's crawler
@@ -348,24 +335,23 @@ table lists keeps its mode under the \code{google} ruleset with the \code{google
 backend, and any other token on the google backend is Google's
 documented own group, else \code{*} (\code{documented}). On \code{bing} and \code{yandex}
 the recorded profiles keep their tester-observed mode, and any other
-token is assigned the cores' generic mode (\code{project_behavior}), which
-decides it since schema revision \code{2026-12-07.1}; \code{msnbot} on
+token is decided by the generic mode (\code{project_behavior}); \code{msnbot} on
 the \code{bing} backend and a token starting with \code{yandex} on the \code{yandex}
 backend carry a note on the
 vendor tier this mode does not model. \code{group_token} keeps its meaning,
-the group that decided. Since schema revision \code{2026-11-29.1}, a
+the group that decided. A
 ChatGPT-User row under \code{"chatgpt"} or a Claude-User row under \code{"claude"}
 that the matcher decided carries the tier of the case that decided it,
-read from Google's parse of the body: \code{observed} where agent-view's
-probes covered that case, and \code{inferred} (Google's rule, with a note
-saying what was measured; narrowed in \code{2026-12-07.1}) for \code{*} deciding
+read from Google's parse of the body: \code{observed} where our live
+tests covered that case, and \code{inferred} (Google's rule, with a note
+saying what was measured) for \code{*} deciding
 a Claude-User row beside a group naming another token, unless the file
 has no \code{*} group and names only tokens whose groups were measured not to
 bind it (\code{Claude-SearchBot}, \code{ClaudeBot}, \code{anthropic-ai}, \code{claude-web},
 \code{Claude}, \code{Anthropic}, \verb{Claude-} and \code{OAI-SearchBot}), and ChatGPT-User
 with no \code{OAI-SearchBot} group beside a group naming a token other than
 ChatGPT-User, GPTBot, \code{ChatGPT}, \code{OpenAI} or \code{OAI}. Under \code{"gemini"} a
-GoogleAgent-URLContext row is \code{inferred} (note N9) where a
+GoogleAgent-URLContext row is \code{inferred} where a
 \code{Google-Extended} group decides beside a \code{*} group, where \code{*} decides
 beside a group naming any token, or where no group applies beside a
 group naming a token other than \code{GoogleAgent-URLContext},
@@ -373,18 +359,18 @@ group naming a token other than \code{GoogleAgent-URLContext},
 row keeps its pair's tier.
 This \code{inferred} is not the \code{inferred} \code{evidence_tier} of the \code{behaviors}
 table: that one labels a behavior deduced from verdicts, this one a row
-whose deciding case no probe covered.
+whose deciding case no test covered.
 }
 
 \section{The ChatGPT, Claude and Gemini readers}{
 
-The \code{"chatgpt"} and \code{"claude"} readers are the presets of schema
-revisions \code{2026-11-28.1} and \code{2026-11-28.2} (\code{"chatgpt_user"} and
-\code{"claude_user"}), renamed. They read the file as one measured AI user
-agent does, on the API surface its complete probe matrix ran on:
-agent-view's live probes of 2026-11-12 to 2026-11-26, published with an
-evidence tier, a source and the dates per behavior as
-\code{robots_engine_contract_v1()$readers}.
+The \code{"chatgpt"} and \code{"claude"} readers read the file as one AI user agent
+was seen to do in our live tests: we asked each agent to fetch pages of test
+sites with many different robots.txt files, and compared what it fetched with
+what the file allows. The full set of tests ran on one API each, from
+2026-11-12 to 2026-11-26. \code{robots_engine_contract_v1()$readers} gives, for
+each behavior, how well it is known (\code{evidence_tier}), the source and the
+dates.
 Either reader fixes the \code{"google"} ruleset and backend, the URL steps
 and the status and size cells; \code{robots_policy_ruleset} and
 \code{matcher_backend} may be left out, one given must agree, and
@@ -436,10 +422,9 @@ disagreement: \code{preprocessing_disagreement} is \code{NA} with
 \code{disagreement_clients}
 \verb{not compared under the chatgpt or claude reader}. \code{"chatgpt"} reads
 Google's 512,000-byte window, labeled as Google's: an intentional
-divergence from the measured cut near 1 MiB (2026-11-29). Since schema
-revision \code{2026-11-28.2}, \code{"claude"} models
+divergence from the measured cut near 1 MiB (2026-11-29). \code{"claude"} models
 the Claude API refusing the whole host when robots.txt is over
-500,000 bytes, an allow-all file too (agent-view's probes, 2026-11-12:
+500,000 bytes, an allow-all file too (our live tests, 2026-11-12:
 500,000 bytes fetched, 500,001 refused; observed for 500,001 to 600,051
 bytes of plain text, with additional refusal observations at 1 and
 5 MiB, and at 500,001 decoded bytes as gzip, HTML and a same-site
@@ -451,7 +436,7 @@ over that size is \code{policy_status = "evaluated"}, \code{policy_action = "dis
 match: \code{policy_note} says, in plain words, "Claude's API refuses every
 URL on this host because robots.txt is N bytes, over its 500,000-byte
 limit (observed for 500,001 to 600,051 bytes of plain text in
-agent-view's probes, 2026-11-12)". The tier is \code{"inferred: observed for ..."} for other larger sizes or a cut; the 1 and 5 MiB points are
+robotstxtr's live tests, 2026-11-12)". The tier is \code{"inferred: observed for ..."} for other larger sizes or a cut; the 1 and 5 MiB points are
 separately labeled observed, with size as the cause inferred.
 A same-site redirect is recorded as measured at 500,001 bytes;
 a cross-site or unknown-site redirect is labeled untested. On a row whose
@@ -472,14 +457,14 @@ is inferred and not modeled. \code{policy_note} is \code{NA} on every other
 row and under every other reader; \code{policy_body_limit_bytes} is 500,000
 on \code{"claude"} rows and the limit of the ruleset elsewhere.
 
-Since schema revision \code{2026-12-07.1} (ROBO-gjhhpmaf), \code{"claude"} reads
+\code{"claude"} reads
 a body that is not valid UTF-8 as
 Claude-User did: each invalid sequence becomes U+FFFD (\verb{EF BF BD})
 before parsing and matching, one per maximal subpart as the WHATWG
 \code{TextDecoder} counts them (\code{readers$behaviors}, \code{replacement_decoding}).
 So a partial byte-order mark (\code{EF}, \verb{EF BB}) costs line 1, and
 \verb{Disallow: /t/} followed by a raw \verb{\\xFF} disallows \verb{/t/\%EF\%BF\%BD} and
-allows \verb{/t/\%FF}. agent-view measured this through the Claude API
+allows \verb{/t/\%FF}. We measured this through the Claude API
 \code{web_fetch_20250910} tool (\code{claude-haiku-5-5}) on 2026-12-07 and
 2026-12-08 UTC, 4 of 4 files served as \code{charset=utf-8}: \code{EF}, \verb{EF BB},
 \code{FF} and a truncated \code{C3}. The crawlers and other surfaces were not
@@ -487,18 +472,17 @@ tested. Unmeasured, and this package's choices: the count for a
 multi-byte invalid run, decoding as UTF-8 when the server declares
 another charset, and Google's 512,000-byte window applied to the
 decoded bytes. A valid UTF-8 body, a
-leading byte-order mark included, is read byte for byte as before.
+leading byte-order mark included, is read byte for byte.
 \code{matcher_input_bytes}, \code{matched_rule_value} and the deciding-case tier
 read the decoded body; the 500,000-byte refusal counts the served
 bytes, before this decoding. Every other reader, and a call without one,
 still reads the bytes as Google's C++ does.
 
-Since schema revision \code{2026-12-07.1} (ROBO-vawdllds), \code{"gemini"} is
+\code{"gemini"} is
 Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
-\code{url_context} tool. Only its group binding was measured (agent-view's
-probes of 2026-12-08 to 2026-12-10 on the Gemini app,
-\code{gemini.google.com} and the API, and \code{news-ai-access}'s own-site test of
-2026-11-20 on the API): it obeys a \code{Google-Extended} group, else \code{*},
+\code{url_context} tool. Only which group it obeys was measured, in our live
+tests (2026-12-08 to 2026-12-10 on the Gemini app, \code{gemini.google.com} and
+the API, and 2026-11-20 on the API): it obeys a \code{Google-Extended} group, else \code{*},
 and not a group naming only other vendors' agents (OAI-SearchBot and
 Claude-User). On the API only, the \code{Google-Extended} token matched whole
 and ASCII case-insensitively, and a lone group naming itself,
@@ -507,7 +491,8 @@ asked those cells. So a
 GoogleAgent-URLContext row selects with \code{Google-Extended}
 (\code{group_token} \code{"Google-Extended"} where that group decided),
 \code{"exact_else_wildcard"}, \code{observed}, source
-\code{"agent-view-research:rendering/google.md"}; the rule itself is inferred
+\code{"agent-view-research:rendering/google.md"} (a file in our notes on those
+tests, which are not public); the rule itself is inferred
 from those cases (\code{readers$behaviors}, \code{group_binding}). Nothing else was
 measured: it has no URL steps, so the URL is read as given, and
 \code{url_preprocessing_note} also names a lower-case \verb{\%HH} escape, a trailing
@@ -516,9 +501,7 @@ measured: it has no URL steps, so the URL is read as given, and
 for disagreement (\verb{not compared under the gemini reader}); it reads
 Google's 512,000-byte window, labeled as Google's, and only the google
 2xx status cells. Another token under it is read with its own group,
-else \code{*} (\code{application_choice}), with no note: N5 would say the URL
-steps and cells were measured on GoogleAgent-URLContext, and they were
-not. The fetcher requests the page before refusing it, and its verdict
+else \code{*} (\code{application_choice}). The fetcher requests the page before refusing it, and its verdict
 comes from a stored copy or a later check (inferred: no robots.txt read
 came near the asks); neither is modeled.
 }
@@ -538,8 +521,7 @@ matcher, and any other cut \code{incomplete_evidence}. The \code{bing} matcher a
 limits of its own, the package's and not Bing's (see "Limits of the Bing
 matcher" in \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}). Yandex documents a 500 KB limit
 with no unit, over which the site is open (documented); a Yandex tester run
-of 2026-07-17
-(\code{YDX-zhkgttrw}) showed no size message up to 512,000 bytes, its first
+of 2026-07-17 showed no size message up to 512,000 bytes, its first
 at 512,001, and every rule still evaluated (tester). robotstxtr takes
 the line from the tester and the outcome from the documentation:
 \code{allow_all} on a fetched body over 512,000 bytes, or a ceiling cut (the
@@ -564,7 +546,7 @@ read and caches a refusal) are not modeled either: those readers read
 the body they are given. ChatGPT Chat and \code{claude.ai} have earlier
 observations
 (the ChatGPT group binding was counted in Chat mode too, and the Claude
-size refusal on \code{claude.ai}) but no complete probe matrix, so the
+size refusal on \code{claude.ai}) but not the full set of tests, so the
 two readers are scoped to the two APIs.
 }
 

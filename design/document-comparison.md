@@ -64,7 +64,7 @@ Each change in one line:
    `capture_state`, `http_status`, `termination_reason`,
    `terminal_redirect_reason`), not `body_label` alone; a status without a
    labeled body is keyed `status_<code>` (`cd_cell_keys()`).
-2. §5 `cells$reader_status`: `available`, `not_available: <ticket>` or
+2. §5 `cells$reader_status`: `available`, `not_available: <reason>` or
    `not_evaluated` (`cd_reader_status()`).
 3. §5 `cells`: `rfc9309_basis` and `rfc9309_basis_points` added
    (`cd_cell_columns`).
@@ -374,7 +374,7 @@ and `package_version` (amendment of 2026-12-05).
 R/engine-contract-v1.R:1895), then one column per capability (`decisions`,
 `selected_group`, `rules`, `groups`, `other_lines`, `diagnostics`), each
 `available`, `limited` (with the reason in `note`) or
-`not_available: <ticket>`, and `fidelity_note`, the known gaps between
+`not_available: <reason>`, and `fidelity_note`, the known gaps between
 this backend and the live engine.
 
 **`pairs`**: two tables, so byte facts are not repeated per reader.
@@ -429,7 +429,7 @@ Columns: the six key columns, `reader`, `token`, `probe_id`,
 source, so a default allowance stays apart from a matched Allow),
 `matched_line`, `matched_rule_type`, `matched_rule_value_raw` and
 `selected_group_lines` (list columns), `group_token`, `reader_status`
-(`available` where the reader decided the cell, `not_available: <ticket>`
+(`available` where the reader decided the cell, `not_available: <reason>`
 where it cannot, as for an unregistered matcher, and
 `not_evaluated` where the evidence left it undecided, `reason` saying
 why), the evaluator's `group_selection` columns kept as it reports them,
@@ -796,7 +796,7 @@ robotstxtyandex 0.4.0 ships its inventory too (`Policy::parsed()`,
 The owner's 2026-12-04 decision puts the inventories into the same sibling
 releases (BING-wkcgovqr under robotstxtbing 0.2.0, YDX-erlregdy under
 robotstxtyandex 0.3.0), so robotstxtr 0.4.0 can ship every column above
-filled. Until a dependency lands its cells read `not_available: <ticket>`
+filled. Until a dependency lands its cells read `not_available: <reason>`
 and the `readers` table says so; nothing is dropped.
 
 Diagnostics differences are reserved, not specified: none of the four

@@ -49,8 +49,7 @@ while \code{\link[=allowed_by_robots_text]{allowed_by_robots_text()}} and \code{
 match that token as given and answer.
 
 The \code{reader}, \code{group_selection}, \code{group_selection_provenance},
-\code{group_selection_source} and \code{group_note} columns (schema revision
-\code{2026-11-28.3}) are not carried over either. Rows built under
+\code{group_selection_source} and \code{group_note} columns are not carried over either. Rows built under
 \code{reader = "google"}, \code{"chatgpt"}, \code{"claude"} or \code{"gemini"} are \code{google} /
 \code{google} rows and convert; rows of the \code{bing}, \code{yandex} and \code{rfc9309} readers
 are refused, as every other ruleset or backend is.

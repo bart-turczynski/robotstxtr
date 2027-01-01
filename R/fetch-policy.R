@@ -173,7 +173,7 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges) {
     robots_abort(
       paste(
         "`fetch_allow_ranges` together would reopen a cloud provider metadata",
-        "endpoint, which stays refused (ADR 0001 section 6)."
+        "endpoint, which stays refused."
       ),
       "robotstxtr_invalid_fetch_allow_ranges"
     )
@@ -216,7 +216,7 @@ check_fetch_allow_range <- function(entry, i) {
       sprintf(
         paste(
           "`fetch_allow_ranges` entry \"%s\" would reopen a cloud provider",
-          "metadata endpoint, which stays refused (ADR 0001 section 6)."
+          "metadata endpoint, which stays refused."
         ),
         entry
       ),

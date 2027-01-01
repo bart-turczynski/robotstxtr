@@ -40,7 +40,7 @@ parse_inventory_waiting_v1 <- function() {
 #   so it has no inventory; `not_available`), `input_bytes` (the bytes the
 #   view reads: none for a refused or unparsed view), one cell per capability
 #   (`groups`, `rules`, `other_lines`, `diagnostics`: `available`, `refused`
-#   or `not_parsed` for a view with no rows, or `not_available: <ticket>`)
+#   or `not_parsed` for a view with no rows, or `not_available: <reason>`)
 #   and `note` (why a view is cut, refused, unparsed, decoded or not
 #   available, an unparsed one naming the native ParseStatus; NA for a
 #   complete view of the served bytes).
@@ -58,7 +58,7 @@ parse_inventory_waiting_v1 <- function() {
 #   reader that numbers lines otherwise maps onto these through the bytes.
 # - `groups`, `rules`, `other_lines`, `diagnostics`: one row per item per
 #   reader view, each with `reader_view` and `status` (`available`, or the
-#   reader's `not_available: <ticket>` on the one placeholder row a waiting
+#   reader's `not_available: <reason>` on the one placeholder row a waiting
 #   reader gets in every table, all its other cells NA or NULL).
 #   `groups`: `group_id` (from 1, in file order), `group_agents` (list
 #   column: the raw User-agent values of the group in file order, each a raw

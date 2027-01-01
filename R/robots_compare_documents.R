@@ -29,7 +29,7 @@
 #'
 #' Readers are this package's backends, not the live engines: the `readers`
 #' table's `fidelity_note` names each one's known gaps, and a column a
-#' reader cannot supply reads `"not_available: <ticket>"`, never
+#' reader cannot supply reads `"not_available: <reason>"`, never
 #' another reader's value. Today every `rfc9309` column but its decisions
 #' reads `"not_available: reserved"`.
 #'
@@ -137,7 +137,7 @@
 #'   * `readers`, one row per reader: `reader`, `backend`, `revision`,
 #'     `availability`, the capabilities `decisions`, `selected_group`,
 #'     `rules`, `groups`, `other_lines` and `diagnostics` (each
-#'     `"available"`, `"limited"` or `"not_available: <ticket>"`), `note`
+#'     `"available"`, `"limited"` or `"not_available: <reason>"`), `note`
 #'     (why a capability is limited) and `fidelity_note` (known gaps
 #'     against the live engine).
 #'   * `pairs`, one row per document pair: `pair_id`, `from_document_id`,
@@ -279,11 +279,11 @@
 #'   as a 200.
 #'
 #'   **Cell columns.** `reader_status` is `"available"` where the reader
-#'   decided the cell, `"not_available: <ticket>"` where it cannot (an
+#'   decided the cell, `"not_available: <reason>"` where it cannot (an
 #'   unregistered matcher) and `"not_evaluated"` where the evidence left it
 #'   undecided (`reason` says why). `bing` and `yandex` decide every token
 #'   in RFC 9309's identifier grammar: their recorded profile tokens as
-#'   observed, any other by the core's generic mode, labeled
+#'   observed, any other by a generic mode, labeled
 #'   `project_behavior` in `group_selection_provenance`.
 #'   `matched_rule_value_raw` holds the matched rule's bytes as the
 #'   `bing`, `yandex` and `rfc9309` matchers return them; for `google`,
@@ -295,8 +295,8 @@
 #'   `group_token` (own, parent or `*`), merged in line order, empty
 #'   without a group (a status cell, a `claude` cell refused for its size);
 #'   for `bing` and `yandex`, the lines of every group of their parse
-#'   inventories that the core's selection used for the token (as
-#'   `Policy::EvaluateToken` reports it, never re-derived from `group_key`),
+#'   inventories that the matcher's selection used for the token (as the
+#'   matcher reports it, never derived again from `group_key`),
 #'   merged in line order, empty without a group; and
 #'   `"not_available: reserved"` for `rfc9309`. A cell either
 #'   side cannot supply is never compared, and never filled from the other
@@ -318,7 +318,7 @@
 #'   view of a document only where its cells are evaluated: where they read
 #'   `"not_evaluated"` (a cut short of the window, a stored 206) the
 #'   document is declined, with no row and no rules comparison. The `bing`
-#'   reader reads its core's own parse inventory, over the complete lines of
+#'   reader reads its matcher's own parse inventory, over the complete lines of
 #'   the first 512,000 bytes and grouped by Bing's rules, not Google's: a rule
 #'   before the first group is listed with `group_id` and `group_key` `NA`,
 #'   and `value_matched` is the value with
@@ -337,8 +337,8 @@
 #'   fetched response, or text given with an `http_status`, is declined (Bing
 #'   documents no status policy), as is a body its parser refuses at a parse
 #'   limit. The `yandex` reader
-#'   reads its core's own parse inventory (`reader_view` `"yandex"`,
-#'   `Policy::parsed()`), grouped by Yandex's rules, not Google's, with
+#'   reads its matcher's own parse inventory (`reader_view` `"yandex"`),
+#'   grouped by Yandex's rules, not Google's, with
 #'   `value_matched` holding the exact bytes matched; it too has a view only
 #'   where its cells are evaluated, so not for a fetched 203 or 206. A
 #'   reader with no inventory (`rfc9309`,
@@ -1741,13 +1741,13 @@ cd_reserved <- "not_available: reserved"
 # What each reader can supply (spec section 7). One static table; only
 # rfc9309's `decisions` is derived, from the matcher registry: `available`
 # where the rfc9309 matcher is registered. A cell no reader of its own can
-# fill is `not_available: <ticket>`, never Google's value; rfc9309's cells
+# fill is `not_available: <reason>`, never Google's value; rfc9309's cells
 # no open ticket would supply are `not_available: reserved`.
 cd_capabilities <- function() {
   google_note <- paste(
     "selected_group: the evaluator's group category (own token, parent",
     "token, *), its lines joined from the parse inventory; rules, groups,",
-    "other_lines: Google's parser view (parse_inventory_v1(), ROBO-itlyjgav),",
+    "other_lines: Google's parser view,",
     "read within Google's 512,000-byte window, raw bytes beside the",
     "canonical value"
   )
@@ -1760,7 +1760,7 @@ cd_capabilities <- function() {
     sprintf(
       paste(
         "decisions: %s recorded profile tokens (%s) as observed, any other",
-        "token by the core's generic mode, project behavior (ROBO-bqfdoimn)"
+        "token by a generic mode, project behavior"
       ),
       engine, tokens
     )
@@ -1769,15 +1769,15 @@ cd_capabilities <- function() {
     decisions_note("Bing",
                    toString(bing_supported_profiles_v1()$accepted_token)),
     paste(
-      "; selected_group: the groups the core's selection used",
-      "(EvaluateToken), their lines joined from its parse inventory; rules,",
-      "groups, other_lines: the core's own parse inventory",
-      "(Policy::inventory(), ROBO-clmquwuo), grouped by Bing's rules within",
-      "the package's 512,000-byte window for Bing (#238), one view per",
+      "; selected_group: the groups the matcher's selection used,",
+      "their lines joined from its parse inventory; rules,",
+      "groups, other_lines: the matcher's own parse inventory,",
+      "grouped by Bing's rules within",
+      "the package's 512,000-byte window for Bing, one view per",
       "reading the tokens need: bing (Bingbot),",
       "bing_adidxbot (AdIdxBot) and bing_other (any other token), since",
       "Bing's own crawlers obey misspelled field names and lines with no",
-      "colon that other tokens do not (#86, #96); Google's view is not a",
+      "colon that other tokens do not; Google's view is not a",
       "substitute"
     )
   )
@@ -1785,10 +1785,10 @@ cd_capabilities <- function() {
     decisions_note("Yandex",
                    toString(yandex_supported_profiles_v1()$accepted_token)),
     paste(
-      "; selected_group: the groups the core's selection used",
-      "(EvaluateToken), their lines joined from its parse inventory; rules,",
-      "groups, other_lines: the core's own parse inventory",
-      "(Policy::parsed(), ROBO-yvcpayax), grouped by Yandex's rules;",
+      "; selected_group: the groups the matcher's selection used,",
+      "their lines joined from its parse inventory; rules,",
+      "groups, other_lines: the matcher's own parse inventory,",
+      "grouped by Yandex's rules;",
       "Google's view is not a substitute"
     )
   )
@@ -1812,7 +1812,7 @@ cd_capabilities <- function() {
       bing_note,
       yandex_note,
       paste(
-        "decisions: the rfc9309 matcher decides (ROBO-tcgppljp); its",
+        "decisions: the rfc9309 matcher decides; its",
         "selected group, rules, groups and other lines are not reported"
       ),
       google_note, claude_note, google_note
@@ -1831,7 +1831,7 @@ cd_capabilities <- function() {
         "design/engine-disagreements.md"
       ),
       paste(
-        "this package's rfc9309 matcher (ROBO-tcgppljp): one reading of",
+        "this package's rfc9309 matcher: one reading of",
         "RFC 9309, not any live crawler"
       ),
       paste(
@@ -2090,10 +2090,10 @@ cd_fetch_result <- function(keys, intake, i) {
 }
 
 # Whether a reader can say this cell: "available" when it decided it,
-# "not_available: <ticket>" when it cannot (a backend without a registered
+# "not_available: <reason>" when it cannot (a backend without a registered
 # matcher), "not_evaluated" when the evidence left it undecided. A sibling
-# core's refusal (`unsupported_profile`, `unsupported_product_token`) kept
-# its ROBO-bqfdoimn label; since that ticket bound the generic token mode it
+# core's refusal (`unsupported_profile`, `unsupported_product_token`) is
+# `unsupported_token`; since ROBO-bqfdoimn bound the generic token mode it
 # is reached only by a token outside the grammar, which the facades refuse
 # as input first, so no row carries it.
 cd_reader_status <- function(res) {
@@ -2101,7 +2101,7 @@ cd_reader_status <- function(res) {
   out[!is.na(res$url_decision)] <- "available"
   out[res$matcher_status == "unsupported_profile" |
         res$reason == "unsupported_product_token"] <-
-    "not_available: ROBO-bqfdoimn"
+    "not_available: unsupported_token"
   # ROBO-tcgppljp landed: a matcher left unregistered waits on no ticket.
   out[res$matcher_status == "capability_unavailable"] <- cd_reserved
   out
@@ -3448,7 +3448,7 @@ cd_other_diff <- function(a, b) {
 # reading where bing does, then Yandex's, then Claude's decoded view's where
 # claude reads one (a body that is not valid UTF-8, ROBO-gjhhpmaf), then one
 # placeholder row per waiting reader, its `status` the reader's
-# `not_available: <ticket>`. A refused claude view and a view no
+# `not_available: <reason>`. A refused claude view and a view no
 # reader evaluates have no row.
 # `capture_state` is the documents' own (spec section 5), so a `file` row
 # reads "unknown" as `documents` does; the view key folds it into

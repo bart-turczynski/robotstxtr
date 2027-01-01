@@ -486,7 +486,7 @@ A pattern holds a \code{.} or \code{..} path segment, after a
 URL parsers remove dot segments before requesting (RFC 3986 section
 5.2.4), so the rule may never match; the v1 evaluators' default
 \code{url_normalization = "rfc3986"} removes the segment from the URL
-too (ADR 0002). Not checked past a \code{?} or a \code{*}; an escaped
+too. Not checked past a \code{?} or a \code{*}; an escaped
 \code{\%2E} is not a dot here; \code{rule_escaped_unreserved} notes a
 whole escaped segment instead. One per rule line. \cr
 \code{rule_control_character} \tab warning \tab
@@ -688,7 +688,7 @@ fetches (\code{ChatGPT-User}), which follow only such a group. A
 warning when a \code{*} group has \code{Disallow: /}, info when it
 restricts only some paths. Labeled inferred when the file names a
 crawler other than \code{ChatGPT-User}, \code{GPTBot},
-\code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no probe
+\code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no live test
 covered. With \code{Disallow: /}, the row also names which of
 \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
 \code{Mediapartners-Google}, \code{AdIdxBot} and
@@ -1229,12 +1229,12 @@ Any other outcome that left no body; the reason is in
 For \code{accepted_directive_prefix}, Google's parser accepts any key that
 starts with \code{allow}, \code{disallow} or \code{user-agent}, ignoring ASCII case, so
 \verb{DisallowAITraining: /} is read as \verb{Disallow: /} and blocks the group's
-crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *} does
-(ROBO-lgoehhhq). RFC 9309's grammar (section 2.2) has only \code{user-agent},
+crawlers, and \verb{User-agents: *} heads a group as \verb{User-agent: *}
+does. RFC 9309's grammar (section 2.2) has only \code{user-agent},
 \code{allow} and \code{disallow} records, leaving other records to the crawler
 (section 2.2.4). The message names the key as written, shortened past 64
 bytes, states Google's reading of it, names a look-alike, invisible or space
-character in the key by code point and byte of the key (ROBO-xcmvvlkr) and
+character in the key by code point and byte of the key and
 says that Bing and Yandex may
 read the line differently. For a Disallow key it then says no crawler
 operator documents the key as a directive, and points to a separate
@@ -1242,8 +1242,8 @@ operator documents the key as a directive, and points to a separate
 User-agent line, as the AI-training opt-out.
 
 A Disallow key, whatever follows \code{disallow} in it, gets one row, whose code
-says what the line does on Google now, read from the rules alone
-(ROBO-xdzgtkmm). \code{accepted_directive_prefix_live} names the crawlers the
+says what the line does on Google now, read from the rules alone.
+\code{accepted_directive_prefix_live} names the crawlers the
 line blocks and what it blocks. \code{accepted_directive_prefix_canceled} names
 the identical Allow without which the line would block.
 \code{accepted_directive_prefix_redundant} names the line that already gives the
@@ -1429,8 +1429,8 @@ only, and does as the tester did with the other two for every crawler. A
 colon-less Disallow that is no rule to it stays untested, and the message
 names the similar line the tester saw. (A colon-less \code{Disallow /x} is a rule
 to Google, so no stack message reaches it.) \code{Crawl-delay} or an unknown word
-ends the group on Bing when more words follow it on a line with no colon
-(rule 2a, robotstxtbing 0.5.0). A
+ends the group on Bing when more words follow it on a line with no
+colon. A
 User-agent line Bing or Yandex does not read as one is said to be so, and so
 is a parser that joins the lines but, at a later User-agent line, starts
 another group that takes rules from theirs. Another
@@ -1468,7 +1468,7 @@ colon after a recognized field name, is named as untested on Bing instead,
 a colon-less Disallow with the similar line, as above;
 a line with no colon ends the group there when more words follow
 \code{Crawl-delay} or an unknown word, and is read through when an unknown word
-stands alone, rule 2a), and a crawler on a line Bing
+stands alone), and a crawler on a line Bing
 or Yandex does not read as User-agent gets nothing there, while one
 whose break is followed by no line it reads as User-agent before the
 rules still gets them); an info when only blank or comment lines do,
@@ -1928,7 +1928,7 @@ query URL. The check reads its candidates within a fixed amount of work,
 as the slash checks do, and a \verb{User-agent: __usage_ai-training} group
 gets no row.
 
-The fix is mechanical, so the row names it (ROBO-yhkaugan): keep the
+The row names the fix: keep the
 rule and add the same pattern with \verb{?} in place of the final \code{$}
 (\verb{Disallow: /*.pdf?} for \verb{/*.pdf$}), or, for a value ending in \verb{?$}, the
 pattern without its \code{$} (\verb{Disallow: /x?}). The added line blocks every
@@ -2053,8 +2053,8 @@ the plain row; one that holds on Google's merge alone
 the Disallow) gets a row of its own, which says that Google and Bing
 merge these groups and readers that compare the whole value, such as
 Yandex, do not; one that holds on the whole-value merge alone gets no
-row. The code is a warning because the maintainer decided so
-(ROBO-vuippbam), not by the measured frequency of its shape. The pairs
+row. The code is a warning by choice, not because files often have this
+shape. The pairs
 of each Allow are read in line order up to the first that holds on both
 merges, or else the first that holds on Google's, within a fixed amount
 of work; an Allow shorter than a Disallow cannot win over it. Google's
