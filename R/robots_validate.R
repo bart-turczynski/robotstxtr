@@ -699,7 +699,10 @@ NULL
 #'     same rule with the escape in upper case, as Shopify's default writes
 #'     \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 #'     so the line repeats that rule and a URL written with the lower-case
-#'     escape matches neither; the package's Yandex matcher compares the
+#'     escape matches neither. The message says so of Google alone where one of
+#'     Bing's crawlers does not read both lines as the same rule, for instance
+#'     because one writes a character raw and the other as an escape.
+#'     The package's Yandex matcher compares the
 #'     pattern as written but upper-cases the URL's escapes, so there the line
 #'     matches no URL. The message names the twin's line, and the line
 #'     gets no \code{duplicate_rule} row. Not reported for a line holding a
@@ -17521,23 +17524,34 @@ rule_lowercase_escape_twins <- function(rules, escapes, raw_lines,
   twin
 }
 
-# By line, whether Bing's matcher reads the line and its `twin`
-# (rule_lowercase_escape_twins()) as rules of one group, or neither as a rule,
-# for each of `readers` (`views`). TRUE where there is no twin.
+# By line, whether the line and its `twin` (rule_lowercase_escape_twins()) are
+# one rule to Bing: each of `readers` (`views`) that reads one of them in a
+# group reads both there, as the same pattern, and one of them does. Bing's
+# matcher keeps a raw byte and its escape apart, so `/\u044f%2b` is not
+# `/%D1%8F%2B` there (#286). TRUE where there is no twin.
 rule_escape_twin_on_bing <- function(twin, views, readers) {
   out <- rep(TRUE, length(twin))
   lines <- which(!is.na(twin))
-  for (reader in if (length(lines) > 0L) readers) {
-    held <- views(reader)$native$rules
-    # 0 for a line that is no rule to it, and -1 for one in no group.
-    group <- function(at) {
-      id <- held$group_id[match(at, held$line)]
-      id[is.na(id)] <- -1L
-      id[!at %in% held$line] <- 0L
-      id
-    }
-    out[lines] <- out[lines] & group(lines) == group(twin[lines])
+  if (length(lines) == 0L) {
+    return(out)
   }
+  one <- logical(length(lines))
+  apart <- one
+  for (reader in readers) {
+    held <- views(reader)$native$rules
+    # NA for a line that is no rule to it, or one in no group.
+    grouped <- replace(held$line, is.na(held$group_id), NA_integer_)
+    a <- match(lines, grouped)
+    b <- match(twin[lines], grouped)
+    both <- which(!is.na(a) & !is.na(b))
+    spelled <- function(at) bing_rule_spellings(held$value_raw[at[both]])
+    same <- logical(length(lines))
+    same[both] <- held$group_id[a[both]] == held$group_id[b[both]] &
+      spelled(a) == spelled(b)
+    one <- one | same
+    apart <- apart | (!same & !(is.na(a) & is.na(b)))
+  }
+  out[lines] <- one & !apart
   out
 }
 
@@ -17562,7 +17576,7 @@ rule_lowercase_escape_twin_message <- function(escapes, twin, bing = TRUE) {
         "Line %d has this rule with the %s in upper case. Google and Bing ",
         "upper-case the %s %s in a pattern, so a URL written with %s matches ",
         "neither line. To Google, this line is the same rule as line %d, but ",
-        "not all of Bing's crawlers read both lines as rules of one group. ",
+        "not to all of Bing's crawlers. ",
         "The package's Yandex matcher compares the pattern as written but ",
         "upper-cases the escapes in the URL, so there this line matches no URL."
       ),

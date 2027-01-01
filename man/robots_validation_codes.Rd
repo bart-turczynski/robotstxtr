@@ -578,7 +578,10 @@ A pattern with a lower-case percent-escape whose own group has the
 same rule with the escape in upper case, as Shopify's default writes
 \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 so the line repeats that rule and a URL written with the lower-case
-escape matches neither; the package's Yandex matcher compares the
+escape matches neither. The message says so of Google alone where one of
+Bing's crawlers does not read both lines as the same rule, for instance
+because one writes a character raw and the other as an escape.
+The package's Yandex matcher compares the
 pattern as written but upper-cases the URL's escapes, so there the line
 matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
