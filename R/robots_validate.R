@@ -1040,6 +1040,15 @@ NULL
 #'     \code{rel=canonical} consolidates rather than excludes. One row per
 #'     file, on the first such line, listing five lines at most, then a
 #'     count. A heuristic on the pattern text.}
+#'   \item{\code{rule_regular_expression} (warning)}{
+#'     An Allow or Disallow reads like a regular expression, such as
+#'     \code{/search/.*} or \code{/[0-9]+/}. robots.txt knows only \code{*}
+#'     and a final \code{$}, so the rule matches practically nothing. The
+#'     message names a URL the rule was probably written for and does not
+#'     match, and, where that is certain, the plain form
+#'     (\code{/search/}), which does match it. Not reported for a pattern that
+#'     may be meant as it stands, such as \code{/.*}, which matches every path
+#'     that starts with a dot.}
 #'   \item{\code{rule_star_led_pattern} (info)}{
 #'     An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 #'     outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -1993,6 +2002,31 @@ NULL
 #' Other search engines may differ. A body cut at `max_bytes` is checked on
 #' the bytes read: a line past the cut that would tie a Disallow, such as
 #' an identical Allow, is not seen.
+#'
+#' `rule_regular_expression` checks Allow and Disallow lines in groups that
+#' name a crawler. It reads patterns of up to 500 printable ASCII bytes that
+#' start with `/` or `*`. It looks in the path for `\.`, a range in brackets
+#' such as `[0-9]` or `[a-z]`, a choice such as `(a|b)`, or `.*` after a
+#' folder name and slash as in `/search/.*`. It skips that last case if the
+#' group also has `/.*` or `/*/.*`, which can target names that start with a
+#' dot. It skips `/index.*`, `filter[price]=`, parentheses in ordinary names
+#' and paths written with backslashes.
+#'
+#' The check builds an example URL path, picking one alternative or a member
+#' of a range and replacing `.*` with `x`. It tries the rule on its own with
+#' the package's Google, Bing, Yandex and RFC 9309 matchers. A warning means
+#' all four missed the example. It gives the plain form only when the meaning
+#' is clear and all four match that form to the example. For instance,
+#' `/.*\.pdf$` becomes `/*.pdf$`, which really does match `/x.pdf`. A range,
+#' a choice or `+` gets no suggested replacement.
+#'
+#' The following checks skip lines with these shapes to avoid giving advice
+#' that assumes an ordinary pattern. They are `rule_end_anchor_query`,
+#' `allow_end_anchor_query`, `rule_slash_split`, `allow_opens_for_some`,
+#' `query_slash_encoded`, `rule_query_parameter_position` and
+#' `rule_query_parameter_valueless`. A rule that gets `rule_cut_by_nul` gets
+#' no regular expression warning. For a body cut at `max_bytes`, the check
+#' covers the lines read.
 #'
 #' `rule_slash_pair` and `rule_slash_split` read only literal patterns: led
 #' by `/`, of printable ASCII other than space, with no `*`, `$`, `?` or
@@ -12035,22 +12069,25 @@ slash_crawler_note <- function(agents, group,
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
 # `own`: the crawlers with a reader of their own (own_readers()), which are
 # asked whether each finding holds for them too (own_step()); NULL asks none.
+# `skip` as in end_anchor_diagnostics().
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                    claude_user = TRUE, own = NULL) {
+                                    claude_user = TRUE, own = NULL,
+                                    skip = integer()) {
   groups <- slash_groups(groups)
-  found <- slash_split_literal(groups, written, budget, claude_user, own)
+  found <- slash_split_literal(groups, written, budget, claude_user, own, skip)
   if (!claude_user) {
     return(found)
   }
-  slash_claude_more(groups, found, attr(found, "said"), written, budget)
+  slash_claude_more(groups, found, attr(found, "said"), written, budget, skip)
 }
 
 # The rows on literal rules. Its "said" attribute: whether one of them says how
 # Claude-User reads such a rule, by the rule's type.
-slash_split_literal <- function(groups, written, budget, claude_user, own) {
+slash_split_literal <- function(groups, written, budget, claude_user, own,
+                                skip = integer()) {
   rules <- groups$rules
   at <- slash_candidates(rules)
-  at <- at[endsWith(rules$value[at], "/")]
+  at <- at[endsWith(rules$value[at], "/") & !rules$line[at] %in% skip]
   said <- c(disallow = FALSE, allow = FALSE)
   if (length(at) == 0L) {
     none <- slash_rows(character())
@@ -12966,12 +13003,15 @@ slash_open_message <- function(value, line, cap) {
 # NUL is unknown. No row names a line where a file of `size` bytes could pass
 # a reader's size limit with the lines of all rows added
 # (lines_fit_size_limits(), #226). `own` as in slash_split_diagnostics().
+# `skip`: lines that are no candidates, as they are no plain pattern
+# (regex_rule_diagnostics()).
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
                                    nul_cut = integer(), own = NULL,
-                                   size = 0L) {
+                                   size = 0L, skip = integer()) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
+  at <- at[!rules$line[at] %in% skip]
   if (length(at) == 0L) {
     return(slash_rows(character()))
   }

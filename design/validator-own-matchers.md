@@ -24,7 +24,7 @@ Three rows need more than that. Where each crawler's query is kept open by an Al
 |---|---|
 | `rule_slash_split`, `rule_slash_pair`, `rule_end_anchor_query`, `allow_end_anchor_query`, `rule_query_parameter_valueless`, `allow_reopens_through_query`, `rule_render_resource_blocked`, `rule_prefix_sibling` | the step |
 | `wildcard_disallows_not_inherited`, `wildcard_rules_not_inherited`, `allow_reopens_wildcard_disallow`, `allow_all_disallow`, `user_agent_repeated_group` | the table's rule lines: a wildcard row leaves out a crawler that gets a rule of another group, or none of its own; of one that gets only some of its own it speaks as if the group held no others |
-| `duplicate_rule`, `disallow_tied_by_allow`, `disallow_tied_for_some`, `allow_opens_for_some`, `allow_index_opens_folder`, `rule_wildcard_length_split`, `empty_disallow_with_full_block`, and the `user_agent_*` rows on joined and equal groups | they ask every matcher already, and name matchers |
+| `duplicate_rule`, `disallow_tied_by_allow`, `disallow_tied_for_some`, `allow_opens_for_some`, `allow_index_opens_folder`, `rule_wildcard_length_split`, `empty_disallow_with_full_block`, `rule_regular_expression`, and the `user_agent_*` rows on joined and equal groups | they ask every matcher already, and name matchers |
 | all others | they say nothing about what a crawler may fetch, or report a test of one crawler |
 
 A test holds the first two lists against the checks of the package, so a new check has to be put somewhere.

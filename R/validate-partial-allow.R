@@ -512,16 +512,17 @@ partial_allow_dropped <- function(doc, asks, hits) {
 # `message`: one per Disallow, then one per Allow, each in the order of the
 # Allows. `readings`: a function returning rule_readings(), called only where a
 # file has a candidate. `skip`: Disallow lines whose tie another row already
-# speaks for.
+# speaks for; `regular`: Allow lines that are no plain pattern (#282).
 # `budget` (1.5e9 by default, about three seconds) bounds the matchers' work,
 # partial_allow_cost() per candidate, taken in line order; the first that does
 # not fit ends the check, and the "stopped" attribute then holds slash_stop()'s
 # counts.
 partial_allow_diagnostics <- function(doc, readings, skip = integer(),
-                                      budget = NULL) {
+                                      regular = integer(), budget = NULL) {
   groups <- doc$groups
   rules <- groups$rules
   at <- partial_allow_candidates(groups, doc$raw_lines, doc$inside)
+  at <- at[!rules$line[at] %in% regular]
   tokens <- partial_allow_tokens(groups, at)
   at <- at[lengths(tokens) > 0L]
   if (length(at) == 0L) {

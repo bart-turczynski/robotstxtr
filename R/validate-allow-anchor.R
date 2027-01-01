@@ -10,13 +10,14 @@
 # (`Disallow: /*?`) or about a part of the site (`Disallow: /search` with
 # `Allow: /search$`) says on purpose what the note would say. Budget, rows and
 # the "stopped" attribute as in end_anchor_diagnostics(); `own` as in
-# slash_split_diagnostics().
+# slash_split_diagnostics(), `skip` as in end_anchor_diagnostics().
 allow_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                     own = NULL) {
+                                     own = NULL, skip = integer()) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   whole <- rules$type == "disallow" & wildcard_every_path(rules$value)
   at <- if (any(whole)) allow_anchor_candidates(rules)
+  at <- at[!rules$line[at] %in% skip]
   if (length(at) == 0L) {
     return(slash_rows(character()))
   }

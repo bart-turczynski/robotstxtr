@@ -920,6 +920,15 @@ a page-level noindex works only on a page the crawler may fetch, and
 \code{rel=canonical} consolidates rather than excludes. One row per
 file, on the first such line, listing five lines at most, then a
 count. A heuristic on the pattern text.}
+\item{\code{rule_regular_expression} (warning)}{
+An Allow or Disallow reads like a regular expression, such as
+\code{/search/.*} or \code{/[0-9]+/}. robots.txt knows only \code{*}
+and a final \code{$}, so the rule matches practically nothing. The
+message names a URL the rule was probably written for and does not
+match, and, where that is certain, the plain form
+(\code{/search/}), which does match it. Not reported for a pattern that
+may be meant as it stands, such as \code{/.*}, which matches every path
+that starts with a dot.}
 \item{\code{rule_star_led_pattern} (info)}{
 An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -1875,6 +1884,31 @@ blocking faceted, sort or filter URLs can be deliberate crawl control.
 Other search engines may differ. A body cut at \code{max_bytes} is checked on
 the bytes read: a line past the cut that would tie a Disallow, such as
 an identical Allow, is not seen.
+
+\code{rule_regular_expression} checks Allow and Disallow lines in groups that
+name a crawler. It reads patterns of up to 500 printable ASCII bytes that
+start with \code{/} or \code{*}. It looks in the path for \verb{\\.}, a range in brackets
+such as \verb{[0-9]} or \verb{[a-z]}, a choice such as \code{(a|b)}, or \verb{.*} after a
+folder name and slash as in \verb{/search/.*}. It skips that last case if the
+group also has \verb{/.*} or \verb{/*/.*}, which can target names that start with a
+dot. It skips \verb{/index.*}, \verb{filter[price]=}, parentheses in ordinary names
+and paths written with backslashes.
+
+The check builds an example URL path, picking one alternative or a member
+of a range and replacing \verb{.*} with \code{x}. It tries the rule on its own with
+the package's Google, Bing, Yandex and RFC 9309 matchers. A warning means
+all four missed the example. It gives the plain form only when the meaning
+is clear and all four match that form to the example. For instance,
+\verb{/.*\\.pdf$} becomes \verb{/*.pdf$}, which really does match \verb{/x.pdf}. A range,
+a choice or \code{+} gets no suggested replacement.
+
+The following checks skip lines with these shapes to avoid giving advice
+that assumes an ordinary pattern. They are \code{rule_end_anchor_query},
+\code{allow_end_anchor_query}, \code{rule_slash_split}, \code{allow_opens_for_some},
+\code{query_slash_encoded}, \code{rule_query_parameter_position} and
+\code{rule_query_parameter_valueless}. A rule that gets \code{rule_cut_by_nul} gets
+no regular expression warning. For a body cut at \code{max_bytes}, the check
+covers the lines read.
 
 \code{rule_slash_pair} and \code{rule_slash_split} read only literal patterns: led
 by \code{/}, of printable ASCII other than space, with no \code{*}, \code{$}, \verb{?} or

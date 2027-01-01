@@ -142,6 +142,12 @@ validation_checks <- list(
     cut_safe = "it is one note, about the Disallow lines before the cut",
     nul_sentence = TRUE, severity = "info", directive = "disallow"
   ),
+  rule_regular_expression = list(
+    codes = "rule_regular_expression",
+    cut_safe = "each line is read on its own",
+    # No row for a rule a NUL cuts, and the message speaks of every reader.
+    nul_sentence = FALSE, severity = "warning"
+  ),
   rule_star_led_pattern = list(
     codes = "rule_star_led_pattern",
     cut_safe = "each line is read on its own",
@@ -534,6 +540,15 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
       google_agent_literal(raw_lines[agents$line], agents, doc$parsed, tokens)
     }, size = size, line_bytes = lengths(raw_lines))
   ))
+  # The rules a NUL cuts. Google's reading only: the package's Bing and
+  # Yandex matchers read another rule there.
+  delayedAssign("nul_cut", nul_cut_rule_lines(groups$rules, raw_lines,
+                                              doc$nul_counts))
+  # The rules that read like a regular expression (#282). The checks that say
+  # how to write a rule, or what it misses, leave their lines out, as they take
+  # each for the plain pattern that the writer meant to be something else.
+  delayedAssign("regular", regex_rule_diagnostics(groups, nul_cut))
+  delayedAssign("regular_lines", attr(regular, "lines"))
   # A Disallow query holding `/`, which Claude-User reads as `%2F`
   # (ROBO-zhoqyxnx). A Disallow an identical Allow ties does not count. The
   # row is Claude-User's alone, so a body Claude-User reads decoded, or
@@ -541,7 +556,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   run_check("query_slash_encoded", check_frame(if (claude_user) {
     query_slash_diagnostics(
       groups, skip = c(vapply(known$tied_canonical, `[[`, integer(1L), "line"),
-                       known$repeat_limit$lines)
+                       known$repeat_limit$lines,
+                       regular_lines)
     )
   }))
   # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm). A
@@ -554,7 +570,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # prefix-key Disallow's own row speaks for a tie.
   run_check("allow_for_some_readers", check_frame(partial_allow_diagnostics(
     whole, function() rule_readings(whole$bytes, whole$groups, whole$views),
-    skip = which(whole_stated), budget = budget
+    skip = which(whole_stated), regular = regular_lines, budget = budget
   )))
   # A rule an earlier identical rule already gives the same crawlers has
   # no effect (ROBO-xexjgecr). Where the work limit left out patterns, one row
@@ -565,16 +581,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # A lower-case-escape twin's own row reports it (ROBO-nvzzjubl), so the
   # checks of query rules leave it out.
   twins <- which(!is.na(known$escape_twin))
-  # The rules a NUL cuts. Google's reading only: the package's Bing and
-  # Yandex matchers read another rule there.
-  delayedAssign("nul_cut", nul_cut_rule_lines(groups$rules, raw_lines,
-                                              doc$nul_counts))
   # A query-parameter rule that misses the parameter in a later position
   # (ROBO-fuhcwaom). An `&` twin silences it, but not one a NUL cuts, which
   # still misses the URL on Bing and Yandex.
   run_check("rule_query_parameter_position", check_frame(
-    query_parameter_position_diagnostics(groups, skip = twins,
-                                         nul_cut = nul_cut),
+    query_parameter_position_diagnostics(
+      groups, skip = c(twins, regular_lines), nul_cut = nul_cut
+    ),
     directive = "type"
   ))
   # Disallows whose pattern holds a query delimiter: robots.txt controls
@@ -584,6 +597,9 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
     query_index_note_diagnostics(groups, skip = c(twins, tied_lines,
                                                   known$repeat_limit$lines))
   ))
+  # A rule written as a regular expression, which matches next to nothing
+  # (#282).
+  run_check("rule_regular_expression", check_frame(regular))
   # Allow and Disallow patterns led by `*`, outside RFC 9309's path-pattern
   # grammar (ROBO-ktmnbirm). One note for the file.
   run_check("rule_star_led_pattern",
@@ -606,19 +622,20 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # not on a body Claude-User reads decoded.
   run_check("rule_slash_split", check_frame(slash_split_diagnostics(
     groups, written = written, budget = budget, claude_user = claude_user,
-    own = own
+    own = own, skip = regular_lines
   )))
   # A `$`-anchored Disallow that the same path with a query added escapes
   # (ROBO-nzcvlsvk). A rule a NUL cuts is read as Google cuts it, and its
   # row names no line to add (ROBO-yhkaugan).
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
     groups, written = written, budget = budget, nul_cut = nul_cut,
-    own = own, size = size
+    own = own, size = size, skip = regular_lines
   )))
   # An Allow that ends in `$` under a full block, which opens its path without a
   # query only (#41).
   run_check("allow_end_anchor_query", check_frame(allow_anchor_diagnostics(
-    groups, written = written, budget = budget, own = own
+    groups, written = written, budget = budget, own = own,
+    skip = regular_lines
   )))
   # An Allow of an index page, which opens its folder on Google's matcher and
   # not on others (#207). Past Google's window and at a NUL the readers read
@@ -633,7 +650,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # from the groups; `written` is passed for parity with
   # end_anchor_diagnostics().
   run_check("rule_query_parameter_valueless", check_frame(
-    query_valueless_diagnostics(groups, written = written, skip = twins,
+    query_valueless_diagnostics(groups, written = written,
+                                skip = c(twins, regular_lines),
                                 budget = budget, own = own)
   ))
   # An Allow led by `*` or `/*` that names a path and so also matches
