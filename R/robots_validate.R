@@ -8949,6 +8949,11 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                             groups$agents$key != ai_training_token &
                             !groups$agents$misnamed, ,
                           drop = FALSE]
+  # With no named crawler or no global group there is nothing to inherit.
+  # In particular, leave the other readers' tables unevaluated here.
+  if (nrow(agents) == 0L || !any(groups$groups$global)) {
+    return(list())
+  }
   apart <- c(who$key[who$other], if (!claude_user) "claude-user")
   withheld <- stats::setNames(who$withheld, who$key)[!who$other]
   unread <- stats::setNames(who$unread, who$key)[!who$other]

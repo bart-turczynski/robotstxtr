@@ -336,3 +336,13 @@ test_that("many groups with one name cost in line with their number", {
                  fixed = TRUE)
   expect_identical(which(apart), 3999L)
 })
+
+test_that("inheritance needs both a named crawler and a global group", {
+  for (name in c("*", "ExampleBot")) {
+    bytes <- charToRaw(paste0("User-agent: ", name, "\nDisallow: /shop/\n"))
+    groups <- validation_document(bytes, bytes, FALSE)$groups
+    expect_length(wildcard_inheritance_diagnostics(
+      groups, who = fail("asked another reader without a comparison")
+    ), 0L)
+  }
+})
