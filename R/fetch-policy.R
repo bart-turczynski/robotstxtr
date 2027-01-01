@@ -154,13 +154,27 @@ validate_safety_level <- function(safety_level) {
 # lists. ssrfr 1.1.0 refuses such entries while constructing the policy;
 # older versions admit them, so check before constructing an allow policy.
 #
+# The check asks ssrfr about every provider endpoint, once for each entry and
+# once for all of them, which takes 0.4 s for one range. So the last ranges that
+# passed are kept for the session, and the same ones, in the same order, are not
+# checked again (#269). A refusal is never kept. They are kept as bytes, so that
+# a caller whose package changes vectors in place, as data.table does, can't
+# change them. The answer rests on the ranges and on ssrfr's own code alone, and
+# ssrfr applies them anew to every address that is fetched.
+#
 # Returns the ranges as a plain character vector, as passed (no names or
 # dimensions, no sorting, no deduplication).
+fetch_ranges_passed <- new.env(parent = emptyenv())
+
 validate_fetch_allow_ranges <- function(fetch_allow_ranges) {
   if (!is.character(fetch_allow_ranges)) {
     invalid_fetch_allow_ranges("It is not a character vector.")
   }
   ranges <- as.character(unname(fetch_allow_ranges))
+  asked <- serialize(ranges, NULL)
+  if (identical(asked, fetch_ranges_passed$bytes)) {
+    return(ranges)
+  }
   for (i in seq_along(ranges)) {
     check_fetch_allow_range(ranges[[i]], i)
   }
@@ -178,6 +192,7 @@ validate_fetch_allow_ranges <- function(fetch_allow_ranges) {
       "robotstxtr_invalid_fetch_allow_ranges"
     )
   }
+  fetch_ranges_passed$bytes <- asked
   ranges
 }
 
