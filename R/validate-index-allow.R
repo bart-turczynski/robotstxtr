@@ -279,7 +279,9 @@ index_allow_ask <- function(table, groups, found, readers, left, added = "",
 # questions that fit `left`, which is counted down. `none`: without the Allows.
 index_allow_decided <- function(table, asked, left, none = FALSE) {
   reader <- table$who$reader[asked$reads]
-  asked$read <- own_read_paths(reader, asked$path)
+  if (is.null(asked[["read"]])) {
+    asked$read <- own_read_paths(reader, asked$path)
+  }
   held <- own_question_rules(table, asked, rep(NA_integer_, nrow(asked)),
                              left$rows)
   if (none) {
@@ -336,10 +338,16 @@ index_allow_opened <- function(table, groups, found, left) {
   own <- lapply(own, function(x) x[x$finding < past, , drop = FALSE])
   rules <- groups$rules
   folder <- index_allow_folders(rules)[match(own[[1L]]$line, rules$line)]
-  by_own <- own[[1L]]$allowed & !own[[2L]]$allowed &
+  by_index <- own[[1L]]$allowed &
     folder %in% found$folder & folder == found$folder[own[[1L]]$finding]
+  by_own <- by_index & !own[[2L]]$allowed
   found$opens <- index_allow_named(own[[1L]], by_own, n,
                                    names(index_allow_labels))
+  # A written form can still change either answer for Claude-User. Only
+  # where the index Allow decides can the answer without Allows matter.
+  found$without <- seq_len(n) %in% own[[1L]]$finding[which(
+    own[[1L]]$reader == "claude" & by_index & own[[2L]]$allowed
+  )]
   found <- found[startsWith(found$opens, "google"), , drop = FALSE]
   structure(found, past = past)
 }
@@ -358,8 +366,56 @@ index_allow_split <- function(table, groups, found, left) {
   found$blocks <- index_allow_named(asked, !asked$allowed, n,
                                     c("yandex", "rfc9309", "claude"))
   found$by <- index_allow_line(asked, found$blocks, n)
-  found <- found[nzchar(found$blocks) & found$row < past, , drop = FALSE]
+  # Keep even a folder that nobody blocks yet. The written path can
+  # supply the first block, and then the first row for this folder.
+  found$again <- seq_len(n) %in% asked$finding[which(
+    asked$reader == "claude" & asked$allowed
+  )]
+  escaped <- grepl("%", found$path, fixed = TRUE)
+  keep <- nzchar(found$blocks) | (found$again & escaped)
+  found <- found[keep & found$row < past, , drop = FALSE]
   structure(found, past = past)
+}
+
+# After every batch, including advice, ask about the written forms in file
+# order. Claude-User has just one set of groups, so one answer per path
+# serves both the opening and the split check, even across batches.
+index_allow_written <- function(table, found, left) {
+  at <- which(found$again)
+  if (length(at) == 0L || left$fast < 1) {
+    return(found)
+  }
+  path <- unique(found$path[at])
+  asked <- data.frame(finding = seq_along(path), path = path,
+                      reads = match("claude", table$who$reader),
+                      alone = FALSE, added = "",
+                      read = own_read_paths(rep("claude", length(path)), path))
+  extra <- own_written(asked, seq_along(path))
+  if (is.null(extra)) {
+    return(found)
+  }
+  answer <- index_allow_decided(table, extra, left)
+  where <- match(found$path[at], extra$path)
+  blocked <- which(!answer$allowed[where])
+  k <- at[blocked]
+  line <- table$rules$line[answer$rule[where[blocked]]]
+  found$opens[k] <- sub(" claude", "", found$opens[k], fixed = TRUE)
+  found$by[k] <- ifelse(!nzchar(found$blocks[k]) | found$by[k] == line,
+                        line, 0L)
+  found$blocks[k] <- trimws(paste(found$blocks[k], "claude"))
+
+  # Without Allows, only an open folder whose index Allow decided the
+  # first answer can still change the list of readers it opens for.
+  need <- which(answer$allowed & extra$path %in% found$path[found$without])
+  if (length(need) > 0L) {
+    none <- index_allow_decided(table, extra[need, , drop = FALSE], left,
+                                none = TRUE)
+    closed <- extra$path[need[which(!none$allowed)]]
+    k <- which(found$without & found$path %in% closed)
+    found$opens[k] <- sub("google", "google claude", found$opens[k],
+                          fixed = TRUE)
+  }
+  found
 }
 
 # The first of `row` that one of the answers `asked` (index_allow_ask()) did not
@@ -466,17 +522,31 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
   table <- index_allow_readers(doc, groups, unique(rules$group[found$at]),
                                claude, left$rows)
   kept <- list()
+  delayed <- list()
   from <- 1
   size <- 50
   past <- Inf
   while (from <= n && is.infinite(past)) {
     some <- index_allow_batch(table, groups, found, from, size, left)
     kept <- c(kept, list(some$found))
+    delayed <- c(delayed, list(some$delayed))
     from <- some$from
     past <- some$past
     size <- 2 * size
   }
   kept <- do.call(rbind, kept)
+  # Folders with escapes never get advice. Their first report can wait
+  # until the other folders have spent all the work they need.
+  delayed <- do.call(rbind, delayed)
+  if (nrow(delayed) > 0L) {
+    delayed <- delayed[delayed$row < past, , drop = FALSE]
+    delayed <- index_allow_written(table, delayed, left)
+    delayed <- delayed[nzchar(delayed$blocks), , drop = FALSE]
+    delayed <- index_allow_once(table, groups, delayed, left$told)
+    delayed$open <- integer(nrow(delayed))
+    kept <- rbind(kept, delayed)
+    kept <- kept[order(kept$row), , drop = FALSE]
+  }
   out <- if (nrow(kept) > 0L) index_allow_rows(rules, kept) else
     data.frame(line = integer(), severity = character(), message = character())
   attr(out, "stopped") <- slash_stop(rules, found$at, min(past - 1, n))
@@ -484,8 +554,9 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
 }
 
 # The folders of `found` that get a row, of at most `size` from the one `from`
-# on, as list(found, from, past): where the next batch starts, and the first
-# folder that did not fit `left`, or Inf.
+# on: `found`, those ready to report, `delayed`, those with escapes, `from`,
+# where the next batch starts, and `past`, the first folder that did not fit
+# `left`, or Inf.
 index_allow_batch <- function(table, groups, found, from, size, left) {
   until <- min(nrow(found), from + size - 1)
   some <- found[seq(from, until), , drop = FALSE]
@@ -500,11 +571,14 @@ index_allow_batch <- function(table, groups, found, from, size, left) {
   }
   some <- index_allow_split(near, groups, some, left)
   past <- min(past, attr(some, "past"))
+  wait <- grepl("%", some$path, fixed = TRUE)
+  delayed <- some[wait, , drop = FALSE]
+  some <- some[!wait, , drop = FALSE]
   some <- index_allow_once(table, groups, some, left$told)
   some <- index_allow_fixes(near, groups, some, left)
   past <- min(past, attr(some, "past"))
-  list(found = some[some$row < past, , drop = FALSE], from = until + 1L,
-       past = past)
+  list(found = some[some$row < past, , drop = FALSE], delayed = delayed,
+       from = until + 1L, past = past)
 }
 
 # `found` without a folder that an earlier Allow already gave all the crawlers

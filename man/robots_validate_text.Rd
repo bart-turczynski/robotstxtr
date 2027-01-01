@@ -167,11 +167,13 @@ line, \code{utf16_or_utf32_encoding}, \code{body_truncated} and the \code{acquis
 User-agent line that can name a crawler, an Allow or Disallow line in such
 a line's group, a Sitemap line or, for Bing, a \code{Crawl-delay} line in such a
 group or, for Yandex, a \code{Clean-param} line, and the reader accepts its
-value. A reader is left out where the package knows its rule matches no URL,
-such as \code{Disallow: private}, for Bing and Yandex one holding a raw accented
-letter, for Bing one holding bytes no UTF-8 URL can hold, for Gemini one
-with an escaped letter, digit, \code{-}, \verb{_} or \code{~} or, for the RFC 9309 matcher,
-one with text after a \code{$}. Yandex alone is named for an empty
+value. A reader is left out where the package knows its rule matches no
+valid URL, such as \code{Disallow: private}, for Bing and Yandex one holding a raw
+accented letter, for Bing one holding bytes no UTF-8 URL can hold, for
+ChatGPT and Gemini one that needs an escape in the URL's path (for Gemini
+also in its query) that they read as a plain character, such as \verb{/\%41}, for
+ChatGPT also one that needs a plain \code{+} in the path or, for the RFC 9309
+matcher, one with text after a \code{$}. Yandex alone is named for an empty
 \code{Disallow}, which it reads as allowing every URL. Every other line sets no
 rule for any reader (blank and comment lines not counted) and is only
 counted, though such a line can still keep two User-agent groups apart. The

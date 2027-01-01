@@ -91,11 +91,13 @@ validation_unsupported <- c(
 #' User-agent line that can name a crawler, an Allow or Disallow line in such
 #' a line's group, a Sitemap line or, for Bing, a `Crawl-delay` line in such a
 #' group or, for Yandex, a `Clean-param` line, and the reader accepts its
-#' value. A reader is left out where the package knows its rule matches no URL,
-#' such as `Disallow: private`, for Bing and Yandex one holding a raw accented
-#' letter, for Bing one holding bytes no UTF-8 URL can hold, for Gemini one
-#' with an escaped letter, digit, `-`, `_` or `~` or, for the RFC 9309 matcher,
-#' one with text after a `$`. Yandex alone is named for an empty
+#' value. A reader is left out where the package knows its rule matches no
+#' valid URL, such as `Disallow: private`, for Bing and Yandex one holding a raw
+#' accented letter, for Bing one holding bytes no UTF-8 URL can hold, for
+#' ChatGPT and Gemini one that needs an escape in the URL's path (for Gemini
+#' also in its query) that they read as a plain character, such as `/%41`, for
+#' ChatGPT also one that needs a plain `+` in the path or, for the RFC 9309
+#' matcher, one with text after a `$`. Yandex alone is named for an empty
 #' `Disallow`, which it reads as allowing every URL. Every other line sets no
 #' rule for any reader (blank and comment lines not counted) and is only
 #' counted, though such a line can still keep two User-agent groups apart. The
@@ -1535,15 +1537,12 @@ NULL
 #' very long file a check can end there, and its `rule_check_stopped` row says
 #' so.
 #'
-#' For Claude-User these checks ask only about the plain form of a path, in
-#' which an escape such as `%24` is the character it stands for. The `claude`
-#' reader asks about the path as written too, and blocks the URL if either form
-#' is blocked (see [robots_evaluation_details]). So where only the escaped form
-#' is blocked, as `/c%24d` is by `Disallow: /c%24d`, a check takes the URL as
-#' open for Claude-User although the `claude` reader says blocked, and its rows
-#' can be wrong or missing for Claude-User there. Only `user_agent_near_miss`,
-#' and `rule_slash_split` where it says what Claude-User does with a last `/`,
-#' ask about both forms. To know the answer for one URL, ask
+#' For Claude-User these checks and `allow_index_opens_folder` first try the
+#' plain form of a path, with escapes such as `%24` read as the characters
+#' they stand for. If that form is open, they also try the path as written.
+#' Like the `claude` reader, they treat the URL as blocked if either form is
+#' blocked. Near the work limit, some paths get only the plain check.
+#' To check one URL, use
 #' [robots_evaluate_text_v1()] with `reader = "claude"`.
 #'
 #' The `ai_training_` codes follow
@@ -3056,7 +3055,8 @@ html_google_view <- function(bytes, groups, sitemaps = integer()) {
 # `reader`, as its matcher selects them: the groups naming the token it
 # answers to, else, unless it ignores them, the `*` groups. Its lines are the
 # User-agent lines that select those groups, and their rules, less those that
-# no URL of it can match. No Sitemap line: no probe saw an agent use one.
+# no valid URL of it can match (html_agent_misses()). No Sitemap line: no probe
+# saw an agent use one.
 html_agent_lines <- function(view, reader) {
   table <- engine_reader_group_selection_v1()
   row <- table[table$reader == reader & table$robots_product_token %in%
@@ -3068,24 +3068,40 @@ html_agent_lines <- function(view, reader) {
   }
   rules <- view$rules[view$rules$group %in% agents$group[binds], ,
                       drop = FALSE]
-  if (identical(reader, "gemini")) {
-    rules <- rules[!html_gemini_misses(rules$value), , drop = FALSE]
-  }
+  rules <- rules[!html_agent_misses(rules, reader), , drop = FALSE]
   html_line_kinds(c(agents$line[binds], rules$line),
                   c(rep("user-agent", sum(binds)), rules$type))
 }
 
-# Whether each rule value holds the escape of a letter, a digit, `-`, `_` or
-# `~`. Gemini's reader decodes those in a URL and not in a rule (#273), so such
-# a rule matches no valid URL there. Only one with a stray `%`, such as
-# `/%%341`, can still hold `%41` once it is decoded.
-html_gemini_misses <- function(value) {
-  escapes <- regmatches(
-    value, gregexpr("%[0-9A-Fa-f]{2}", value, useBytes = TRUE)
-  )
-  vapply(escapes, function(escape) {
-    any(strtoi(substr(escape, 2L, 3L), 16L) %in% agent_unreserved_escapes_v1())
+# Whether the agent `reader` writes some character of each of `rules` in another
+# way in the path of every URL, and not in the rule: `/%41` under `chatgpt`,
+# which reads that URL as `/A` (#277). Only what stands before the first `*` or
+# `?` is sure to be in the path. `gemini` does the same in a query (#273), so a
+# `?` doesn't end what is looked at there. Of an Allow of an index page only the
+# folder counts, which Google's matcher tries too (HandleAllow() in
+# src/robots.cc). A value that starts with `/;` can match a `;` before the host,
+# where no step changes a URL. A reader that also checks the URL as written
+# misses none. A URL with a stray `%`, such as `/%%341`, doesn't count: it isn't
+# valid, and can still hold `%41` once it is decoded.
+html_agent_misses <- function(rules, reader) {
+  steps <- agent_preset_url_steps_v1(reader)
+  steps <- steps[startsWith(steps, "decode_") | steps == "encode_path_plus"]
+  missed <- rep(FALSE, nrow(rules))
+  if (length(steps) == 0L || agent_checks_written_v1(reader)) {
+    return(missed)
+  }
+  path <- rules$value
+  allow <- rules$type == "allow"
+  path[allow] <- sub("(?s)/index[.]htm[^/]*\\z", "/", path[allow],
+                     perl = TRUE, useBytes = TRUE)
+  end <- if ("decode_query_unreserved" %in% steps) "[*]" else "[*?]"
+  path <- sub(paste0("(?s)", end, ".*"), "", path, perl = TRUE, useBytes = TRUE)
+  at <- grep("^(?!/;).*[%+]", path, perl = TRUE, useBytes = TRUE)
+  url <- paste0("http://x", path[at])
+  missed[at] <- vapply(url, function(one) {
+    length(url_byte_steps_v1(one, steps)$changed) > 0L
   }, NA)
+  missed
 }
 
 # The lines of Bing's own parse inventory that it uses, from `views`
