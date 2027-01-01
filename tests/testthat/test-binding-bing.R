@@ -590,6 +590,8 @@ test_that("a file over Bing's rule limit tells the caller why", {
   over <- list(file(rep("Disallow", 16385L)), file(rep("Dissallow", 16385L)),
                file(rep("Disallow", 16384L), "Disalow"),
                file(rep("Disallow", 16384L), "Allowed"),
+               file(rep("Disallow", 16384L), "AllowAITraining"),
+               file(rep("Disallow", 16384L), "Disallow /b"),
                paste0(file(rep("Disallow", 16384L)), "Allow /a\n"))
   for (token in c("bingbot", "adidxbot", "examplebot")) {
     expect_identical(ask(at_limit, token)$matcher_status, "evaluated",
