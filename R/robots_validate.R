@@ -814,8 +814,8 @@ NULL
 #'     path, such as \code{/*}, as their matchers take the longest rule.
 #'     With any other Allow there is no row for that crawler, nor, for
 #'     YandexBot, with an empty \code{Disallow:}. One per file, on the first
-#'     such line. Not reported for a body cut at \code{max_bytes}, for a file over 500,000 bytes or for one with a NUL
-#'     byte outside comments.}
+#'     such line. Not reported for a body cut at \code{max_bytes}, for a
+#'     file over 500,000 bytes or for one with a NUL byte outside comments.}
 #'   \item{\code{named_group_not_obeyed} (warning or info)}{
 #'     A group names a crawler token whose reader obeys another group: a
 #'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
