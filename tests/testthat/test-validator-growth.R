@@ -336,3 +336,34 @@ test_that("many groups with one name cost in line with their number", {
                  fixed = TRUE)
   expect_identical(which(apart), 3999L)
 })
+
+test_that("inheritance needs both a named crawler and a global group", {
+  for (name in c("*", "ExampleBot")) {
+    bytes <- charToRaw(paste0("User-agent: ", name, "\nDisallow: /shop/\n"))
+    groups <- validation_document(bytes, bytes, FALSE)$groups
+    expect_length(wildcard_inheritance_diagnostics(
+      groups, who = fail("asked another reader without a comparison")
+    ), 0L)
+  }
+})
+
+test_that("a row left out still owns its line without a second advice pass", {
+  bytes <- charToRaw(paste0(
+    "User-agent: *\nDisallow: /closed\nAllow: /open\n",
+    "User-agent: Claude-User\nDisallow: /other\n",
+    "User-agent: ExampleBot\nDisallow: /more\n"
+  ))
+  doc <- validation_document(bytes, bytes, FALSE)
+  read <- wildcard_disallow_rows
+  calls <- 0L
+  local_mocked_bindings(wildcard_disallow_rows = function(...) {
+    calls <<- calls + 1L # nolint: undesirable_operator_linter.
+    read(...)
+  })
+  rows <- wildcard_inheritance_diagnostics(
+    doc$groups, claude_user = FALSE, who = doc$own$named$who, views = doc$views
+  )
+  expect_setequal(wildcard_inheritance_owned(rows), c(4L, 6L))
+  expect_false(any(vapply(rows, `[[`, 0L, "line") == 4L))
+  expect_identical(calls, 1L)
+})

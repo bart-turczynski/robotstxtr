@@ -171,9 +171,10 @@ The user agent selects its group as in \code{\link[=allowed_by_robots_text]{allo
 parent-token fallback and no exemption from \code{*}, unlike the \code{google}
 ruleset of \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}}. A user agent that is not an
 RFC 9309 \code{identifier} (ASCII letters, \verb{_} and \code{-}), such as
-\code{"Googlebot/2.1"}, is fetched for and matched as given, so it silently
-reads \verb{User-agent: *}, where \code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuses it on
-every backend before any fetch.
+\code{"Googlebot/2.1"} or \code{"MJ12bot"}, is fetched for and matched as given, so it
+silently reads \verb{User-agent: *}, even where the file has a group
+\code{User-agent: MJ12bot}, which Google's parser reads as \code{MJ}.
+\code{\link[=robots_evaluate_url_v1]{robots_evaluate_url_v1()}} refuses it on every backend before any fetch.
 
 A robots.txt over 512,000 bytes (Google's documented 500 KiB limit) is read
 differently by each Google entry point (\code{design/engine-profiles.md}

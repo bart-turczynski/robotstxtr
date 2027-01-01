@@ -7,8 +7,8 @@
 # robots_validate_url().
 
 # Every code the validator documents, with its documented severity
-# ("info|warning" where the table says "info or warning"), transcribed by
-# hand from the "Diagnostic codes" table of ?robots_validate_text (121
+# ("info|warning" where the list says "info or warning"), transcribed by
+# hand from the "Diagnostic codes" list of ?robots_validation_codes (124
 # rows). `owner` is the v2 file whose snapshot holds the code's canonical
 # message; "pending" marks a code no v2 file covers yet.
 inventory <- data.frame(
@@ -69,14 +69,14 @@ inventory <- data.frame(
     "info", "info", "warning", "info", "warning", "warning", "warning",
     "warning", "info", "info", "info|warning", "info|warning", "info",
     "info|warning", "info|warning", "info", "warning", "info", "warning",
-    "warning", "warning", "warning", "info", "info", "info", "info",
+    "warning", "warning", "warning", "info", "info|warning", "info", "info",
     "warning", "warning", "info", "info", "info", "info", "info", "info",
     "info|warning", "info", "warning", "info", "info", "info", "error",
     "warning", "warning", "warning", "warning", "info", "warning", "warning",
     "error", "info", "warning", "error", "error", "error", "info", "error",
-    "error", "error", "error", "error", "error", "error", "info", "info",
-    "warning", "info", "warning", "warning", "warning", "warning", "error",
-    "error", "error"
+    "error", "error", "error", "error", "error", "error", "info|warning",
+    "info|warning", "warning", "info", "warning", "warning", "warning",
+    "warning", "error", "error", "error"
   ),
   owner = "pending",
   stringsAsFactors = FALSE
@@ -108,6 +108,9 @@ inventory <- rbind(inventory, data.frame(
 ), data.frame(
   code = "rule_wildcard_length_split", severity = "warning",
   owner = "validator-rule-length", stringsAsFactors = FALSE
+), data.frame(
+  code = "rule_regular_expression", severity = "warning",
+  owner = "validator-regular-expression", stringsAsFactors = FALSE
 ), data.frame(
   code = "allow_end_anchor_query", severity = "info",
   owner = "validator-allow-anchor", stringsAsFactors = FALSE
@@ -257,10 +260,10 @@ pool <- list(
   html = "<html>\nsome plain prose\nUser-agent: *\nDisallow: /a\n</html>\n"
 )
 
-test_that("self-check: the hand-copied inventory has 123 distinct codes", {
+test_that("self-check: the hand-copied inventory has 124 distinct codes", {
   # Checks the transcription above, not the package; the package is held to
   # it by check_report(), which fails on a code or severity it lacks.
-  expect_identical(nrow(inventory), 123L)
+  expect_identical(nrow(inventory), 124L)
   expect_false(anyDuplicated(inventory$code) > 0L)
   expect_true(all(grepl("^[a-z0-9_]+$", inventory$code)))
   expect_true(all(inventory$severity %in%

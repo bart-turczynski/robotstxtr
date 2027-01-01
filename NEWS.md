@@ -174,6 +174,8 @@
 
 * `disallow_tied_by_allow`, `duplicate_rule`, `disallow_tied_for_some` and `allow_opens_for_some` report rules that cancel or repeat each other, for all readers or for some.
 
+* `rule_regular_expression` warns when crawlers read part of an Allow or Disallow literally, such as `[0-9]` in `/[0-9]+/` (#282).
+
 * `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
 
 * `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
@@ -202,7 +204,7 @@
 
 * A check that would take too long on a large file stops and says so (`rule_check_stopped`).
 
-* The validator checks more and so takes longer: about a second for some files of a few kilobytes.
+* The validator runs more checks than in 0.3.1. A file of a few kilobytes can take several tenths of a second to check (#270).
 
 ## Documentation
 

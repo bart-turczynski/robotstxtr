@@ -743,7 +743,13 @@ NULL
 #'     reached). Read on the host case-folded, its root dot dropped; other
 #'     names of two or more labels, such as under \code{.internal},
 #'     \code{.local} or \code{.lan}, are not flagged. A port alone never
-#'     raises it; the message names an internal host's port.}
+#'     raises it; the message names an internal host's port. Where the URL
+#'     starts with \code{http://} or \code{https://} twice, as in
+#'     \code{https://https://example.com/}, also if the second one lacks its
+#'     colon, that one is read as its host. The message says so if the address
+#'     without the first one is valid and on no internal host. It gives that
+#'     address, or only its scheme if the address is longer than 200 bytes or
+#'     not in ASCII.}
 #'   \item{\code{sitemap_cross_site} (info)}{
 #'     A valid Sitemap URL on another registrable domain than the robots.txt
 #'     URL as requested (the Public Suffix List, as for
@@ -1046,6 +1052,11 @@ NULL
 #'     \code{rel=canonical} consolidates rather than excludes. One row per
 #'     file, on the first such line, listing five lines at most, then a
 #'     count. A heuristic on the pattern text.}
+#'   \item{\code{rule_regular_expression} (warning)}{
+#'     An Allow or Disallow reads like a regular expression, such as
+#'     \code{/[0-9]+/}. Crawlers take \code{[0-9]} literally, so the rule
+#'     may miss the URLs you meant to block or allow. Only \code{*} and a
+#'     final \code{$} are special in robots.txt.}
 #'   \item{\code{rule_star_led_pattern} (info)}{
 #'     An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 #'     outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -1999,6 +2010,26 @@ NULL
 #' Other search engines may differ. A body cut at `max_bytes` is checked on
 #' the bytes read: a line past the cut that would tie a Disallow, such as
 #' an identical Allow, is not seen.
+#'
+#' `rule_regular_expression` checks Allow and Disallow lines in groups that
+#' name a crawler. It looks for an escaped dot, a range in brackets such as
+#' `[0-9]` or `[a-z]`, or a choice such as `(a|b)` in the path. A dot before a
+#' star alone is not enough. In `/name.*` and `/search/.*`, the dot can be
+#' literal. The check skips ordinary query parameters such as `filter[price]=`.
+#'
+#' It checks patterns of up to 500 printable ASCII bytes that start with `/`
+#' or `*`. It reports a rule only if the package's Google, Bing, Yandex and
+#' RFC 9309 matchers all miss a path that fits the apparent intent. The
+#' warning explains which text crawlers read literally. Changing the pattern
+#' can change which URLs crawlers may fetch.
+#'
+#' The following checks skip lines with these shapes to avoid giving advice
+#' that assumes an ordinary pattern. They are `rule_end_anchor_query`,
+#' `allow_end_anchor_query`, `rule_slash_split`, `allow_opens_for_some`,
+#' `query_slash_encoded`, `rule_query_parameter_position` and
+#' `rule_query_parameter_valueless`. A rule that gets `rule_cut_by_nul` gets
+#' no regular expression warning. For a body cut at `max_bytes`, the check
+#' covers the lines read.
 #'
 #' `rule_slash_pair` and `rule_slash_split` read only literal patterns: led
 #' by `/`, of printable ASCII other than space, with no `*`, `$`, `?` or
@@ -3339,7 +3370,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the twelve checks that stop at one and
+  # `budget` is the work budget of the thirteen checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
   # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
@@ -9017,6 +9048,11 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
                             groups$agents$key != ai_training_token &
                             !groups$agents$misnamed, ,
                           drop = FALSE]
+  # With no named crawler or no global group there is nothing to inherit.
+  # In particular, leave the other readers' tables unevaluated here.
+  if (nrow(agents) == 0L || !any(groups$groups$global)) {
+    return(list())
+  }
   apart <- c(who$key[who$other], if (!claude_user) "claude-user")
   withheld <- stats::setNames(who$withheld, who$key)[!who$other]
   unread <- stats::setNames(who$unread, who$key)[!who$other]
@@ -9124,26 +9160,24 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   # Advice is an extra on a row: it gets a small share of the work (#152).
   known <- wildcard_advice_known(rules, groups, global, star_rules, views,
                                  !as_google, most / 120, size, line_bytes)
-  build <- function(losers) {
-    rows <- c(
-      wildcard_disallow_rows(losers, lost$sets, known),
-      wildcard_reopen_rows(losers, reopened, known, reopens),
-      wildcard_inheritance_rows(losers, remaining, global, groups)
-    )
-    code <- vapply(rows, `[[`, "", "code")
-    rows[order(vapply(rows, `[[`, 0L, "line"),
-               match(code, c("wildcard_disallows_not_inherited",
-                             "allow_reopens_wildcard_disallow",
-                             "wildcard_rules_not_inherited")))]
-  }
-  rows <- build(losers)
+  rows <- c(
+    wildcard_disallow_rows(losers, lost$sets, known),
+    wildcard_reopen_rows(losers, reopened, known, reopens),
+    wildcard_inheritance_rows(losers, remaining, global, groups)
+  )
+  code <- vapply(rows, `[[`, "", "code")
+  rows <- rows[order(vapply(rows, `[[`, 0L, "line"),
+                     match(code, c("wildcard_disallows_not_inherited",
+                                   "allow_reopens_wildcard_disallow",
+                                   "wildcard_rules_not_inherited")))]
   if (any(apart %in% keys)) {
-    # The rows left out would have owned these lines: they stay owned, so no
-    # other check reports them instead.
-    attr(rows, "owned") <- unlist(lapply(build(lapply(losers, function(x) {
-      x$apart <- FALSE
-      x
-    })), `[[`, "owned"))
+    # Even a row left out owns its group's first line. Merging rows keeps
+    # every such line, so the repeat checks need only this set, without a
+    # second round of matching to write advice that nobody will see.
+    hit <- vapply(lost$sets, `[[`, 0L, "n") > 0L |
+      vapply(reopened, nrow, 0L) > 0L | vapply(remaining, `[[`, 0L, "n") > 0L
+    first <- unique(vapply(losers[hit], `[[`, 0L, "first_group"))
+    attr(rows, "owned") <- wildcard_group_line(groups, first)
   }
   attr(rows, "stopped") <- wildcard_stop(global, cut, reopened)
   rows
@@ -12062,22 +12096,25 @@ slash_crawler_note <- function(agents, group,
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
 # `own`: the crawlers with a reader of their own (own_readers()), which are
 # asked whether each finding holds for them too (own_step()); NULL asks none.
+# `skip` as in end_anchor_diagnostics().
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                    claude_user = TRUE, own = NULL) {
+                                    claude_user = TRUE, own = NULL,
+                                    skip = integer()) {
   groups <- slash_groups(groups)
-  found <- slash_split_literal(groups, written, budget, claude_user, own)
+  found <- slash_split_literal(groups, written, budget, claude_user, own, skip)
   if (!claude_user) {
     return(found)
   }
-  slash_claude_more(groups, found, attr(found, "said"), written, budget)
+  slash_claude_more(groups, found, attr(found, "said"), written, budget, skip)
 }
 
 # The rows on literal rules. Its "said" attribute: whether one of them says how
 # Claude-User reads such a rule, by the rule's type.
-slash_split_literal <- function(groups, written, budget, claude_user, own) {
+slash_split_literal <- function(groups, written, budget, claude_user, own,
+                                skip = integer()) {
   rules <- groups$rules
   at <- slash_candidates(rules)
-  at <- at[endsWith(rules$value[at], "/")]
+  at <- at[endsWith(rules$value[at], "/") & !rules$line[at] %in% skip]
   said <- c(disallow = FALSE, allow = FALSE)
   if (length(at) == 0L) {
     none <- slash_rows(character())
@@ -12993,12 +13030,15 @@ slash_open_message <- function(value, line, cap) {
 # NUL is unknown. No row names a line where a file of `size` bytes could pass
 # a reader's size limit with the lines of all rows added
 # (lines_fit_size_limits(), #226). `own` as in slash_split_diagnostics().
+# `skip`: lines that are no candidates, as they are no plain pattern
+# (regex_rule_diagnostics()).
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
                                    nul_cut = integer(), own = NULL,
-                                   size = 0L) {
+                                   size = 0L, skip = integer()) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
+  at <- at[!rules$line[at] %in% skip]
   if (length(at) == 0L) {
     return(slash_rows(character()))
   }
@@ -17850,9 +17890,10 @@ sitemap_invalid_url <- function() {
 # then that host's form and site (sitemap_host_findings()). Whether the
 # sitemap exists is not checked (that is sitemapr's job). Returns at most one
 # finding, or NULL; a finding may carry a `severity`, else it is a warning.
-# One value, one rurl call: the validator checks a document's values with
-# sitemap_value_diagnostics(), and this is its fallback and the tests' oracle
-# (ROBO-qjynmmzw). `robots` is sitemap_robots_site() of the robots.txt URL.
+# One value, one rurl call, and a second where its scheme stands there twice:
+# the validator checks a document's values with sitemap_value_diagnostics(),
+# and this is its fallback and the tests' oracle (ROBO-qjynmmzw).
+# `robots` is sitemap_robots_site() of the robots.txt URL.
 sitemap_value_diagnostic <- function(value, robots = NULL) {
   pre <- sitemap_value_precheck(value)
   if (is.null(pre$scheme)) {
@@ -17952,6 +17993,10 @@ sitemap_host_findings <- function(values, hosts, ports, robots) {
   }
   lapply(seq_along(folded), function(k) {
     if (!is.na(form[[k]])) {
+      twice <- sitemap_scheme_twice_finding(values[[k]])
+      if (!is.null(twice)) {
+        return(twice)
+      }
       sitemap_internal_host_finding(folded[[k]], ports[[k]], form[[k]])
     } else if (!is.na(sites[[k]]) && !identical(sites[[k]], robots_site)) {
       sitemap_cross_site_finding(folded[[k]], robots$host)
@@ -18041,6 +18086,57 @@ sitemap_internal_host_form <- function(hosts) {
   out[ok & (hosts == "localhost" | endsWith(hosts, ".localhost"))] <-
     "localhost"
   out
+}
+
+# The finding for a value that starts with its scheme twice, as in
+# `https://https://example.com/s.xml`, also where the second one has lost its
+# colon: its host is then read as `https`. NULL for any other value, and where
+# the address without the first scheme is itself invalid or on an internal host.
+sitemap_scheme_twice_finding <- function(value) {
+  start <- regmatches(value, regexec("^(https?://)(https?):?//", value,
+                                     ignore.case = TRUE, perl = TRUE,
+                                     useBytes = TRUE))[[1L]]
+  if (length(start) == 0L) {
+    return(NULL)
+  }
+  rest <- charToRaw(value)[-seq_len(nchar(start[[1L]], type = "bytes"))]
+  meant <- rawToChar(c(charToRaw(paste0(start[[3L]], "://")), rest))
+  Encoding(meant) <- Encoding(value)
+  if (!sitemap_is_public_url(meant)) {
+    return(NULL)
+  }
+  list(
+    code = "sitemap_internal_host",
+    message = paste0(
+      "Sitemap URL starts with its scheme twice ('", start[[1L]], "'), so '",
+      ascii_lower(start[[3L]]), "' is read as its host. ",
+      # An address is shown whole or not at all.
+      if (grepl("^[!-~]{1,200}$", meant, perl = TRUE, useBytes = TRUE)) {
+        sprintf("It was probably meant to be '%s'.", meant)
+      } else {
+        sprintf("It probably has to start with '%s://' alone.", start[[3L]])
+      }
+    )
+  )
+}
+
+# Whether a value is a valid Sitemap URL whose host has no internal form, by
+# the same checks as the value of a Sitemap line.
+sitemap_is_public_url <- function(value) {
+  scheme <- sitemap_value_precheck(value)$scheme
+  if (is.null(scheme)) {
+    return(FALSE)
+  }
+  parsed <- catch_error(
+    rurl::safe_parse_url(value, host_encoding = "idna",
+                         url_standard = "whatwg"),
+    function(e) NULL
+  )
+  if (!is.null(sitemap_parse_verdict(scheme, parsed$scheme, parsed$host))) {
+    return(FALSE)
+  }
+  host <- sitemap_folded_hosts(value, parsed$host)
+  !is.na(host) && is.na(sitemap_internal_host_form(host))
 }
 
 sitemap_internal_host_finding <- function(host, port, form) {

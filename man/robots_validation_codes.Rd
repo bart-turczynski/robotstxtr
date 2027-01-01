@@ -623,7 +623,13 @@ included (its message says only a private or loopback one cannot be
 reached). Read on the host case-folded, its root dot dropped; other
 names of two or more labels, such as under \code{.internal},
 \code{.local} or \code{.lan}, are not flagged. A port alone never
-raises it; the message names an internal host's port.}
+raises it; the message names an internal host's port. Where the URL
+starts with \code{http://} or \code{https://} twice, as in
+\code{https://https://example.com/}, also if the second one lacks its
+colon, that one is read as its host. The message says so if the address
+without the first one is valid and on no internal host. It gives that
+address, or only its scheme if the address is longer than 200 bytes or
+not in ASCII.}
 \item{\code{sitemap_cross_site} (info)}{
 A valid Sitemap URL on another registrable domain than the robots.txt
 URL as requested (the Public Suffix List, as for
@@ -926,6 +932,11 @@ a page-level noindex works only on a page the crawler may fetch, and
 \code{rel=canonical} consolidates rather than excludes. One row per
 file, on the first such line, listing five lines at most, then a
 count. A heuristic on the pattern text.}
+\item{\code{rule_regular_expression} (warning)}{
+An Allow or Disallow reads like a regular expression, such as
+\code{/[0-9]+/}. Crawlers take \code{[0-9]} literally, so the rule
+may miss the URLs you meant to block or allow. Only \code{*} and a
+final \code{$} are special in robots.txt.}
 \item{\code{rule_star_led_pattern} (info)}{
 An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -1881,6 +1892,26 @@ blocking faceted, sort or filter URLs can be deliberate crawl control.
 Other search engines may differ. A body cut at \code{max_bytes} is checked on
 the bytes read: a line past the cut that would tie a Disallow, such as
 an identical Allow, is not seen.
+
+\code{rule_regular_expression} checks Allow and Disallow lines in groups that
+name a crawler. It looks for an escaped dot, a range in brackets such as
+\verb{[0-9]} or \verb{[a-z]}, or a choice such as \code{(a|b)} in the path. A dot before a
+star alone is not enough. In \verb{/name.*} and \verb{/search/.*}, the dot can be
+literal. The check skips ordinary query parameters such as \verb{filter[price]=}.
+
+It checks patterns of up to 500 printable ASCII bytes that start with \code{/}
+or \code{*}. It reports a rule only if the package's Google, Bing, Yandex and
+RFC 9309 matchers all miss a path that fits the apparent intent. The
+warning explains which text crawlers read literally. Changing the pattern
+can change which URLs crawlers may fetch.
+
+The following checks skip lines with these shapes to avoid giving advice
+that assumes an ordinary pattern. They are \code{rule_end_anchor_query},
+\code{allow_end_anchor_query}, \code{rule_slash_split}, \code{allow_opens_for_some},
+\code{query_slash_encoded}, \code{rule_query_parameter_position} and
+\code{rule_query_parameter_valueless}. A rule that gets \code{rule_cut_by_nul} gets
+no regular expression warning. For a body cut at \code{max_bytes}, the check
+covers the lines read.
 
 \code{rule_slash_pair} and \code{rule_slash_split} read only literal patterns: led
 by \code{/}, of printable ASCII other than space, with no \code{*}, \code{$}, \verb{?} or

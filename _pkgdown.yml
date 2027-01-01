@@ -3,6 +3,13 @@ url: https://bart-turczynski.gitlab.io/robotstxtr/
 template:
   bootstrap: 5
 
+# No `issue:` on purpose: without it, numbers such as #46 stay plain text.
+repo:
+  url:
+    home: https://gitlab.com/bart-turczynski/robotstxtr/
+    source: https://gitlab.com/bart-turczynski/robotstxtr/-/blob/HEAD/
+    user: https://gitlab.com/
+
 authors:
   "Bart Turczynski":
     href: https://turczynski.pl
@@ -10,12 +17,9 @@ authors:
 home:
   title: "robotstxtr — Faithful robots.txt Parsing with Google's Matcher"
   description: >
-    Evaluate whether URLs may be crawled according to robots.txt rules, using a
-    vendored, upstream-test-validated snapshot of Google's open-source C++
-    robots.txt matcher so allow and disallow decisions match Googlebot's
-    behavior. Fetches robots.txt under a deterministic, conservative policy,
-    through the ssrfr guard, and returns richly typed, vectorized decisions with
-    per-rule match metadata.
+    Check whether robots.txt allows a URL. By default, robotstxtr uses Google's
+    open-source matcher. It also offers an RFC 9309 matcher and unofficial
+    compatibility profiles for Bing and Yandex.
   links:
     - text: All software on Zenodo
       href: https://zenodo.org/search?q=metadata.creators.person_or_org.identifiers.identifier:0000-0002-8788-7980

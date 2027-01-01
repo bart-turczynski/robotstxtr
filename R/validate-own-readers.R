@@ -598,34 +598,17 @@ own_answers <- function(reader, rules, asked, held) {
 # own: `allowed`, NA where it gives no answer, and `line`, the deciding rule's.
 # The files, `size` bytes each, are made in batches (in_batches()).
 own_decisions <- function(reader, size, asked, bodies) {
-  ask <- switch(
-    reader,
-    bing = function(k) {
-      match_bing_v1(bodies("bingbot", k),
-                    paste0("https://example.com", asked$path[k]), "bingbot")
-    },
-    yandex = function(k) {
-      match_yandex_v1(bodies("YandexBot", k),
-                      paste0("https://example.com", asked$path[k]),
-                      "YandexBot")
-    },
-    rfc9309 = function(k) {
-      got <- partial_allow_read("rfc9309", bodies("witness", k), seq_along(k),
-                                asked$path[k], rep("witness", length(k)))
-      list(url_decision = ifelse(got$allowed, "allow", "disallow"),
-           matched_line = got$line)
-    },
-    function(k) {
-      got <- wildcard_witness_decide(vapply(bodies("witness", k), rawToChar,
-                                            ""), seq_along(k), asked$read[k])
-      list(url_decision = ifelse(got$allowed, "allow", "disallow"),
-           matched_line = got$line)
-    }
-  )
+  token <- switch(reader, bing = "bingbot", yandex = "YandexBot", "witness")
   found <- in_batches(size, function(k) {
-    got <- ask(k)
-    list(list(allowed = got$url_decision == "allow",
-              line = as.integer(got$matched_line)))
+    files <- bodies(token, k)
+    got <- if (reader %in% c("bing", "yandex", "rfc9309")) {
+      partial_allow_read(reader, files, seq_along(k), asked$path[k],
+                         rep(token, length(k)))
+    } else {
+      wildcard_witness_decide(vapply(files, rawToChar, ""), seq_along(k),
+                              asked$read[k])
+    }
+    list(list(allowed = got$allowed, line = as.integer(got$line)))
   })
   list(allowed = unlist(lapply(found, `[[`, "allowed")),
        line = unlist(lapply(found, `[[`, "line")))

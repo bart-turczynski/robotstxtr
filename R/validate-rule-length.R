@@ -155,11 +155,18 @@ rule_length_read <- function(bytes, reader, token, path) {
   if (length(path) == 0L) {
     return(list(allowed = logical(), line = integer()))
   }
-  found <- robots_evaluate_text_v1(
-    bytes, paste0("https://example.com", path), token, reader, reader,
-    url_normalization = "none"
-  )$results
-  list(allowed = found$url_decision == "allow", line = found$matched_line)
+  # Supplied bytes, valid tokens and no URL normalization: only Google's
+  # crawler profiles distinguish this from the other checks' path questions.
+  # Keep the parent token and the crawlers that ignore the global group.
+  k <- rep(1L, length(path))
+  if (reader == "google") {
+    found <- google_evaluate_batch_v1(
+      list(bytes), k, token, validation_path_targets(reader, path),
+      google_crawler_profiles_v1(token, TRUE)
+    )
+    return(list(allowed = found$url_decision, line = found$matched_line))
+  }
+  partial_allow_read(reader, list(bytes), k, path, token)
 }
 
 # The rows of rule_wildcard_length_split, a data frame of `line` (the
