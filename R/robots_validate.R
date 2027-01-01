@@ -3327,7 +3327,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # `per_line`: keep every row of a code however many there are; FALSE gives
   # summarize_bulk_rows()'s one row for many (ROBO-nvifltak) and, on an HTML
   # body, html_body_kept()'s rows only (ROBO-xwldycai).
-  # `budget` is the work budget of the twelve checks that stop at one and
+  # `budget` is the work budget of the thirteen checks that stop at one and
   # say so in a rule_check_stopped row: NULL gives each its default
   # (slash_budget(), rule_length_budget()), Inf none (robots_validate_full(),
   # ROBO-zaefexrc). Inf also lifts the near-miss rows' limits
