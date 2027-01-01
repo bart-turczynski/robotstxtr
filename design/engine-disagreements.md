@@ -15,7 +15,8 @@
   side of class 3 for a dot or a digit after a name, and which lines with no
   colon end a stacked run (class 1); robotstxtyandex 0.6.0, profile
   `yandex-0.4.0`, is vendored since 2026-12-31 (#203) and skips a line with no
-  colon in a stacked run (class 1)
+  colon in a stacked run (class 1); Bing's tester answers of December on classes 1b, 12
+  and 13 recorded 2027-01-01 (#74), of which two differ from our backend (#173, #174)
 - Pins: `tests/spec/compliance.jsonl`, and `inst/bing-corpus` and
   `inst/yandex-corpus` through `tests/testthat/test-spec-vendor-corpora.R`;
   "Method" lists the holder for each class
@@ -79,7 +80,10 @@ Since the re-vendor of robotstxtbing 0.2.0 and robotstxtyandex 0.3.0
 (ROBO-jtsmzesl, 2026-12-06) no class is a LOCAL-FIDELITY-GAP: each gap's owning
 issue changed the backend to the engine's observed answer, the pin moved to the
 new answer, and the verdict became EXPECTED-SOURCED on the sources the gap
-already cited. Each class below names the issue and what changed.
+already cited. Each class below names the issue and what changed. Two later tester
+answers opened a gap again, both on Bing: class 12 after a rule (#174) and
+`AllowAITraining` in class 13 (#173). robotstxtbing's `main` branch follows both since
+2026-12-30, and robotstxtr does when it takes over a release that has them.
 
 Verdicts:
 
@@ -152,14 +156,14 @@ Outcomes below read `decision reason line`; `default` means
 | 9 | A literal `%` in a pattern | yandex, through class 10 | refuted as a cause |
 | 10 | Yandex rule length ignores `*` and a final `$` | yandex | EXPECTED-SOURCED |
 | 11 | A lower-case escape in a rule | yandex | EXPECTED-SOURCED (finalized, two dates) |
-| 12 | An empty `User-agent` value | bing, after a rule only | Between `User-agent` lines: EXPECTED-SOURCED (finalized, two dates); after a rule: Yandex EXPECTED-SOURCED (finalized, two dates), Bing UNEVIDENCED |
-| 13 | A key that starts with `disallow` or `allow` | yandex, bing | Yandex EXPECTED-SOURCED; Bing EXPECTED-SOURCED for the names of spec §9.2.4, `DisallowAITraining` among them (two-date replicated), `AllowAITraining` UNEVIDENCED |
+| 12 | An empty `User-agent` value | bing, after a rule only | Between `User-agent` lines: EXPECTED-SOURCED (finalized, two dates); after a rule: Yandex EXPECTED-SOURCED (finalized, two dates), Bing LOCAL-FIDELITY-GAP (two-date replicated, #174) |
+| 13 | A key that starts with `disallow` or `allow` | yandex, bing | Yandex EXPECTED-SOURCED; Bing EXPECTED-SOURCED for the names of spec §9.2.4, `DisallowAITraining` among them (two-date replicated), `AllowAITraining` LOCAL-FIDELITY-GAP (two-date replicated, #173) |
 | 14 | A key that starts with `user-agent` (or a `User-agent` typo); `sitemap` refuted | yandex, bing (not for `User agent`, `Useragent` and `User-agents`) | Yandex EXPECTED-SOURCED; Bing `User agent`, `Useragent` and `User-agents` EXPECTED-SOURCED (two-date replicated), the other keys UNEVIDENCED |
 
 "Differs on" names the backends whose answer differs from Google's; "none"
 marks a class that the re-vendor closed, kept for its sources and its pin. No
-class is OUR BUG: every backend does what its contract says, and none is a
-LOCAL-FIDELITY-GAP any longer. Most rows have Google disallowing where the
+class is OUR BUG: every backend does what its contract says. Two rows of Bing are a
+LOCAL-FIDELITY-GAP (classes 12 and 13). Most rows have Google disallowing where the
 other engine allows. The shapes where Google allows and the other engine
 disallows include:
 
@@ -306,8 +310,11 @@ warns `ai_training_token_stacked` on the token line of this fixture (and of
 the control, whose group also names `*`); see `design/engine-profiles.md` §5c.
 
 Verdict: EXPECTED-SOURCED for Bing, on class 1's sources
-(`design/robotstxtbing-v2-spec.md` §9.3 rule 2a). For Yandex,
-EXPECTED-SOURCED on class 1's Yandex sources, and on this shape itself:
+(`design/robotstxtbing-v2-spec.md` §9.3 rule 2a), and on this shape itself:
+two-date replicated (2026-12-28 and 2026-12-29, `bingbot-directive-forms-v1` and
+`-rep-v1`). With `Content-Signal` alone between the two names Bing's tester allows `/`
+(`token-signal`); with nothing between it disallows `/` by line 3 (`token-adjacent`).
+For Yandex, EXPECTED-SOURCED on class 1's Yandex sources, and on this shape itself:
 finalized, two dates (2026-12-27 and 2026-12-30). With
 `Content-Signal` alone between the two names the tester allows `/`
 (`ydx-shape-ai-token-content-signal`); with nothing between, not even a blank
@@ -699,9 +706,11 @@ the `*` group stays open and line 4 applies. The package's RFC 9309 matcher
 does the same: `robots_evaluate_text_v1()` disallows `/b` on `rfc9309` as on
 `bing`, and allows it on `google` and `yandex`. Yandex's tester allows `/b` too and
 disallows `/a` by `Disallow: /a` (finalized, two dates, 2026-12-27 and 2026-12-30,
-`ydx-shape-empty-agent-after-rule`). Bing's was asked on 2026-12-28 and
-2026-12-29; that answer is not recorded here yet (#81,
-[tester-shape-coverage.md](tester-shape-coverage.md)).
+`ydx-shape-empty-agent-after-rule`). Bing's does the same for Bingbot: it allows `/b`
+and disallows `/a` by line 2 (two-date replicated, 2026-12-28 and 2026-12-29,
+robotstxt-cpp-bing `bingbot-directive-forms-v1` and `-rep-v1`, `empty-agent-b` and
+`empty-agent-a`). So for the Bing backend this row is a LOCAL-FIDELITY-GAP (#174).
+Only this position was asked: a `*` group, and the empty line directly below a rule.
 
 The validator's `rule_without_user_agent` row on line 4 names both sides, each
 reader's outcome read from its own parse (ROBO-zrgjedli): "For Google and the
@@ -772,7 +781,7 @@ blanks there, if the line has exactly two words, so `Disallow x`,
 `Disallow  /x` (two spaces) and `disallow /x` still part the two.
 
 Verdict: Yandex EXPECTED-SOURCED. Bing EXPECTED-SOURCED for the names and lines
-above, and UNEVIDENCED for `AllowAITraining`.
+above, and a LOCAL-FIDELITY-GAP for `AllowAITraining` (#173).
 Google's side is the upstream engine itself, which
 `design/engine-profiles.md` §5b checks against the pinned upstream: the prefix
 match is `StartsWithIgnoreCase` in `KeyIsAllow` and `KeyIsDisallow`, and it
@@ -791,8 +800,11 @@ expectation covers any of them. The crawler checks: with `Allow /t/` tied with
 the longer `Allow /s/t/` after `Disallow: /s/`, it skipped `/s/t/` on one date,
 2026-12-31, where the tester and the backend allow it (#66; second date due
 2027-01-07; [crawler-malformed-rule-probes.md](crawler-malformed-rule-probes.md)). The
-library infers nothing from the list, and `AllowAITraining` was not probed, so
-it stays an unknown field. Yandex: the accepted
+library infers nothing from the list. `AllowAITraining` was asked later, on 2026-12-28
+and 2026-12-29 (`bingbot-directive-forms-v1` and `-rep-v1`): with `Disallow: /` and
+`AllowAITraining: /t/`, Bingbot's tester allows `/t/` and disallows `/outside`, so it
+reads the line as an `Allow`. In the vendored backend it is still an unknown field. No
+other spelling was asked, nor was AdIdxBot. Yandex: the accepted
 tester case `ydx-parser-directive-suffix` (`inst/yandex-corpus/`: a
 `Disallow-extra:` line is ignored, the candidate path is allowed; observed
 2026-07-15 and 2026-07-17); and, for both names of this fixture, finalized

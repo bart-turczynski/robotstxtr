@@ -70,7 +70,7 @@ Related top-level outcomes, outside the epic:
 | Bing spec copy resync | ROBO-wlhiavfz | Done: `design/robotstxtbing-v2-spec.md` was pinned to robotstxt-cpp-bing `18057df`, byte-identical apart from the pin note, which named the amendments the vendored 0.1.0 payload lacked. ROBO-jtsmzesl resynced it to `dd5063b`, the 0.2.0 release it now vendors, by the same rule. The withdrawn matcher bound (BING-bziohhmb) and the D2 staleness are gone, and the Bing side of engine-disagreements classes 13 and 14 is regraded from §9.2.1-§9.2.3: OUT-OF-CONTRACT for `User agent` and `Useragent` from their own two-date replicated cells, and for `DisallowAITraining` and `AllowAITraining` inferred from two-date replicated stem cells; UNEVIDENCED for the other `user-agent` keys. ROBO-tteivedo resynced the copy to `7b9e479`, the 0.3.0 release, whose §9.2.4 lists the misspelled names the library obeys; `User agent` and `Useragent` are EXPECTED-SOURCED since. #86 resynced it to `10a9404`, the 0.4.0 release, whose §9.2.4 adds names and lines with no colon, and #127 to `c924510`, the 0.5.0 release, which amends §8, §9.3 and §10. |
 | Encoding-variant rule families | ROBO-cpmbfgof, ROBO-orajbfhj, ROBO-ybiyyffa | Corpus outcome depending on ROBO-bnvdmdjr, ROBO-tvcnkkdi and ROBO-bwjxlnud. ROBO-bnvdmdjr has landed (ADR 0002, `url_normalization`), and its mode semantics bind ROBO-tvcnkkdi. ROBO-orajbfhj's candidate inventory (`dev/corpus/encoding-inventory.R`) is the discovery step; ROBO-ybiyyffa reuses its reader. |
 | Yandex group selection | ROBO-hegmdbon | Backend bug, labeled bug and backend-alignment, depending on ROBO-jtsmzesl. See "Integration ownership" below. |
-| Live tester checks | ROBO-traxexwm | Coverage decided 2026-12-25: [every intent-trap shape](tester-shape-coverage.md) has a tester answer, a scheduled capture or a reason not to ask. Yandex's answers are in (#74); Bing's are captured and still to be filled in (#81). |
+| Live tester checks | ROBO-traxexwm | Coverage decided 2026-12-25: [every intent-trap shape](tester-shape-coverage.md) has a tester answer or a reason not to ask. Both testers' answers are in (#74). Where Bing's differ from our backend: #81, #173, #174, #175. |
 | Live crawler evidence | ROBO-oxfpgdrx | In progress. Ungated by an owner decision of 2026-11-23: serving fixtures on the test origins is authorized. |
 
 Planning alone authorizes no live sessions or gate changes. Live sessions run
@@ -215,8 +215,8 @@ the relevant candidate set and controls; the historical 49 is not a permanent
 coverage limit.
 
 ROBO-traxexwm checked the additional intent-trap candidates against the existing
-evidence. [Its result](tester-shape-coverage.md) has Yandex's answers
-(#74) and names the Bing units whose answers are still to be filled in (#81). These are related outcomes,
+evidence. [Its result](tester-shape-coverage.md) has the answers of
+both testers (#74). These are related outcomes,
 not duplicate campaigns. Inspect existing finalized evidence before requesting a
 session. ROBO-oxfpgdrx owns the separate crawler-evidence question. Optional live
 follow-ups do not keep the offline comparison epic open indefinitely. Existing
@@ -339,8 +339,8 @@ owns, the 15 rows of gaps and open points closed since then,
 `ed-13-14-bing`, `bing-fieldname-frame`, `utw-fieldname-lookalike` and
 `utw-tier-b-splits`; and on 2026-12-24, for robotstxtbing 0.4.0 (#86),
 `ed-13-14-bing` and `bing-fieldname-frame`; and on 2026-12-26, for robotstxtbing 0.5.0
-(#127, #76), `ed-01-bing`, `ed-03-bing` and `bing-latin1-sweep`; and on 2027-01-01, for Yandex's
-tester answers of December (#74), `ed-01-yandex` and `gsa-bing-yandex-legs`. A row's `evidence_date` shows what its disposition rests on.
+(#127, #76), `ed-01-bing`, `ed-03-bing` and `bing-latin1-sweep`; and on 2027-01-01, for the
+tester answers of December (#74), `ed-01-yandex`, `gsa-bing-yandex-legs`, `gsa-index`, `ed-12` and `ed-13-14-bing`. A row's `evidence_date` shows what its disposition rests on.
 A refresh follows a re-vendor, which changes many rows at once. The file is
 assembled from committed records and tracker reads; shipping it needs no live
 session. Only committed or synthesized evidence is cited.
