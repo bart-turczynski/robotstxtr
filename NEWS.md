@@ -28,7 +28,7 @@
 
 * The v1 `yandex` matcher counts a `YandexBot` group for `Yandex`, reads `Disallow :` with a space, and skips a byte-order mark at the start of a file.
 
-* The v1 `bing` matcher reads misspelled keys such as `Dissallow`, rules without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
+* For Bingbot and AdIdxBot, the v1 `bing` matcher reads misspelled keys such as `Dissallow` and rules without a colon, as Bing's own tester does. It also reads `bingbot/2.0` as `bingbot`.
 
 * The v1 `bing` and `yandex` matchers also end a line at a lone carriage return, as `google` does. Rules in such a file can now block a URL that 0.3.1 allowed.
 
@@ -68,7 +68,7 @@
 
 * The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
 
-* Results take no row names from a named `url`: `results["home", "allowed"]` is now `NA`. Select a row by `input_id`, the position of its URL (#143).
+* Results take no row names from named arguments: for a named `url`, `results["home", "allowed"]` is now `NA`. Select a row by `input_id`, the position of its URL (#143).
 
 * Take columns by name, not by number: `body` in `$robots` moved from 14 to 32, and `matched_rule_value_raw` in v1 results from 34 to 47.
 
@@ -192,7 +192,7 @@
 
 * `rule_regular_expression` warns when crawlers read part of an Allow or Disallow literally, such as `[0-9]` in `/[0-9]+/` (#282).
 
-* `allow_index_opens_folder` names Bing only for the Allow that opens the folder and only for folders without a percent sign (#207).
+* `allow_index_opens_folder` says when `Allow: /d/index.html` also opens the folder `/d/`, and for which crawlers (#207).
 
 * When a bare `User-agent:` follows a `*` group, the validator suggests checking Bingbot's reading before editing the file.
 
@@ -200,7 +200,7 @@
 
 * For Claude-User, the validator checks a path with escapes such as `%24` both decoded and as written, as far as its work limit permits (#257).
 
-* The validator says what to write when one rule lists several paths, names who reads `Crawl-delay`, `Clean-param` and `Host`, and warns less about lines that do no harm (#267).
+* The validator says who reads `Crawl-delay`, `Clean-param` and `Host`, and many of these rows are now info, not a warning. It says what to write when one rule lists several paths (#267).
 
 * The validator warns about a `User-agent` line that lists several crawlers, such as `GPTBot, CCBot`, and then leaves out rows that go by its names (#267).
 
@@ -208,7 +208,7 @@
 
 * The validator identifies text marked as Cloudflare's in repeated groups and tied rules and explains its effect on the site's rules (#279).
 
-* For text marked as Cloudflare's, one info row (`cloudflare_managed_text`) replaces `content_signal_directive`, `user_agent_groups_same_rules` and `agent_family_partial` by default. Use `per_line = TRUE` for individual rows (#281).
+* For text marked as Cloudflare's, in its usual form, one info row (`cloudflare_managed_text`) replaces `content_signal_directive`, `user_agent_groups_same_rules` and `agent_family_partial` by default. Use `per_line = TRUE` for individual rows (#281).
 
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
 
@@ -232,7 +232,7 @@
 
 * A check that would take too long on a large file stops and says so (`rule_check_stopped`).
 
-* The validator runs more checks than in 0.3.1. A file of a few kilobytes can take several tenths of a second to check (#270).
+* The validator runs more checks than in 0.3.1. A file of a few kilobytes can take several tenths of a second to check, a large one several seconds (#270).
 
 ## Documentation
 

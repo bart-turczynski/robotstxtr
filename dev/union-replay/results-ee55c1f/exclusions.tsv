@@ -1,0 +1,35 @@
+kind	tier	old_id	new_id	ref	cells	reason
+fragment	A	tw-a-00152	tw-a-00561	fragment-in-target-only-positive	1	an unencoded # is cut before any library reads the target
+fragment	A	tw-a-00153	tw-a-00562	fragment-in-target-only-negative	1	an unencoded # is cut before any library reads the target
+fragment	A	tw-a-00178	tw-a-00587	metachar-fragment-positive	1	an unencoded # is cut before any library reads the target
+fragment	A	tw-a-00409	tw-a-01220	fragment-in-target-only-positive	1	an unencoded # is cut before any library reads the target
+fragment	A	tw-a-00410	tw-a-01221	fragment-in-target-only-negative	1	an unencoded # is cut before any library reads the target
+fragment	A	tw-a-00435	tw-a-01246	metachar-fragment-positive	1	an unencoded # is cut before any library reads the target
+fragment	A	tw-a-00584	tw-a-01519	ydx-17-harness-normalization--yandex-16	1	an unencoded # is cut before any library reads the target
+fragment	A	tw-a-00586	tw-a-01521	ydx-17-harness-normalization--yandex-18	1	an unencoded # is cut before any library reads the target
+fragment	B	tw-b-01203	tw-b-02839	fragment-in-target-only-positive	1	an unencoded # is cut before any library reads the target
+fragment	B	tw-b-01204	tw-b-02840	fragment-in-target-only-negative	1	an unencoded # is cut before any library reads the target
+fragment	B	tw-b-01229	tw-b-02865	metachar-fragment-positive	1	an unencoded # is cut before any library reads the target
+fragment	B	tw-b-01352	tw-b-03111	ydx-17-harness-normalization--yandex-16	1	an unencoded # is cut before any library reads the target
+fragment	B	tw-b-01354	tw-b-03113	ydx-17-harness-normalization--yandex-18	1	an unencoded # is cut before any library reads the target
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--a-label-lower--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--a-label-lower-trailing-dot--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--a-label-mixed--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--a-label-mixed-trailing-dot--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--a-label-upper--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--a-label-upper-trailing-dot--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--u-label--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+idna-host	none	none	none	2026-07-17-ydx-hostname-idna-transport--u-label-trailing-dot--yandex--hostname-idna-transport-v1	4	the host is the variable under test
+host-directive	none	none	none	2026-07-23-ydx-sgb-host--yandex-stacked-group-boundary-v1	2	a Host: line; left out by the frozen protocol
+served-host	none	none	none	2026-11-27-ydx-served-rl64-bom--yandex-served-rl64-bom-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-27-ydx-served-rl64-bom-control--yandex-served-rl64-bom-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-27-ydx-served-rl66-cr-cr-lf--yandex-served-rl66-cr-cr-lf-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-27-ydx-served-rl66-cr-cr-lf-control--yandex-served-rl66-cr-cr-lf-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-27-ydx-served-rl68-lone-cr--yandex-served-rl68-lone-cr-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-27-ydx-served-rl68-lone-cr-control--yandex-served-rl68-lone-cr-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-28-ydx-served-rl64-bom--yandex-served-rl64-bom-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-28-ydx-served-rl64-bom-control--yandex-served-rl64-bom-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-28-ydx-served-rl66-cr-cr-lf--yandex-served-rl66-cr-cr-lf-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-28-ydx-served-rl66-cr-cr-lf-control--yandex-served-rl66-cr-cr-lf-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-28-ydx-served-rl68-lone-cr--yandex-served-rl68-lone-cr-v1	3	read from a test origin, not the neutral site
+served-host	none	none	none	2026-11-30-ydx-served-rl68-lone-cr-control--yandex-served-rl68-lone-cr-v1	3	read from a test origin, not the neutral site

@@ -1,24 +1,11 @@
 # How the Google, Bing and Yandex backends differ
 
-As of 2026-12-13, at robotstxtr 8d9dcce. Tracking: ROBO-gqcjmekm, ROBO-tteivedo.
+As of 2027-01-01, at robotstxtr ee55c1f, with robotstxtbing 0.6.0 and
+robotstxtyandex 0.6.0. Tracking: ROBO-gqcjmekm, ROBO-tteivedo, #262.
 
-This page is a dated record, and the package has moved on. Since 2026-12-24 it
-vendors robotstxtbing 0.4.0 (#86): Bingbot and AdIdxBot obey the same, longer
-list of field names, `DisallowAITraining`, `User-agents` and `Allowed` among
-them, and some lines with no colon, such as `Disallow /x`. What the page says
-about eleven names, three of them for `adidxbot`, describes 0.3.0. The union
-replay has not been run again, so the script that makes the tables below stops
-(#262); the rows `gsa-bing-yandex-legs` and `ed-13-14-bing` of the open gaps were
-last edited by hand, on 2027-01-01. The current state is in
-[engine-disagreements.md](engine-disagreements.md), classes 13 and 14.
-Since 2026-12-26 it vendors robotstxtbing 0.5.0 (#127, #76): a dot or a digit after
-`bingbot` or `adidxbot` still names that crawler, `Crawl-delay 5` ends a run of
-`User-agent` lines and a single word does not, and `€`, `’` and `Đ` make a rule
-match nothing.
-It also vendors robotstxtyandex 0.5.0 (#93), where `YandexAdditionalBot` selects
-groups by a ranked list of names, `YandexAdditionalBot/1.0` first, and since
-2026-12-31 0.6.0 (#203), which skips a line with no colon between two
-`User-agent` lines.
+The tables come from a script, and the last union replay ran the libraries that
+the package vendors now. [engine-disagreements.md](engine-disagreements.md) explains
+each difference.
 
 robotstxtr can read a robots.txt file with Google's own matcher or with one of
 two independent libraries that imitate Bing and Yandex. This page says where
@@ -36,9 +23,9 @@ three libraries, not the engines. Those with a class number are explained, with
 their sources, in [engine-disagreements.md](engine-disagreements.md).
 
 - **Where a group of `User-agent` lines ends** (class 1). On Google only an
-  `Allow` or `Disallow` line ends the run. On Bing another directive, an
-  unknown field or a line without a colon whose first word is no directive also
-  ends it; on Yandex any other line with a colon does, and so do blank
+  `Allow` or `Disallow` line ends the run. On Bing another directive or an
+  unknown field also ends it, and so does a line without a colon such as
+  `Crawl-delay 5` or `Foobar baz`, but not a single word; on Yandex any other line with a colon does, and so do blank
   lines and comments.
 - **An empty `User-agent:` line after a rule** (class 12). Google and Yandex
   end the group there. Bingbot does so at a bare line directly below a rule
@@ -84,10 +71,10 @@ before and after the corrections.
 
 | Part | Replay, old side | Replay, new side (today's libraries) |
 | --- | --- | --- |
-| robotstxtr | 674471d | 8d9dcce |
+| robotstxtr | 674471d | ee55c1f |
 | google/robotstxt | 22b355f | 22b355f |
-| robotstxtbing | 0.1.0 (tag object c82855d) | 0.3.0 (tag object 9d871d9); the tag names commit 7b9e479 |
-| robotstxtyandex | 0.2.0 (fdd60a7), profile yandex-0.1.0 | 0.4.0 (4cd80fe), profile yandex-0.2.0 |
+| robotstxtbing | 0.1.0 (tag object c82855d) | 0.6.0 (tag object 6d3c40f); the tag names commit a873cbc |
+| robotstxtyandex | 0.2.0 (fdd60a7), profile yandex-0.1.0 | 0.6.0 (a3599b0), profile yandex-0.4.0 |
 
 <!-- end: identities -->
 
@@ -96,7 +83,9 @@ replay's old side but carries the same Bing and Yandex libraries.
 
 ## What changed for a study that uses ac11b88
 
-The new side is the commit this page was written at. It is only a candidate.
+The Bing and Yandex rows describe the libraries that the package vendors now. The
+other rows were written at 8d9dcce, on 2026-12-13, and say nothing about later
+commits. Each new side is only a candidate.
 
 <!-- generated: impact -->
 
@@ -104,8 +93,8 @@ The new side is the commit this page was written at. It is only a candidate.
 | --- | --- | --- | --- | --- | --- | --- |
 | Google matcher | robotstxtr ac11b88; google/robotstxt 22b355f | robotstxtr 8d9dcce (candidate); google/robotstxt 22b355f | nothing in the matcher or its binding; the v1 functions now refuse a product token outside A-Z, a-z, _ and - (ROBO-mtmkpwuf) | git diff ac11b88 8d9dcce -- src/robots.cc src/robots.h src/matcher_binding.cpp R/google-batch-v1.R is empty | measured in the study project (NEWS-ghmvpjnl) | commits after the study's last comparison |
 | URL preprocessing in the v1 functions | robotstxtr ac11b88 | robotstxtr 8d9dcce (candidate) | literal dot segments and userinfo are removed from the URL before matching; url_normalization = "none" gives the old target | ROBO-bnvdmdjr; design/adr/0002-evaluator-url-preprocessing.md; replay cause url-normalization-rfc3986 | not measured | how often a stored URL holds a dot segment |
-| Bing backend | robotstxtbing 0.1.0 (tag object c82855d, commit 1f2431b) | robotstxtbing 0.3.0 (tag object 9d871d9, commit 7b9e479) | CR ends a line; bingbot/2.0, bingbot 2.0 and bingbot\* name Bingbot; rules with characters of the measured inert set are ignored; an unrecognized line without a colon ends a User-agent run; eleven misspelled field names, such as Disalow and Useragent, are obeyed for bingbot and three of them for adidxbot, in one exact spelling each; robotstxtr reads an unmarked UTF-8 URL as its bytes under LC_ALL=C | ROBO-jtsmzesl, ROBO-gwmdrbrv, ROBO-mtjcdmjm, ROBO-spssfbdo, ROBO-tteivedo, ROBO-eaeawkwc (2d16964); replay causes bing-inert-non-ascii and bing-misspelled-field | not measured | the CR, suffix, no-colon and LC_ALL=C changes have no changed replay leg; they rest on inst/bing-corpus, design/robotstxtbing-v2-spec.md and inventory row tem-lc-all-c; the misspelled names rest on tester readings, with no accepted expectation and no crawler log |
-| Yandex backend | robotstxtyandex 0.2.0 (commit fdd60a7), profile yandex-0.1.0 | robotstxtyandex 0.4.0 (commit 4cd80fe), profile yandex-0.2.0 | a byte-order mark is skipped (Y1); space before the colon is trimmed (Y3); in the target, raw non-ASCII bytes are escaped (Y4), escapes are put in upper case (Y7) and escapes of unreserved characters are decoded, so a rule written with %7E or %62 matches nothing; any other line ends a User-agent run (Y5); CR ends a line (Y6); an empty User-agent value is skipped (Y8); groups are chosen by the longest prefix of YandexBot/3.0; robotstxtr reads an unmarked UTF-8 URL as its bytes under LC_ALL=C | ROBO-jtsmzesl, ROBO-kuxdvvpi, ROBO-ofsrftdt, ROBO-spssfbdo, ROBO-polznjqh, ROBO-akmpmvht, ROBO-gwmdrbrv, ROBO-xpzkfjbj, ROBO-hegmdbon, ROBO-eaeawkwc (2d16964); replay causes yandex-\* | not measured | Y1, Y6, Y8, the group choice and the LC_ALL=C change have no changed replay leg; they rest on inst/yandex-corpus and inventory row tem-lc-all-c |
+| Bing backend | robotstxtbing 0.1.0 (tag object c82855d, commit 1f2431b) | robotstxtbing 0.6.0 (tag object 6d3c40f, commit a873cbc) | CR ends a line; /, a space, \*, a dot or a digit after bingbot, and a dot or a digit after adidxbot, still name the crawler; rules with characters of the measured inert set are ignored; an unrecognized line without a colon ends a User-agent run when it has two words, and so does Crawl-delay 5, but a single word does not; the field names of the Bing spec, 9.2.4, such as Disalow, Allowed, User-agents and DisallowAITraining, are obeyed in listed spellings for bingbot and adidxbot, AllowAITraining for bingbot only; so are some rules without a colon, such as Disallow /x, and a rule whose first colon stands inside its path; an Allow of an index page opens its folder too; for bingbot a bare User-agent: line below a rule ends a \* group; only the first 512,000 bytes are read; robotstxtr reads an unmarked UTF-8 URL as its bytes under LC_ALL=C | ROBO-jtsmzesl, ROBO-gwmdrbrv, ROBO-mtjcdmjm, ROBO-spssfbdo, ROBO-tteivedo, ROBO-eaeawkwc (2d16964), #76, #81, #86, #66, #127, #173, #174, #175, #238; replay causes bing-\* | not measured | the CR, slash, space and star suffix, two-word, AllowAITraining, colon-in-path, bare User-agent and LC_ALL=C changes have no changed replay leg; they rest on inst/bing-corpus, design/robotstxtbing-v2-spec.md and inventory row tem-lc-all-c; what the library added since 0.3.0 rests on tester readings, with no accepted expectation; crawler logs of Bingbot on our test hosts cover three points. Bingbot stopped reading between 500,100 and 512,000 bytes. On two dates it obeyed Allow /x without a colon tied with a Disallow of the same path, but on one date it did not obey a longer Allow /x/y, which the library obeys (#66). On one date (2026-12-31) Bingbot did not read User-agent Other without a colon as the start of a new group. The library does |
+| Yandex backend | robotstxtyandex 0.2.0 (commit fdd60a7), profile yandex-0.1.0 | robotstxtyandex 0.6.0 (commit a3599b0), profile yandex-0.4.0 | a byte-order mark is skipped (Y1); space before the colon is trimmed (Y3); in the target, raw non-ASCII bytes are escaped (Y4), escapes are put in upper case (Y7) and escapes of unreserved characters are decoded, so a rule written with %7E or %62 matches nothing; any other line with a colon, a blank line or a comment ends a User-agent run (Y5), and a line with text and no colon is skipped; CR ends a line (Y6); an empty User-agent value is skipped (Y8); groups are chosen by the longest prefix of YandexBot/3.0, and for YandexAdditionalBot by a ranked list of names; robotstxtr reads an unmarked UTF-8 URL as its bytes under LC_ALL=C | ROBO-jtsmzesl, ROBO-kuxdvvpi, ROBO-ofsrftdt, ROBO-spssfbdo, ROBO-polznjqh, ROBO-akmpmvht, ROBO-gwmdrbrv, ROBO-xpzkfjbj, ROBO-hegmdbon, ROBO-eaeawkwc (2d16964), #93, #203; replay causes yandex-\* | not measured | Y1, Y6, Y8, the choice by YandexBot/3.0 and the LC_ALL=C change have no changed replay leg; they rest on inst/yandex-corpus and inventory row tem-lc-all-c |
 | Tokens without a profile of their own on Bing and Yandex | no decision | any RFC 9309 identifier token, such as Claude-User, is decided by its own group, else \* | a change of this package's contract, not evidence about either engine | ROBO-bqfdoimn; replay class contract change | not measured | what Bing or Yandex do with a name that is not theirs |
 | Validator | robotstxtr ac11b88 | robotstxtr 8d9dcce (candidate) | many new, split and regraded codes; a code with over ten rows of one severity is summarized unless per_line = TRUE | NEWS.md, development version | measured in the study project (NEWS-ghmvpjnl) | commits after the study's last comparison |
 | Fetch and size limits | robotstxtr ac11b88 | robotstxtr 8d9dcce (candidate) | new response columns; opt-in read of a redirect destination's robots.txt; stricter URL and host reading; address-range guard fixes; the yandex ruleset's size line moved to 512,000 bytes | NEWS.md, development version; git log ac11b88..8d9dcce -- R/robots_fetch.R R/acquire.R R/fetch-policy.R | not measured | stored fetches stay as recorded; a new fetch is a new observation, not a re-read |
@@ -134,16 +123,18 @@ in this column.
 
 | What changed | Kind | Backends | As written | Names rewritten | Cause in changes.tsv |
 | --- | --- | --- | ---: | ---: | --- |
-| Any line that is not User-agent ends a run of User-agent lines, blank and comment lines included | matcher correction | yandex | 12 | 31 | `yandex-stack-end` |
+| Any other line with a colon, a blank line or a comment ends a run of User-agent lines | matcher correction | yandex | 12 | 31 | `yandex-stack-end` |
 | Escapes in the target are normalized, escapes in the rule are not | matcher correction | yandex | 10 | 15 | `yandex-escape` |
 | Raw non-ASCII bytes in the target are escaped, so a raw rule matches nothing | matcher correction | yandex | 8 | 8 | `yandex-non-ascii` |
 | A space or tab before the colon is ignored | matcher correction | yandex | 4 | 5 | `yandex-precolon-space` |
 | A rule with a character of the measured inert set is ignored | matcher correction | bing | 4 | 2 | `bing-inert-non-ascii` |
-| A field name misspelled in one of eleven exact ways, such as Disalow, is obeyed (AdIdxBot: three of them) | matcher correction | bing | 2 | 6 | `bing-misspelled-field` |
+| A field name misspelled in one of eleven exact ways, such as Disalow, is obeyed (the names read since 0.3.0) | matcher correction | bing | 2 | 6 | `bing-misspelled-field` |
+| A rule without a colon, such as Disallow /x, is obeyed in a few exact forms | matcher correction | bing | 0 | 2 | `bing-no-colon-rule` |
+| An Allow of an index page, such as /index.html, opens its folder too | matcher correction | bing | 0 | 1 | `bing-index-allow` |
 | Only the first 512,000 bytes are read, not 524,288 | matcher correction | google | 1 | 0 | `google-body-limit` |
 | robotstxtr removes literal dot segments from the URL before matching | preprocessing | bing, google, yandex | 4 | 6 | `url-normalization-rfc3986` |
 | The Bing and Yandex backends decide any RFC 9309 identifier token, such as Claude-User, not only their own | contract change | bing, yandex | 1074 | 0 | `foreign-token-decided` |
-| All |  |  | 1119 | 73 |  |
+| All |  |  | 1119 | 76 |  |
 
 <!-- end: changes -->
 
@@ -153,13 +144,18 @@ R code around them differs, and nobody ran the replay at ac11b88. Google's
 512,000-byte limit was already in ac11b88, so that row is no change for the
 study.
 
-Changes without a row here had no changed answer in the replay. They are named
-under "Not covered" in the table above.
+The table counts only the questions the old side was asked too. Two later steps
+were also compared on the whole, larger set of 10,707 answers:
 
-The table counts only the questions the old side was asked too. The step from
-robotstxtbing 0.2.0 to 0.3.0 was also compared on the whole, larger set: 56 of
-its 10,707 answers changed, all from Bing and all through a misspelled field
-name ([details](union-replay.md#what-robotstxtbing-030-changed)).
+- robotstxtbing 0.2.0 to 0.3.0: 56 answers changed, all from Bing and all
+  through a misspelled field name
+  ([details](union-replay.md#what-robotstxtbing-030-changed)).
+- robotstxtbing 0.3.0 to 0.6.0 and robotstxtyandex 0.4.0 to 0.6.0: 188 answers
+  changed, 171 from Bing and 17 from Yandex, through ten causes
+  ([details](union-replay.md#what-changed-since-8d9dcce)).
+
+Changes that have no changed answer in any of these comparisons are named under
+"Not covered" in the table above.
 
 ## What nobody has measured
 
@@ -176,11 +172,11 @@ that are unresolved or still lack a test that would settle them. A date of
 | `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies | bing; yandex | no tester question is open. See design/tester-shape-coverage.md for the two-date answers adopted in robotstxtbing 0.6.0 | ROBO-traxexwm | 2026-11-18 |
 | `ed-07-08-bing` | CR and CR CR LF end a line for Bing, as for Google and Yandex | bing | none in the library; a crawl-log reading of lone CR on Bingbot and of either form on AdIdxBot is ROBO-oxfpgdrx's | ROBO-oxfpgdrx | 2026-12-06 |
 | `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon. Since 0.6.0 Bingbot alone also reads AllowAITraining | bing | a tester cell of each other exact key (User-agentfoo, User-agent-x, USER-AGENTS, Useragents) | BING-mfliihud | 2026-12-16 |
-| `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite | all | none: every changed leg has a cause in dev/union-replay/results-8d9dcce/changes.tsv; a split cell is not an independent mechanism and a derived body never joins tester evidence | ROBO-tnbhhzvk | 2026-12-13 |
+| `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite | all | none: every changed leg has a cause in dev/union-replay/results-ee55c1f/changes.tsv; a split cell is not an independent mechanism and a derived body never joins tester evidence | ROBO-tnbhhzvk | 2027-01-01 |
 | `utw-bing-yandex` | Bing against Yandex library differences | bing; yandex | library statement only: the 16 confirmed Bing legs rest on native Bing tester evidence (13 stacked-run cells, row ed-01-bing; 3 accepted Bing expectations, ows-around-colon and hexcase-pattern-lower); same-fixture tester rerun (BING-nnonuwkh with YDX-xxkuthzv; latest scope 49 capturable splits plus 10 calibration-deferred); none carries an engine claim alone | BING-nnonuwkh | 2026-07-24 |
 | `utw-host-directive` | Host: between stacked agents (ydx-sgb-host) excluded with the IDNA cells | all | none here: reinstating the cells is a protocol amendment in robotstxt-cpp-bing | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-idna` | cells on a host other than the neutral site: hostname-IDNA transport, where the host is the variable under test, and files served from a test origin | all | keep as an explicit exclusion; the served byte-order-mark and CR observations are left out by the same host rule, which the builder in robotstxt-cpp-bing owns | ROBO-tnbhhzvk | 2026-12-12 |
-| `bing-latin1-sweep` | which raw Latin-1 and combining-mark rules Bing ignores, per profile | bing | a second tester date for the 88 single-date members; tester cells for an Allow rule with a member and for a member in a rule with \* or a final $ | BING-snztgvmf | 2026-12-03 |
+| `bing-latin1-sweep` | which raw Latin-1 and combining-mark rules Bing ignores, per profile | bing | a second tester date for the 88 single-date members; tester cells for an Allow rule with a member and for a member in a rule with \* or a final $ | BING-snztgvmf | 2026-12-16 |
 | `tem-untested-bing` | target forms with no Bing tester evidence | bing | tester cells under the existing capture protocols (BING-mabpuxza; Unicode rows BING-snztgvmf) | BING-mabpuxza | 2026-12-12 |
 | `tem-untested-yandex` | target forms with no Yandex tester evidence | yandex | tester cells under YDX-vakiowhn's protocol | YDX-vakiowhn | 2026-12-12 |
 | `tem-crawler` | what each live crawler requests and compares for every target form | all | serve the probe fixtures and read the crawl logs; Google has no tester, so its cells are not testable | ROBO-oxfpgdrx | 2026-11-23 |
@@ -247,12 +243,12 @@ columns, kinds and dispositions are defined in
 | `gsa-double-slash` | GetPathParamsQuery() skips two leading slashes of a scheme-less input | google | yes | absent | absent | absent | absent | absent | out-of-contract | ROBO-zjkemhjf | 2026-11-18 |
 | `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies (names rewritten) | bing; yandex | absent | absent | yes | absent | absent | absent | unresolved-case | ROBO-traxexwm | 2026-11-18 |
 | `gsa-doc-tensions` | Google documentation against the library source: trailing \*, field-name prefixes, per-line truncation, index suffixes | google | yes | yes | absent | absent | absent | absent | contradicted-claim | ROBO-coxzradt | 2026-11-18 |
-| `ed-01-bing` | a non-rule line (Crawl-delay, Sitemap, unknown field) ends a stacked User-agent run | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-glssaxva | 2026-07-23 |
-| `ed-01-yandex` | a blank, comment, Crawl-delay, Sitemap, Host, Clean-param or unknown-field line ends the Yandex User-agent stack | yandex | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-akmpmvht | 2026-12-12 |
+| `ed-01-bing` | a non-rule line (Crawl-delay, Sitemap, unknown field) ends a stacked User-agent run, and so does a line with no colon where more words follow Crawl-delay or an unknown word, but not a single word | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-glssaxva | 2026-12-16 |
+| `ed-01-yandex` | a blank, comment, Crawl-delay, Sitemap, Host, Clean-param or unknown-field line ends the Yandex User-agent stack, and a line with no colon does not | yandex | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-akmpmvht | 2026-12-12 |
 | `ed-01b` | an unknown field (Content-Signal:) seals a \* run before a __usage_ai-training group | bing | yes | absent | yes | absent | absent | absent | faithful-difference | ROBO-glssaxva | 2026-11-10 |
 | `ed-02-bing` | a leading UTF-8 BOM spoils line 1 for Bing | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-oxfpgdrx | 2026-11-13 |
 | `ed-02-yandex` | Yandex skips a leading BOM, as Google does; Bing lets it spoil line 1 | yandex | absent | absent | yes | yes | yes | absent | faithful-difference | ROBO-kuxdvvpi | 2026-12-06 |
-| `ed-03-bing` | bingbot/2.0, bingbot 2.0 and bingbot\* select the Bingbot group, as Google reads them; Yandex reads no such suffix | bing | absent | absent | yes | yes | yes | absent | faithful-difference | ROBO-mtjcdmjm | 2026-12-06 |
+| `ed-03-bing` | bingbot/2.0, bingbot 2.0 and bingbot\* select the Bingbot group, and since robotstxtbing 0.5.0 a dot or a digit after bingbot or adidxbot selects that crawler's, as Google reads them; Yandex reads no such suffix | bing | absent | absent | yes | yes | yes | absent | faithful-difference | ROBO-mtjcdmjm | 2026-12-16 |
 | `ed-03-yandex` | Yandex/1.0, Yandex\* and Yandex, Other do not select Yandex | yandex | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-glssaxva | 2026-11-13 |
 | `ydx-prefix-selection` | YandexBot selects a group whose value is a case-insensitive prefix of YandexBot/3.0, at least Yandex, longest wins | yandex | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-hegmdbon | 2026-12-06 |
 | `ed-04-yandex` | Yandex trims spaces and tabs before the colon, as Google and Bing do | yandex | absent | absent | yes | yes | absent | absent | refuted-candidate | ROBO-ofsrftdt | 2026-12-12 |
@@ -273,7 +269,7 @@ columns, kinds and dispositions are defined in
 | `bing-fieldname-frame` | the Bing tester obeys misspelled field names inside Google's register; since 0.4.0 the library obeys sixteen of them for bingbot and adidxbot alike, each only in listed spellings (spec 9.2.4); 0.6.0 also reads AllowAITraining for bingbot only | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-tteivedo | 2026-12-16 |
 | `utw-tier-a-bounded` | a native fixture names one engine; at 674471d the other strict backend returned no decision, at 77483be it decides by generic selection | bing; yandex | absent | absent | yes | absent | absent | absent | out-of-contract | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-fragment` | an unencoded # in the target is stripped by the adapter before matching (names rewritten) | all | absent | absent | yes | absent | absent | absent | out-of-contract | ROBO-tnbhhzvk | 2026-12-12 |
-| `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite (names rewritten) | all | absent | absent | yes | absent | absent | absent | unresolved-case | ROBO-tnbhhzvk | 2026-12-13 |
+| `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite (names rewritten) | all | absent | absent | yes | absent | absent | absent | unresolved-case | ROBO-tnbhhzvk | 2027-01-01 |
 | `utw-bing-yandex` | Bing against Yandex library differences (names rewritten) | bing; yandex | absent | absent | yes | absent | absent | absent | unresolved-case | BING-nnonuwkh | 2026-07-24 |
 | `utw-host-directive` | Host: between stacked agents (ydx-sgb-host) excluded with the IDNA cells | all | absent | absent | absent | absent | absent | absent | unresolved-case | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-idna` | cells on a host other than the neutral site: hostname-IDNA transport, where the host is the variable under test, and files served from a test origin | all | absent | absent | absent | absent | absent | absent | out-of-contract | ROBO-tnbhhzvk | 2026-12-12 |
@@ -284,7 +280,7 @@ columns, kinds and dispositions are defined in
 | `utw-stacked-ctl` | Tier B form of the stacked-run boundary: a Crawl-delay or Sitemap line between stacked agents ended the run in the Bing library only at 674471d, and in the Bing and Yandex libraries at 77483be (names rewritten) | google; bing; yandex | absent | absent | yes | absent | absent | absent | faithful-difference | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-latin1-literal` | Tier B form of the Latin-1 literal rule: the Bing and Yandex libraries matched the raw bytes at 674471d and match nothing at 77483be (names rewritten) | google; bing; yandex | absent | absent | yes | absent | absent | absent | faithful-difference | ROBO-spssfbdo | 2026-12-12 |
 | `utw-fieldname-lookalike` | Tier B form of the Disalow: lookalike: the Bing library ignored the misspelled key at 674471d and 77483be and obeys it at 8d9dcce, as Google's does; the Yandex library ignores it (names rewritten) | google; bing; yandex | absent | absent | yes | absent | absent | absent | faithful-difference | ROBO-tteivedo | 2026-12-13 |
-| `bing-latin1-sweep` | which raw Latin-1 and combining-mark rules Bing ignores, per profile | bing | absent | absent | yes | absent | yes | absent | unresolved-case | BING-snztgvmf | 2026-12-03 |
+| `bing-latin1-sweep` | which raw Latin-1 and combining-mark rules Bing ignores, per profile | bing | absent | absent | yes | absent | yes | absent | unresolved-case | BING-snztgvmf | 2026-12-16 |
 | `nc-bing-nonascii-blanket` | a blanket claim that every raw non-ASCII rule is inert for Bing | bing | absent | absent | absent | yes | yes | absent | contradicted-claim | ROBO-spssfbdo | 2026-11-16 |
 | `bing-spec-copy` | robotstxtr's copy of the Bing spec kept the withdrawn linear matcher bound and the invariance guarantee until the 18057df resync | bing | yes | absent | absent | absent | absent | absent | contradicted-claim | ROBO-wlhiavfz | 2026-11-30 |
 | `nc-msnbot` | engine-profiles 5 lists Bing selection as bingbot > msnbot > \* [documented]; the Bing contract has no msnbot tier | bing | yes | absent | yes | absent | absent | absent | contradicted-claim | ROBO-mtjcdmjm | 2026-11-10 |
@@ -312,7 +308,7 @@ Rscript dev/backend-comparison/build.R --check  # exit 1 when one is stale
 Rscript dev/backend-comparison/tests/run.R
 ```
 
-No gate runs these. The build stops when a vendored library is no longer the
+No gate runs these yet. The build stops when a vendored library is no longer the
 one the replay ran. After the next re-vendor, make a new replay first
 ([its README](../dev/union-replay/README.md)).
 
