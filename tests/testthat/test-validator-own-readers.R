@@ -1334,7 +1334,7 @@ test_that("a second spelling is checked for each crawler in its group (#261)", {
                                budget = 16)$diagnostics
   expect_false(code %in% d$code)
   stop <- d$message[d$code == "rule_check_stopped"]
-  expect_match(stop[grepl("end in a file type", stop)],
+  expect_match(grep("end in a file type", stop, fixed = TRUE, value = TRUE),
                "only the first was checked")
 })
 
