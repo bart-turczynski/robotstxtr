@@ -118,7 +118,7 @@ test_that("an Allow gets the row in its own words", {
   expect_identical(rows$line, 3L)
   expect_identical(rows$directive, "allow")
   expect_match(rows$message, paste(
-    "This Allow opens practically nothing. It misses '/a/x.html'"
+    "this Allow opens practically nothing. It misses '/a/x.html', for example."
   ), fixed = TRUE)
   expect_match(rows$message, "The plain form is 'Allow: /a/*.html$'",
                fixed = TRUE)

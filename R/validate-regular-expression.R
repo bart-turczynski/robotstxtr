@@ -197,13 +197,14 @@ regex_rule_message <- function(type, value, piece, sample, plain, twin) {
   advice <- ifelse(
     !is.na(twin),
     sprintf(" Line %d already has the plain form, '%s: %s'.", twin, key, plain),
-    sprintf(paste0(" The plain form is '%s: %s'. Use it only if you mean ",
-                   "to %s URLs such as '%s'."), key, plain, verb, sample)
+    sprintf(paste0(" The plain form is '%s: %s'. That line does %s URLs ",
+                   "such as '%s', so use it only if you mean that."),
+            key, plain, verb, sample)
   )
   advice[is.na(plain)] <- ""
   sprintf(paste0(
     "'%s' reads like a regular expression. In robots.txt only '*' and a ",
-    "final '$' are special. Readers take '%s' literally. This %s %ss ",
-    "practically nothing. It misses '%s'.%s"
+    "final '$' are special, so crawlers take '%s' literally, and this %s ",
+    "%ss practically nothing. It misses '%s', for example.%s"
   ), query_parameter_cap(value, 60L), piece, key, verb, sample, advice)
 }
