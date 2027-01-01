@@ -71,12 +71,23 @@ test_that("the plain form is there where each part has one reading", {
   expect_regular("/(.*)\\.html", "/x.html")
 })
 
+test_that("one range written once per character gets the row", {
+  hex <- strrep("[a-f0-9]", 8L)
+  expect_regular(paste0("/shop/*-", hex, "-old"), "/shop/x-aaaaaaaa-old")
+  expect_regular(paste0("/*/shop/*-", hex, "-old"), "/x/shop/x-aaaaaaaa-old")
+  expect_regular("/shop/*-[a-f0-9]{8}-old", "/shop/x-aaaaaaaa-old")
+})
+
 test_that("a rule that may be meant as it stands stays silent", {
   rules <- c(
     "/.*", "*/.*", "/*/.*", "/.*/", "/index.*", "/*.*", "/*.", "*.", "/*.pdf$",
     "/a.b", "/?filter[price]=", "/*filter[10-20]", "/*[]=", "/[slug]/",
     "/Foo_(bar)", "/a(b)c|d", "/(", "/[", "/\\", "/\\temp\\.x", "/c++/",
     "/a+b", "/a?b", "/a{b}", "/^a", "/$", "/", "*",
+    # `.*` after a name matches the files that start so, and words with a
+    # hyphen are no range.
+    "/setup.*", "/docs/setup.*", "/page-[in-work]/", "/*[data-name=x]*",
+    "/a/.+", "/a.+b", "/my\\_page",
     # Nothing these steps can build a URL from.
     "/a\\.[^/]+/b"
   )
