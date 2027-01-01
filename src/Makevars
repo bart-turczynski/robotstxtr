@@ -117,5 +117,6 @@ bing_directive_lexer.o: vendor/robotstxtbing/src/directive_lexer.cpp
 bing_policy.o: vendor/robotstxtbing/src/policy.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c vendor/robotstxtbing/src/policy.cpp -o bing_policy.o
 
-bing_version.o: vendor/robotstxtbing/src/version.cpp
+# The version flags above are compiled into this one.
+bing_version.o: vendor/robotstxtbing/src/version.cpp Makevars
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c vendor/robotstxtbing/src/version.cpp -o bing_version.o

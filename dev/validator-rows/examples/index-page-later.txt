@@ -1,0 +1,5 @@
+User-agent: adidxbot
+User-agent: Yandex
+Disallow: /
+AllowAITraining: /index.html
+Allow: /index.html

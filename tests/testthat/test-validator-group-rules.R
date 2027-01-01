@@ -663,7 +663,7 @@ test_that("a file Bing's parser refuses gets no advice to delete a line", {
   row <- vg_case(vg_lines(plain), "user_agent_duplicate_in_group", 2L)
   expect_match(row$message, "the line can be deleted.", fixed = TRUE)
   row <- vg_case(vg_lines(twice), "user_agent_duplicate_in_group", 2L)
-  expect_match(row$message, "check what those two do", fixed = TRUE)
+  expect_match(row$message, "check what Bingbot and AdIdxBot do", fixed = TRUE)
 })
 
 test_that("wildcard inheritance and partial family coverage diagnostics fire", {
@@ -1445,9 +1445,9 @@ test_that("Bing's line kinds tell lines with no colon apart", {
 })
 
 vg_note <- paste(
-  "The package's Bing matcher reads a line of this file as a rule or",
-  "User-agent line for Bingbot and AdIdxBot only, for its field name or",
-  "missing colon, so check what those two do before you change this line."
+  "The package's Bing matcher does not read this file alike for all of",
+  "Bing's crawlers, so check what Bingbot and AdIdxBot do before you change",
+  "this line."
 )
 
 test_that("a repeated name beside a misspelled line gets facts, no advice", {
@@ -2280,4 +2280,33 @@ test_that("the rows on `*` groups speak of the crawlers that follow them", {
                                        reader = "chatgpt")
     expect_identical(chatgpt$results$url_decision, "allow", label = code)
   }
+})
+
+test_that("an escape twin is one to Bing only where its crawlers read both", {
+  row <- function(...) {
+    vg_text(c("User-agent: *", "Disallow: /", ...),
+            "rule_lowercase_escape_twin")
+  }
+  by <- function(...) {
+    robots_evaluate_text_v1(
+      paste(c("User-agent: *", "Disallow: /", ...), collapse = "\n"),
+      "https://example.test/%2B", "bingbot", reader = "bing",
+      url_normalization = "none"
+    )$results$matched_line
+  }
+  same <- "so there this line is the same rule as line 4"
+  apart <- paste(
+    "To Google, this line is the same rule as line 4, but not all of Bing's",
+    "crawlers read both lines as rules of one group."
+  )
+  expect_match(row("Allow: /%2b", "Allow: /%2B"), same, fixed = TRUE)
+  # Google reads `AllowOther` as an Allow, and Bing's matcher does not.
+  for (first in c("AllowAITraining: /%2b", "Allow /a:/%2b", "Allow: /%2b")) {
+    expect_identical(by(first, "AllowOther: /%2B"), 3L)
+    expect_identical(by("AllowOther: /%2B"), 2L)
+    expect_match(row(first, "AllowOther: /%2B"), apart, fixed = TRUE)
+  }
+  # AdIdxBot does not read line 3.
+  expect_match(row("AllowAITraining: /%2b", "Allow: /%2B"), apart,
+               fixed = TRUE)
 })

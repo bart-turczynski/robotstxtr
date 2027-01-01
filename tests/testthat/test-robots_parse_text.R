@@ -204,3 +204,23 @@ test_that("any other reader or text is refused", {
                  class = "robotstxtr_invalid_robots_txt")
   }
 })
+
+test_that("a Crawl-delay below a group that Bingbot ended is in no group", {
+  said <- function(...) {
+    robots_parse_text(paste0(c("User-agent: *", "Disallow: /a", ...),
+                             "\n", collapse = ""), "bing")
+  }
+  ended <- said("User-agent:", "Crawl-delay: 5")$crawl_delays
+  expect_identical(ended$group_id, NA_integer_)
+  expect_false(ended$used_by_reader)
+  ended <- said("User-agent:", "Crawl-delay: 5", "Disallow: /x")
+  expect_identical(ended$crawl_delays$group_id, NA_integer_)
+  expect_identical(ended$rules$group_id, c(1L, NA))
+  # A line between, and the group goes on.
+  open <- said("Crawl-delay: 1", "User-agent:", "Crawl-delay: 5")$crawl_delays
+  expect_identical(open$group_id, c(1L, 1L))
+  expect_true(all(open$used_by_reader))
+  # The next name opens a group of its own.
+  again <- said("User-agent:", "User-agent: x", "Crawl-delay: 5")$crawl_delays
+  expect_identical(again$group_id, 2L)
+})

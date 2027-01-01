@@ -35,8 +35,7 @@ index_allow_candidates <- function(groups) {
   path <- gsub("[*]+", "x", folder, useBytes = TRUE)
   path <- ifelse(startsWith(path, "/"), path, paste0("/", path))
   fits <- grepl(partial_allow_plain, folder, perl = TRUE, useBytes = TRUE) &
-    !grepl("[][?$]|//", folder) & url_safe_path(value, path) &
-    !grepl("[{|}]", page)
+    !grepl("[][?$]|//", folder) & index_allow_page_plain(value, path, page)
   out <- data.frame(at = at, folder = folder, path = path,
                     odd = !grepl("^index[.]html?[*]*[$]?$", page),
                     stringsAsFactors = FALSE)[fits, , drop = FALSE]
@@ -52,6 +51,12 @@ index_allow_candidates <- function(groups) {
   out <- out[index_allow_led(out$path, heads), , drop = FALSE]
   out$key <- match(out$folder, unique(out$folder))
   out
+}
+
+# Whether the `page` of a folder `path`, the end of an Allow's `value`, holds
+# nothing that no URL does.
+index_allow_page_plain <- function(value, path, page) {
+  url_safe_path(value, path) & !grepl("[{|}]", page)
 }
 
 # The folder that Google's matcher tries each of `rules` as, `/d/` for an Allow
@@ -239,10 +244,10 @@ index_allow_limits <- function(budget = NULL) {
 # Puts each folder of `found` (index_allow_candidates()) to the crawlers of its
 # group whose reader is one of `readers`, with the rules `added`, one string for
 # each folder, put in the group: a data frame of `finding`, a row of `found`,
-# `reader`, `allowed` and `line`, that of the rule that decides. `past`, an
-# attribute: the first finding that did not fit `left` (index_allow_limits()),
-# or Inf; those from it on have no rows. With `none`, the crawler has no Allow
-# at all.
+# `reader`, its `reads`, `allowed` and `line`, that of the rule that decides.
+# `past`, an attribute: the first finding that did not fit `left`
+# (index_allow_limits()), or Inf; those from it on have no rows. With `none`,
+# the crawler has no Allow at all.
 index_allow_ask <- function(table, groups, found, readers, left, added = "",
                             none = FALSE) {
   sets <- table$sets[table$sets$reader %in% readers, , drop = FALSE]
@@ -268,7 +273,8 @@ index_allow_ask <- function(table, groups, found, readers, left, added = "",
     past <- finding[[got$n + 1L]]
   }
   out <- data.frame(
-    finding = finding, reader = sets$reader[set], allowed = got$allowed,
+    finding = finding, reader = sets$reader[set], reads = sets$reads[set],
+    allowed = got$allowed,
     line = table$rules$line[got$rule]
   )
   structure(out[finding < past, , drop = FALSE], past = past)
@@ -326,7 +332,9 @@ index_allow_all <- function(asked, which, test, n) {
 # name of the group it is asked for, and would block without any, with `opens`,
 # those of index_allow_labels() that do the same, as text (index_allow_named()).
 # The rule that decides in the whole file is this Allow, or its equal in another
-# group of the same crawler. `past` as in index_allow_ask().
+# group of the same crawler. Bing's crawlers can go by a later Allow of the same
+# folder, as they do not all read the first one: that one gets a row of `found`
+# of its own, for Bing alone. `past` as in index_allow_ask().
 index_allow_opened <- function(table, groups, found, left) {
   n <- nrow(found)
   own <- lapply(c(FALSE, TRUE), function(none) {
@@ -339,10 +347,56 @@ index_allow_opened <- function(table, groups, found, left) {
   folder <- index_allow_folders(rules)[match(own[[1L]]$line, rules$line)]
   by_own <- own[[1L]]$allowed & !own[[2L]]$allowed &
     folder %in% found$folder & folder == found$folder[own[[1L]]$finding]
-  found$opens <- index_allow_named(own[[1L]], by_own, n,
+  asked <- cbind(own[[1L]], by_own)
+  this <- asked$reader != "bing" |
+    index_allow_goes_by(table, rules, asked, found$at[asked$finding])
+  found$opens <- index_allow_named(asked, by_own & this, n,
                                    names(index_allow_labels))
+  found <- rbind(found, index_allow_later(table, rules, found, asked))
+  found <- found[order(found$row, found$at), , drop = FALSE]
   found <- found[grepl("^(google|bing)", found$opens), , drop = FALSE]
   structure(found, past = past)
+}
+
+# Whether the crawler of each row of `asked` goes by the Allow `at`, a row of
+# `rules`: by that line, or by its equal in another group where it reads both.
+index_allow_goes_by <- function(table, rules, asked, at) {
+  by <- match(asked$line, rules$line)
+  same <- by == at
+  other <- which(!same & rules$group[by] != rules$group[at] &
+                   rules$value[by] == rules$value[at])
+  same[other] <- vapply(other, function(k) {
+    rules$line[[at[[k]]]] %in%
+      table$rules$line[table$given[[asked$reads[[k]]]]]
+  }, NA)
+  !is.na(same) & same
+}
+
+# The rows of `found` for the other Allows of its folders and groups that all
+# the crawlers Bing's matcher is asked for go by, from the answers `asked`.
+index_allow_later <- function(table, rules, found, asked) {
+  asked <- asked[asked$reader == "bing", , drop = FALSE]
+  by <- match(asked$line, rules$line)
+  first <- found$at[asked$finding]
+  other <- asked$by_own & by != first & rules$group[by] == rules$group[first]
+  other <- which(!is.na(other) & other)
+  other <- other[!duplicated(asked$finding[other])]
+  later <- found[asked$finding[other], , drop = FALSE]
+  later$at <- by[other]
+  value <- rules$value[later$at]
+  plain <- index_allow_page_plain(
+    value, later$path, substring(value, nchar(later$folder, "bytes") + 1L)
+  )
+  # One Allow for each folder: where two crawlers go by two, neither holds for
+  # both.
+  of <- match(asked$finding, asked$finding[other])
+  held <- which(!is.na(of))
+  asked <- asked[held, , drop = FALSE]
+  asked$finding <- of[held]
+  goes <- index_allow_goes_by(table, rules, asked, later$at[asked$finding])
+  later$opens <- index_allow_named(asked, asked$by_own & goes, nrow(later),
+                                   "bing")
+  later[plain, , drop = FALSE]
 }
 
 # Those of index_allow_opened() that another reader blocks, for all of the names
@@ -402,8 +456,10 @@ index_allow_line <- function(asked, blocks, n) {
 # - The file has 160,000 bytes at most. The rules for a folder take at most
 #   twice the bytes of its Allow, so with all of them added it has some 480,000,
 #   and the smallest size limit of a reader is 500,000.
-index_allow_advisable <- function(folder, size) {
-  size <= 160000 & nchar(folder, "bytes") <= 60L &
+# - `fits`: with two rules for each folder, Bing's matcher still reads the file
+#   (rules_fit_bing_limit()).
+index_allow_advisable <- function(folder, size, fits = TRUE) {
+  fits & size <= 160000 & nchar(folder, "bytes") <= 60L &
     grepl("^/(?!(.*/)?index[.]htm)[A-Za-z0-9_./-]*$", folder, perl = TRUE)
 }
 
@@ -462,7 +518,8 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
     return(NULL)
   }
   found$row <- seq_len(n)
-  found$advise <- index_allow_advisable(found$folder, length(doc$stored_bytes))
+  found$advise <- index_allow_advisable(found$folder, length(doc$stored_bytes),
+                                        rules_fit_bing_limit(doc$views, 2 * n))
   left <- index_allow_limits(budget)
   table <- index_allow_readers(doc, groups, unique(rules$group[found$at]),
                                claude, left$rows)
@@ -478,6 +535,7 @@ index_allow_diagnostics <- function(doc, claude = TRUE, budget = NULL) {
     size <- 2 * size
   }
   kept <- do.call(rbind, kept)
+  kept <- kept[order(rules$line[kept$at]), , drop = FALSE]
   out <- if (nrow(kept) > 0L) index_allow_rows(rules, kept) else
     data.frame(line = integer(), severity = character(), message = character())
   attr(out, "stopped") <- slash_stop(rules, found$at, min(past - 1, n))

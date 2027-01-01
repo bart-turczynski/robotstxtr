@@ -6660,15 +6660,23 @@ bing_star_is_bingbot <- function(agents, bing_crawlers) {
          bing_crawlers$bingbot[agents$line] == "agent")
 }
 
-# The end of a row that says what Google does with a line, in a file holding a
-# line that only Bing's own crawlers read (`bing_crawlers` of
-# validation_groups()), for its misspelled field name or missing colon. What
+# The end of a row that says what Google does with a line, in a file that
+# Bingbot or AdIdxBot reads in its own way (`bing_crawlers` of
+# validation_groups()): a rule or group that other Bing tokens do not have. What
 # such a file does on Bing without the line depends on the lines around it, so
 # the row gives no advice (ROBO-tteivedo).
 bing_names_note <- paste(
-  "The package's Bing matcher reads a line of this file as a rule or",
-  "User-agent line for Bingbot and AdIdxBot only, for its field name or",
-  "missing colon, so check what those two do before you change this line."
+  "The package's Bing matcher does not read this file alike for all of",
+  "Bing's crawlers, so check what Bingbot and AdIdxBot do before you change",
+  "this line."
+)
+
+# The same where the line decides what an empty User-agent line below it does
+# for Bingbot (bing_bare_moves()).
+bing_bare_note <- paste(
+  "For Bingbot, the empty User-agent line below ends this group only if a rule",
+  "with a value stands directly above it, so check what Bingbot does before",
+  "you change this line."
 )
 
 # The same where Bing's parser refuses the file at a limit.
@@ -10950,7 +10958,8 @@ tied_everywhere <- function(groups, views, readings, tied) {
     groups$rules$group[at] < max(groups$agents$group)
   rowSums(!held, na.rm = TRUE) == 0L &
     ifelse(parts, engine_parts_alike(groups, views, line),
-           !engine_joins(groups, views, line))
+           !engine_joins(groups, views, line)) &
+    !bing_bare_moves(views, line)
 }
 
 # Whether each rule of `groups` is its group's only one for Google.
@@ -16435,12 +16444,13 @@ rule_missing_slash_advice <- function(value, written) {
 # The value rows that say which URLs a rule matches, and what an Allow whose
 # path ends in an `index.htm` page adds to them. Google's matcher tries such an
 # Allow again as its folder with a `$` (RobotsMatcher::HandleAllow(),
-# src/robots.cc), whatever follows `index.htm` (#135). "" for another rule, or
-# where the folder holds something no URL does. Bing's own crawlers also try
-# the folder, but the whole rule can be inert there, so this names Google only.
+# src/robots.cc), whatever follows `index.htm` (#135), and so does Bing's for
+# the crawlers `bing` (index_allow_bing()), which is read only where there is
+# such a folder. "" for another rule, or where the folder holds something no URL
+# does.
 rule_index_allow_codes <- c("rule_inner_whitespace", "rule_control_character",
                             "rule_unencoded_character")
-rule_index_allow_note <- function(type, value) {
+rule_index_allow_note <- function(type, value, bing = character()) {
   folder <- sub("[^/]*$", "", value, useBytes = TRUE)
   if (type != "allow" ||
         !startsWith(substring(value, nchar(folder, "bytes") + 1L),
@@ -16449,9 +16459,40 @@ rule_index_allow_note <- function(type, value) {
                useBytes = TRUE)) {
     return("")
   }
-  sprintf(paste0(" Google's matcher also takes an Allow of an 'index.htm' ",
-                 "page as one of its folder, so it still applies to '%s'."),
-          query_parameter_cap(folder, 40L))
+  sprintf(paste0(" %s an Allow of an 'index.htm' page as one of its folder, ",
+                 "so it still applies to '%s'."),
+          if (length(bing) == 0L) "Google's matcher also takes" else {
+            sprintf("Google's matcher and, for %s, the package's %s also take",
+                    joined_and(bing, 0L), "Bing matcher")
+          }, query_parameter_cap(folder, 40L))
+}
+
+# The labels of Bing's crawlers that read the rule on `line` as an Allow and try
+# the folder of its `value`, as Google's parser gives it, too. `held`:
+# index_allow_bing_rules(). A value outside ASCII names none, as Bing's matcher
+# takes a rule with one of its inert characters for no rule.
+index_allow_bing <- function(held, line, value) {
+  folder <- function(x) sub("[^/]*$", "", x, useBytes = TRUE)
+  tries <- vapply(held, function(own) {
+    at <- own$at[[line]]
+    if (is.na(at) || own$type[[at]] != "allow") {
+      return(FALSE)
+    }
+    bytes <- own$value[[at]]
+    !any(bytes == as.raw(0) | bytes >= as.raw(0x80)) &&
+      identical(folder(rawToChar(bytes)), folder(value))
+  }, NA)
+  unname(bing_crawler_labels[names(held)[tries]])
+}
+
+# The rules each of Bing's crawlers obeys in the file of `n` lines that `views`
+# is of: `at`, by line, the one there, and the `type` and `value` of each.
+index_allow_bing_rules <- function(views, n) {
+  lapply(bing_crawler_reads(views), function(own) {
+    at <- match(seq_len(n), own$rules$line)
+    at[!seq_len(n) %in% bing_selected_rule_lines(own)] <- NA
+    list(at = at, type = own$rules$type, value = own$rules$value_raw)
+  })
 }
 
 # What the row of an empty Disallow adds where the file has a Disallow that
@@ -17250,13 +17291,34 @@ rule_lowercase_escape_twins <- function(rules, escapes, raw_lines,
   twin
 }
 
+# By line, whether Bing's matcher reads the line and its `twin`
+# (rule_lowercase_escape_twins()) as rules of one group, or neither as a rule,
+# for each of `readers` (`views`). TRUE where there is no twin.
+rule_escape_twin_on_bing <- function(twin, views, readers) {
+  out <- rep(TRUE, length(twin))
+  lines <- which(!is.na(twin))
+  for (reader in if (length(lines) > 0L) readers) {
+    held <- views(reader)$native$rules
+    # 0 for a line that is no rule to it, and -1 for one in no group.
+    group <- function(at) {
+      id <- held$group_id[match(at, held$line)]
+      id[is.na(id)] <- -1L
+      id[!at %in% held$line] <- 0L
+      id
+    }
+    out[lines] <- out[lines] & group(lines) == group(twin[lines])
+  }
+  out
+}
+
 # The info row of a lower-case-escape line whose upper-case twin is `twin`
 # (ROBO-nvzzjubl): Google and Bing upper-case the escape, so the line repeats
 # the twin there and a URL written with the escape matches neither; the
 # package's Yandex matcher compares the pattern as written but upper-cases
 # the URL's escapes, so there the line matches no URL (robotstxtyandex 0.3.0,
-# Y7; ROBO-kormmfyg).
-rule_lowercase_escape_twin_message <- function(escapes, twin) {
+# Y7; ROBO-kormmfyg). Without `bing` (rule_escape_twin_on_bing()), only Google
+# is said to have one rule in both lines.
+rule_lowercase_escape_twin_message <- function(escapes, twin, bing = TRUE) {
   cap <- 10L
   k <- length(escapes)
   listed <- toString(sprintf("'%s'", escapes[seq_len(min(k, cap))]))
@@ -17264,6 +17326,20 @@ rule_lowercase_escape_twin_message <- function(escapes, twin) {
     listed <- sprintf("%s, and %d more", listed, k - cap)
   }
   one <- k == 1L
+  if (!bing) {
+    return(sprintf(
+      paste0(
+        "Line %d has this rule with the %s in upper case. Google and Bing ",
+        "upper-case the %s %s in a pattern, so a URL written with %s matches ",
+        "neither line. To Google, this line is the same rule as line %d, but ",
+        "not all of Bing's crawlers read both lines as rules of one group. ",
+        "The package's Yandex matcher compares the pattern as written but ",
+        "upper-cases the escapes in the URL, so there this line matches no URL."
+      ),
+      twin, if (one) "escape" else "escapes", if (one) "escape" else "escapes",
+      listed, if (one) listed else "these lower-case escapes", twin
+    ))
+  }
   sprintf(
     paste0(
       "Line %d has this rule with the %s in upper case. Google and Bing ",
@@ -18423,7 +18499,7 @@ prefix_rule_unmet_effect <- function(live, crawlers, allow, allows, note,
     severity = "warning",
     names = crawlers,
     allow = min(allow),
-    note = if (!live) note,
+    note = note,
     obeyed = if (!live) obeyed(),
     more = any(allows > 1L) || length(unique(allow)) > 1L
   )
@@ -18453,16 +18529,22 @@ prefix_rules_alone <- function(groups, n, bing) {
 
 # A function giving the `note` of prefix_rule_effects() for the prefix key on
 # line `at` of `keys`, which some crawler has no identical Allow for (`live`)
-# or none. `joining` is a default, so it is read once, for the first line that
-# needs it.
+# or none. A `live` one has advice whatever its note, which it gets only
+# directly above an empty User-agent line that the advice can change
+# (`above`). `joining` and `above` are defaults, so each is read once, for the
+# first line that needs it.
 prefix_rule_noter <- function(groups, views, keys,
                               joining = prefix_rules_joining(groups, views,
-                                                             keys)) {
+                                                             keys),
+                              above = bing_bare_above(views("bingbot")$bare)) {
   function(at, live) {
+    if (live) {
+      return(if (at %in% above) bing_bare_note)
+    }
     bing_change_note(groups, if (!is.null(groups$bing_crawlers)) {
       bing_names_note
-    } else if (!live && at %in% joining) {
-      engine_groups_note
+    } else if (at %in% joining) {
+      if (at %in% above) bing_bare_note else engine_groups_note
     })
   }
 }
@@ -18534,7 +18616,7 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
     live = paste("Google now blocks", blocks)
   )
   advice <- if (effect$code == "accepted_directive_prefix_live") {
-    prefix_rule_live_advice(value, shown)
+    c(prefix_rule_live_advice(value, shown), effect$note)
   } else if (is.null(effect$note)) {
     paste("Delete the line. If that leaves its group with no rule, write an",
           "empty `Allow:` there, which keeps the next User-agent line out of",

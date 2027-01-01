@@ -105,7 +105,7 @@ blocks <- function(r, line = NULL) r$d %in% "disallow" && (is.null(line) || r$l 
 allows <- function(r, line = NULL) r$d %in% "allow" && (is.null(line) || r$l %in% line)
 # "Line L blocks (allows) the path": the crawler gets that result, and by L once the other rules of its type are out. Two
 # matchers can name different lines as the one that decides (#120). An empty Disallow can count as an Allow.
-is_allow <- function(x) grepl("^Allow", x) | grepl("^Dis[a-z]*:? *([#\001].*)?$", x)
+is_allow <- function(x) grepl("^Allow", x <- late_colon(x)) | grepl("^Dis[a-z]*:? *([#\001].*)?$", x)
 by_line <- function(file, path, who, L, extra = NULL) {
   x <- if (is.null(extra)) file$x else with_line(file, extra[[1]], extra[[2]]); at <- if (!is.null(extra) && L > extra[[1]]) L + 1L else L
   same <- grepl("^(Allow|Dis)", x) & is_allow(x) == is_allow(x[at]); same[at] <- FALSE; y <- x; y[same] <- unmatched(y[same])
@@ -208,10 +208,12 @@ inert <- function(file, m, code, at) {
 # --- What a crawler obeys ----------------------------------------------------
 # Every rule line is given a path of its own, so that each decides one: what a rule says does not change whose it is.
 gets <- function(file, who) {
-  L <- which(grepl("^(Allow(AITraining)?|Disall?ow(ed)?)( |:)", file$x)); y <- file$x; y[L] <- sprintf("%s /line%d/", sub("^([A-Za-z]+:?).*$", "\\1", y[L]), L)
+  L <- which(grepl("^(Allow(AITraining)?|Disall?ow(ed)?)( |:)", file$x)); y <- file$x; y[L] <- sprintf("%s %s/line%d/", sub("^([A-Za-z]+:?).*$", "\\1", y[L]), ifelse(grepl("^[A-Za-z]+ +[*][^:]*$", y[L]), "*", ""), L)
   # `DisallowAITraining` has other readers than `AllowAITraining`, which stays.
   y[L] <- sub("^Allow(?!AI)", "Disallow", y[L], perl = TRUE)
-  L[vapply(L, function(k) ask(y, sprintf("/line%d/x", k), who)$l %in% k, NA)]
+  # An empty rule stays one but while it is asked about: a bare `User-agent:` ends a group only below a rule with a value.
+  E <- L[grepl("^[A-Za-z]+:? *(#.*)?$", late_colon(file$x[L]))]; full <- y; y[E] <- file$x[E]
+  L[vapply(L, function(k) { one <- y; one[k] <- full[k]; ask(one, sprintf("/line%d/x", k), who)$l %in% k }, NA)]
 }
 standard <- function(file) which(grepl("^(Allow|Disallow):( |$)", file$x) & !file$nul)
 obeys_only <- function(file, name, who, S = standard(file)) { own <- unique(file$group[file$ua & key_of(file$name) == key_of(name)])
@@ -263,6 +265,25 @@ follow_it <- function(file, m, code, at) if (!grepl("The crawlers this group nam
   finding(file, code, m, setdiff(names_at(file, at), "*"), function(who) list("obeys only its groups" = obeys_only(file, who$name, who),
     # Said only where the crawler is left out: a misspelled rule of the groups that it does not get is a reason too.
     "and their misspelled rules" = if (is_left(who, left_out(m))) obeys_only(file, who$name, who, which(file$is_rule & !file$nul))))
+# An Allow of an index page: whom it lets into the folder, by that line, and whom the row says is kept out. A row names a
+# matcher for all of the group's crawlers it speaks for.
+opens_folder <- function(file, m, code, at) {
+  reader <- c("Google's matcher" = "google", "Bing matcher" = "bing", "Claude-User" = "claude", "ChatGPT-User" = "chatgpt", "RFC 9309" = "rfc9309", Yandex = "yandex")
+  of <- function(text) unname(reader[vapply(names(reader), grepl, NA, text, fixed = TRUE)])
+  h <- found(m, "^For (.*?), (?:this|these) Allows? also opens? .*?[.] (.*?) keeps? (?:it|them|such a folder) blocked")[[1]]
+  each <- found(m, "line (\\d+) opens '([^']*)'"); if (!length(each)) each <- lapply(found(m, "also opens (?:its folder|folders such as) '([^']*)'"), function(z) c(at, z))
+  own <- list(claude = "claude-user", chatgpt = "chatgpt-user", yandex = "YandexBot")
+  unlist(lapply(each, function(z) { L <- as.integer(z[1]); names <- names_at(file, L); out <- list()
+    one <- function(what, ok, who) out[[length(out) + 1L]] <<- list(what = paste(code, who$reader, what), ok = isTRUE(ok), who = paste(who$label, who$token), message = m, more = z[2], code = code)
+    # A crawler counts where its own matcher gives it a rule of the group.
+    asked <- Filter(function(who) who$reader %in% c("google", "bing", "yandex") && any(file$group[gets(file, who)] %in% file$group[L]), crawlers(file, names))
+    for (r in of(h[1])) for (who in if (r %in% c("claude", "chatgpt")) list(list(label = r, token = own[[r]], reader = r)) else Filter(function(who) who$reader == r, asked)) {
+      by <- ask(file$x, z[2], who); one("opens the folder", allows(by), who)
+      # A crawler named in two groups can go by an equal Allow of the other one.
+      if (r == "bing") one("by that line", by$l %in% L || !identical(file$group[by$l], file$group[L]), who) }
+    for (r in setdiff(of(h[2]), "rfc9309")) for (who in if (r == "claude") list(list(label = r, token = own[[r]], reader = r)) else Filter(function(who) who$reader == r && who$token != "nobodysbot", asked)) one("keeps it blocked", blocks(ask(file$x, z[2], who)), who)
+    out }), recursive = FALSE)
+}
 # --- Single crawlers ----------------------------------------------------------
 # What a row says of Claude-User and a URL that ends in `/`.
 claude_slash <- function(file, m, code) {
@@ -283,7 +304,7 @@ statements <- function(file, code, at, m) switch(code,
   allow_end_anchor_query = shut_out(file, m, code), allow_reopens_through_query = reopen(file, m, code), rule_slash_split = c(split_rows(file, m, code, at), claude_slash(file, m, code)), rule_prefix_sibling = prefix(file, m, code),
   rule_slash_pair = slash_pair(file, m, code, at), rule_query_parameter_position = position(file, m, code, at),
   duplicate_rule = , disallow_tied_by_allow = inert(file, m, code, at), user_agent_repeated_group = repeated(file, m, code, at),
-  allow_all_disallow = follow_it(file, m, code, at),
+  allow_all_disallow = follow_it(file, m, code, at), allow_index_opens_folder = opens_folder(file, m, code, at),
   allow_reopens_wildcard_disallow = , wildcard_rules_not_inherited = , wildcard_disallows_not_inherited = wildcard(file, m, code, at), list())
 # --- Rows that should be there -----------------------------------------------
 # A finding that Google's matcher makes of every name of a group (the validator looks for findings on its reading) and that

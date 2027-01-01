@@ -309,7 +309,8 @@ report_bing_unicode <- function(doc, log) {
     }
     found <- if (is.null(inert)) {
       c(code = "bing_rule_raw_non_ascii",
-        bing_raw_rule_diagnostic(raw, whose[[k]], readers, twins[[line]]))
+        bing_raw_rule_diagnostic(raw, whose[[k]], readers,
+                                 bing_twin_for_all(twins, readers, line)))
     } else {
       c(code = "bing_rule_inert_unicode", inert, added = 0)
     }
@@ -562,6 +563,10 @@ validation_loop <- function(doc, known, log, robots_url) {
   })
   later("own_notes", own_group_notes(doc))
   later("yandex_empty", yandex_empty_wins_note(groups$rules))
+  later("twin_on_bing", rule_escape_twin_on_bing(
+    known$escape_twin, doc$views, c("bing", names(groups$bing_crawlers))
+  ))
+  later("bing_rules", index_allow_bing_rules(doc$views, length(doc$raw_lines)))
   later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
   later("spelling", spelling_readings(doc))
   later("rsl", validation_rsl_rows(doc))
@@ -994,9 +999,15 @@ report_rule_value <- function(loop, at) {
   percent <- rule_invalid_percent_escape_diagnostic(written, nul_cut)
   if (!is.null(percent)) {
     add(percent$code, paste0(percent$message,
-                             rule_index_allow_note(at$type, at$value)))
+                             index_allow_note_at(loop, at)))
   }
   report_lowercase_escapes(loop, at)
+}
+
+# rule_index_allow_note() of the rule `at`.
+index_allow_note_at <- function(loop, at) {
+  rule_index_allow_note(at$type, at$value,
+                        index_allow_bing(loop$bing_rules, at$line, at$value))
 }
 
 # The findings of directive_value_diagnostics(). A value finding is a warning
@@ -1022,7 +1033,7 @@ report_value_findings <- function(loop, at, findings, full_url = NULL,
       }
     }
     if (found$code %in% rule_index_allow_codes) {
-      message <- paste0(message, rule_index_allow_note(at$type, at$value))
+      message <- paste0(message, index_allow_note_at(loop, at))
     }
     severity <- if (is.null(found$severity)) "warning" else found$severity
     loop$log$add(at$line, severity, found$code, at$type, message)
@@ -1044,7 +1055,8 @@ report_lowercase_escapes <- function(loop, at) {
   if (!is.na(twin)) {
     loop$log$add(
       at$line, "info", "rule_lowercase_escape_twin", at$type,
-      rule_lowercase_escape_twin_message(escapes, twin)
+      rule_lowercase_escape_twin_message(escapes, twin,
+                                         loop$twin_on_bing[[at$line]])
     )
   } else if (!identical(known$prefix_effects[[at$line]]$code,
                         "accepted_directive_prefix_redundant")) {
@@ -1065,7 +1077,7 @@ report_rule_characters <- function(loop, at) {
   if (!is.null(trailing)) {
     loop$log$add(at$line, "warning", trailing$code, at$type,
                  paste0(trailing$message,
-                        rule_index_allow_note(at$type, at$value)))
+                        index_allow_note_at(loop, at)))
   }
   for (found in rule_unicode_advisories(raw_value, trailing$from)) {
     loop$advisory_count <- loop$advisory_count + 1L

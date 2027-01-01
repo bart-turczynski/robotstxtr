@@ -49,6 +49,18 @@ lines_fit_size_limits <- function(size, lines,
   size + 2 + sum(as.numeric(bytes) + 2) <= limit
 }
 
+# The Allow and Disallow lines past which Bing's matcher refuses a file.
+bing_rule_limit <- 16384L
+
+# Whether the file still fits that limit with `n` more such lines. A line that
+# one of Bing's crawlers reads as a rule counts for all of them.
+rules_fit_bing_limit <- function(views, n) {
+  lines <- lapply(c("bing", names(bing_crawler_labels)), function(reader) {
+    views(reader)$native$rules$line
+  })
+  length(unique(unlist(lines))) + n <= bing_rule_limit
+}
+
 # The bytes a line takes that repeats each of `rules`, for
 # lines_fit_size_limits(): copied whole, by `line_bytes`, the length of each
 # line of the file, or written as the messages show it, whichever is longer.

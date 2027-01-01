@@ -90,5 +90,5 @@ bing_directive_lexer.o: vendor/robotstxtbing/src/directive_lexer.cpp
 bing_policy.o: vendor/robotstxtbing/src/policy.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
 
-bing_version.o: vendor/robotstxtbing/src/version.cpp
+bing_version.o: vendor/robotstxtbing/src/version.cpp Makevars.win
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@

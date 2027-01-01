@@ -112,6 +112,36 @@ test_that("the row is about the Allow that decides in the whole file", {
   expect_identical(ix_rows(txt)$line, 4L)
 })
 
+test_that("each reader is named on the Allow that it goes by", {
+  bing_line <- function(txt, token) {
+    robots_evaluate_text_v1(txt, "https://example.test/", token,
+                            reader = "bing")$results$matched_line
+  }
+  # AdIdxBot does not read AllowAITraining.
+  rules <- c("Disallow: /", "AllowAITraining: /index.html",
+             "Allow: /index.html")
+  txt <- ix_body("User-agent: adidxbot", "User-agent: Yandex", rules)
+  row <- ix_rows(txt)
+  expect_identical(bing_line(txt, "adidxbot"), 5L)
+  expect_identical(row$line, 5L)
+  expect_match(row$message, "^For the package's Bing matcher, this Allow")
+  txt <- ix_body("User-agent: bingbot", "User-agent: Yandex", rules)
+  expect_identical(bing_line(txt, "bingbot"), 4L)
+  expect_identical(ix_rows(txt)$line, 4L)
+  # No Allow opens the folder for both of Bing's crawlers.
+  expect_identical(nrow(ix_rows(ix_body(
+    "User-agent: bingbot", "User-agent: adidxbot", "User-agent: Yandex", rules
+  ))), 0L)
+  # Bing's matcher takes a rule with this character for none.
+  txt <- ix_body("User-agent: *", "Disallow: /", "Allow: /index.html\u00e9",
+                 "Allow: /index.html")
+  row <- ix_rows(txt)
+  expect_identical(bing_line(txt, "bingbot"), 4L)
+  expect_identical(row$line, 3:4)
+  expect_match(row$message[[1L]], "^For Google's matcher and Claude-User, this")
+  expect_match(row$message[[2L]], "^For the package's Bing matcher, this")
+})
+
 test_that("a folder of any length can be asked about", {
   row <- ix_rows(ix_body("User-agent: *", "Disallow: /", sprintf(
     "Allow: /%s/index.html", strrep("a", 10002L)
@@ -290,6 +320,21 @@ ix_sized <- function(size, lines) {
   paste0(ix_body(paste0("#", strrep("x", pad - 2L))), body)
 }
 
+test_that("no advice takes the file past the rules Bing's matcher reads", {
+  body <- function(n) {
+    ix_body("User-agent: *", "Disallow: /", "Allow: /index.html",
+            "User-agent: Other", rep("Allow:/a", n), "AllowAITraining: /a")
+  }
+  at_limit <- body(bing_rule_limit - 3L)
+  expect_identical(ix_answers(at_limit, "/", readers = "bing"),
+                   c(bing = "allow"))
+  added <- sub("html\n", "html\nAllow: /$\n", at_limit, fixed = TRUE)
+  expect_true(is.na(ix_answers(added, "/", readers = "bing")))
+  expect_no_match(ix_rows(at_limit)$message, "add `", fixed = TRUE)
+  expect_match(ix_rows(body(bing_rule_limit - 5L))$message, "add `Allow: /$`",
+               fixed = TRUE)
+})
+
 test_that("a file of 160,000 bytes gets advice", {
   lines <- c("User-agent: *", "Disallow: /", "Allow: /d/index.html")
   txt <- ix_sized(160000L, lines)
@@ -355,4 +400,27 @@ test_that("canonical message: allow_index_opens_folder", {
   rows <- ix_rows(ix_body("User-agent: *", "Disallow: /",
                           "Allow: /d/index.html.bak"))
   expect_snapshot(rows$message)
+})
+
+test_that("a row about a path no URL has names the folder Bing tries too", {
+  note <- function(...) {
+    d <- robots_validate_text(ix_body(...))$diagnostics
+    d$message[d$code == "rule_inner_whitespace"]
+  }
+  google <- "Google's matcher also takes an Allow of an 'index.htm' page"
+  txt <- c("User-agent: *", "Disallow: /", "Allow: /index.htm abc")
+  expect_identical(ix_answers(ix_body(txt), "/", readers = "bing"),
+                   c(bing = "allow"))
+  expect_match(note(txt), paste(
+    "Google's matcher and, for Bingbot, the package's Bing matcher also take",
+    "an Allow of an 'index.htm' page as one of its folder, so it still applies",
+    "to '/'."
+  ), fixed = TRUE)
+  # Bingbot has a group of its own, or does not read the line as a rule.
+  expect_match(note(txt, "User-agent: bingbot", "Disallow: /x"), google,
+               fixed = TRUE)
+  txt[[3L]] <- "AllowOther: /index.htm abc"
+  expect_identical(ix_answers(ix_body(txt), "/", readers = "bing"),
+                   c(bing = "disallow"))
+  expect_match(note(txt), google, fixed = TRUE)
 })

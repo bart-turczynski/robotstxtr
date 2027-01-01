@@ -530,3 +530,69 @@ test_that("each rule's escaped form is worked out once, not once per rule", {
   # Two crawlers read the file, Bingbot and AdIdxBot.
   expect_identical(c(work(20L), work(40L)), c(40L, 80L))
 })
+
+test_that("a twin counts only where every crawler of the row reads it", {
+  message_of <- function(text) {
+    bing_raw_rows(robots_validate_text(text))$message[[1L]]
+  }
+  decides <- function(text, token) {
+    robots_evaluate_text_v1(text, "https://example.test/%D1%8F", token,
+                            reader = "bing")$results$matched_line
+  }
+  add <- "Add the escaped form as a second rule (%D1%8F for U+044F)"
+  keep <- "The group also holds the escaped form (%D1%8F for U+044F)"
+  # Bingbot's `*` group ends at the bare User-agent line.
+  ended <- "User-agent: *\nDisallow: /\nAllow: /я\nUser-agent:\n%s: /%%D1%%8F\n"
+  ended <- sprintf(ended, "Allow")
+  expect_identical(decides(ended, "bingbot"), 2L)
+  expect_match(message_of(ended), add, fixed = TRUE)
+  # Only Bingbot reads AllowAITraining as an Allow.
+  named <- function(...) {
+    paste0(paste0("User-agent: ", c(...), "\n", collapse = ""),
+           "Disallow: /\nAllow: /я\nAllowAITraining: /%D1%8F\n")
+  }
+  expect_identical(decides(named("adidxbot"), "adidxbot"), 2L)
+  expect_match(message_of(named("adidxbot")), add, fixed = TRUE)
+  expect_match(message_of(named("bingbot", "adidxbot")), add, fixed = TRUE)
+  expect_identical(decides(named("bingbot"), "bingbot"), 4L)
+  expect_match(message_of(named("bingbot")), keep, fixed = TRUE)
+})
+
+test_that("the rows show a name with the space it needs", {
+  decides <- function(name) {
+    robots_evaluate_text_v1(
+      paste0("User-agent: *\n", name, ":/я\n"), "https://example.test/я",
+      "bingbot", reader = "bing"
+    )$results$url_decision
+  }
+  expect_identical(decides("Disallow some"), "disallow")
+  expect_identical(decides("Disallowsome"), "allow")
+  raw <- bing_raw_rows(robots_validate_text(
+    "User-agent: *\n Disallow some : /я\n"
+  ))
+  expect_match(raw$message, "it reads `Disallow some` as `Disallow`",
+               fixed = TRUE)
+  inert <- bing_unicode_rows(robots_validate_text(
+    "User-agent: *\nDisallow some:/é\n"
+  ))
+  expect_match(inert$message, "it reads `Disallow some` as `Disallow`",
+               fixed = TRUE)
+})
+
+test_that("an Allow of an index page is said to open its folder too", {
+  body <- "User-agent: *\nDisallow: /\nAllow: /d/index.htm%s\n"
+  for (page in c("я", "%D1%8F")) {
+    expect_identical(robots_evaluate_text_v1(
+      sprintf(body, page), "https://example.test/d/", "bingbot",
+      reader = "bing"
+    )$results$url_decision, "allow")
+  }
+  said <- "it also applies to the folder '/d/', and so would its escaped form"
+  expect_match(bing_raw_rows(robots_validate_text(sprintf(body, "я")))$message,
+               said, fixed = TRUE)
+  other <- bing_raw_rows(robots_validate_text(
+    "User-agent: *\nDisallow: /d/index.htmя\nAllow: /d/я\n"
+  ))
+  expect_identical(nrow(other), 2L)
+  expect_no_match(other$message, "also applies to the folder", fixed = TRUE)
+})
