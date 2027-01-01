@@ -533,3 +533,14 @@ test_that("no row says all is well beside a tie among the site's own rules", {
     expect_match(rows$message[[1L]], calm, fixed = TRUE)
   }
 })
+
+test_that("the text's row stays beside a line that lists crawlers", {
+  # Googlebot in the list takes the sentence on Google-Extended out of the row.
+  for (names in c("Googlebot, CCBot", "GPTBot, CCBot", "FooBot, Googlebot")) {
+    lines <- c(cf_block, "", paste("User-agent:", names), "Disallow: /")
+    row <- cf_rows(lines, "cloudflare_managed_text")
+    expect_identical(row$line, 1L, info = names)
+    expect_match(row$message, content_signal_note, fixed = TRUE)
+    expect_false("content_signal_directive" %in% cf_rows(lines)$code)
+  }
+})
