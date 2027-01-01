@@ -55,14 +55,15 @@ regex_rule_diagnostics <- function(groups, nul_cut = integer()) {
 # brackets and choices. Require a folder name before /.* and a boundary
 # after it, so /.*, /*/.*, /index.* and /images/.*.jpg stay quiet.
 # Drop long lines before matching. The folder scan starts only at the
-# beginning and stops at the first wildcard.
+# beginning and stops at the first wildcard. No URL is built for a group
+# that starts with (?, such as a lookahead.
 regex_rule_shapes <- function(value) {
   out <- rep(NA_character_, length(value))
   read <- which(nchar(value, "bytes") <= 500L)
   short <- value[read]
   read <- read[grepl("[.][*]|[\\[(]", short, useBytes = TRUE) &
                  grepl("^[/*][!-~]*$", short, useBytes = TRUE) &
-                 !grepl("\\\\[A-Za-z]|\\\\\\\\|[)][*]", short,
+                 !grepl("\\\\[A-Za-z]|\\\\\\\\|[)][*]|[(][?]", short,
                         useBytes = TRUE)]
   path <- sub("[?=].*$", "?", value[read], useBytes = TRUE)
   range <- "(0-9|1-9|a-z|A-Z|a-f|A-F)"

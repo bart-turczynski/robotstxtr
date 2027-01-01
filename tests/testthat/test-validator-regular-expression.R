@@ -89,7 +89,7 @@ test_that("a rule that may be meant as it stands stays silent", {
     "/setup.*", "/docs/setup.*", "/page-[in-work]/", "/*[data-name=x]*",
     "/a/.+", "/a.+b", "/my\\_page",
     # Nothing these steps can build a URL from.
-    "/a\\.[^/]+/b"
+    "/a\\.[^/]+/b", "/a.*\\.(?!png|svg).+$", "/a\\.(?:b|c)$"
   )
   rows <- re_rows(paste("Disallow:", rules), paste("Allow:", rules))
   expect_identical(rows$message, character())
