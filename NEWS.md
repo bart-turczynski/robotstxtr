@@ -106,6 +106,8 @@
 
 * Both readers also rebuild a URL's query as the agents do. `Disallow: /q?x=1` stops neither at `/q?x=1&a=1`. Where the result is not known, `url_preprocessing_note` calls the answer approximate (#251).
 
+* `reader = "gemini"` reads `%61` in a URL as `a` and `%2c` as `%2C`, as Gemini was seen to. So `Disallow: /page` stops `/p%61ge` (#273).
+
 * `vignette("introduction")` shows how Claude-User and ChatGPT-User change a URL before they check robots.txt (#256).
 
 * `catch_all = TRUE` in the v1 functions asks what a crawler may do when no group names it (#50).

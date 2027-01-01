@@ -10,10 +10,18 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
-# 2027-01-01.3: robotstxtbing 0.6.0 (profiles bingbot-2027-01-01.1 and
-# adidxbot-2027-01-01.1, #203). The bing matcher and profile revisions moved,
-# no policy revision did. Both facades publish the profile revision, so both
-# moved.
+# 2027-01-01.3: the `gemini` reader writes an escaped letter, digit, `-`, `_` or
+# `~` in a URL as the plain character and the hex digits of every other escape
+# in upper case before it compares, as Gemini was seen to (#273,
+# design/reserved-escapes.md), so decisions move on a URL with such an escape.
+# One name is new in `url_steps`: `decode_query_unreserved`, which no other
+# reader has. `readers$behaviors` gains its row, `decode_path_unreserved` and
+# `dot_escapes` for `gemini`, whose `uppercase_escapes` is modeled now. No
+# column is new and no other reader changed.
+# And robotstxtbing 0.6.0 (profiles bingbot-2027-01-01.1 and
+# adidxbot-2027-01-01.1, #203): the bing matcher and profile revisions moved, no
+# policy revision did. Both facades publish the steps and the profile revision,
+# so both moved.
 #
 # 2027-01-01.2: the `chatgpt` and `claude` readers change a URL as their agents
 # were seen to (#246, #251, design/reserved-escapes.md), so decisions move on a
@@ -656,14 +664,15 @@ google_crawler_profiles_v1 <- function(product_tokens, layered) {
 # the API surfaces named in `surface`, and for the measured token only, not
 # ChatGPT Chat or claude.ai. The third, `gemini` (ROBO-vawdllds), is
 # Gemini's user fetcher, GoogleAgent-URLContext, whose group binding was
-# measured (rendering/google.md) and nothing else: it has no URL steps and
-# reads Google's window, both unmeasured. Any token passing the RFC 9309
-# identifier screen may be read under any reader; reader_group_selection_v1()
-# gives the group each (reader, token) pair selects, with its tier and
-# source. The agents are not added to google_crawler_tokens_v1(): that table
-# is read from Google's documentation, and ChatGPT-User's own group never
-# binds it, which no parent fallback expresses. Claude-User is the Claude
-# API's user-initiated fetcher, not the ClaudeBot crawler.
+# measured (rendering/google.md), and its reading of a URL's escapes (#273);
+# it reads Google's window, its own being unmeasured. Any token passing the
+# RFC 9309 identifier screen may be read under any reader;
+# reader_group_selection_v1() gives the group each (reader, token) pair
+# selects, with its tier and source. The agents are not added to
+# google_crawler_tokens_v1(): that table is read from Google's documentation,
+# and ChatGPT-User's own group never binds it, which no parent fallback
+# expresses. Claude-User is the Claude API's user-initiated fetcher, not the
+# ClaudeBot crawler.
 
 # The readers, in the order of design/reader-token-model.md section 1.
 engine_readers_ids_v1 <- function() {
@@ -685,8 +694,7 @@ agent_preset_measured_token_v1 <- function(reader) {
 
 # One row per reader, as the contract publishes it (`readers$readers`).
 # `url_steps` lists agent_preset_url_steps_v1() in the order they run, NA
-# where `url_normalization` applies, and "" for gemini, which has none (the
-# URL as given). `body_limit_bytes` is the size cell:
+# where `url_normalization` applies. `body_limit_bytes` is the size cell:
 # Google's and Yandex's 512,000 bytes; Bing's, observed and not documented
 # (bing_body_limit_v1()); ChatGPT's and Gemini's own caps are
 # unmeasured, so they read Google's window, labeled as Google's; Claude's is
@@ -743,9 +751,7 @@ engine_reader_table_build_v1 <- function() {
 }
 
 # The URL steps each agent reader applies, in the order
-# agent_matcher_url_v1() runs them (R/url-preprocessing-v1.R). Gemini's URL
-# handling is unmeasured, so it has none: the URL as given, and the note
-# names the inputs a step could have changed (agent_unmeasured_v1()).
+# agent_matcher_url_v1() runs them (R/url-preprocessing-v1.R).
 agent_preset_url_steps_v1 <- function(preset) {
   switch(
     preset,
@@ -765,7 +771,11 @@ agent_preset_url_steps_v1 <- function(preset) {
       "encode_query_slash",
       "rebuild_query_claude"
     ),
-    gemini = character()
+    gemini = c(
+      "uppercase_escapes",
+      "decode_path_unreserved",
+      "decode_query_unreserved"
+    )
   )
 }
 
@@ -1065,7 +1075,7 @@ reader_group_selection_v1 <- function(reader, tokens, ruleset, backend,
     flag[, "N1"] <- identical(reader, "chatgpt") & is_token("chatgpt-user")
     flag[, "N2"] <- identical(reader, "claude") & is_token("claudebot")
     # N5 says the URL steps and status and size cells were measured on the
-    # reader's token. Under gemini only the group binding was, so it would
+    # reader's token. Under gemini no status or size cell was, so it would
     # be false there (design/reader-token-model.md section 4.3).
     flag[, "N5"] <- valid & !identical(reader, "gemini") &
       !is_token(ascii_lower(agent_preset_measured_token_v1(reader)))
@@ -1332,6 +1342,7 @@ agent_preset_behaviors_build_v1 <- function() {
   google <- "agent-view-research:rendering/google.md"
   escapes <- "design/reserved-escapes.md#what-claude-user-and-chatgpt-user-do"
   both_dates <- "2026-12-31 and 2027-01-01"
+  gemini_url <- "design/reserved-escapes.md#what-gemini-does"
   encoding <- ports
   dots <- ports
   row <- function(preset, behavior, modeled, tier, source, measured, note) {
@@ -1449,24 +1460,16 @@ agent_preset_behaviors_build_v1 <- function() {
                      ", but for one in a query that is rebuilt,"
                    }
                  ))),
-      # Gemini has no uppercase step, so its encoded `/` is left whole.
       unmeasured(
         preset, "encoded_slash_in_path",
-        if (identical(preset, "gemini")) "none" else escapes,
-        if (identical(preset, "gemini")) {
-          as_given(paste(
-            "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
-            "`..%2f`)"
-          ))
-        } else {
-          paste(
-            "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
-            "`..%2f`) is not decoded; only its hex digits are uppercased. A",
-            "`%2F` was requested as written; the robots.txt check and the dot",
-            "forms were not asked"
-          )
-        },
-        if (identical(preset, "gemini")) NA_character_ else "2026-12-31"
+        if (identical(preset, "gemini")) gemini_url else escapes,
+        paste(
+          "an encoded `/` in the path (`%2f`, also in `%2e%2e%2f` and",
+          "`..%2f`) is not decoded; only its hex digits are uppercased. A",
+          "`%2F` was requested as written; the robots.txt check and the dot",
+          "forms were not asked"
+        ),
+        if (identical(preset, "gemini")) "2027-01-01" else "2026-12-31"
       ),
       if (identical(preset, "gemini")) {
         unmeasured(preset, "dot_segments", "none",
@@ -1520,12 +1523,13 @@ agent_preset_behaviors_build_v1 <- function() {
             } else {
               "`%FF` was requested as `%EF%BF%BD`"
             }
-          )),
-          unmeasured(preset, "dot_escapes", "none", paste(
-            "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded"
           ))
         )
       },
+      unmeasured(preset, "dot_escapes", "none", paste0(
+        "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded",
+        if (identical(preset, "gemini")) ", and none in a query is"
+      )),
       unmeasured(preset, "userinfo", "none", as_given("userinfo in the URL")),
       if (identical(preset, "gemini")) {
         unmeasured(preset, "status_policy", "none", paste(
@@ -1848,8 +1852,8 @@ agent_preset_behaviors_build_v1 <- function() {
     # rendering/google.md, "Which robots.txt group binds Gemini's fetcher"
     # (agent-view-research, merge 5792270, and a649b10 for the repeat of
     # 2026-12-10); robots-bindings/bindings.tsv holds the same cells by
-    # surface, with the first and last date of each. Only the group binding
-    # was measured.
+    # surface, with the first and last date of each. The URL steps are of
+    # 2027-01-01 (#273).
     row(
       "gemini", "group_binding", TRUE, "inferred", google,
       "2026-11-20 and 2026-12-08 to 2026-12-10",
@@ -1874,8 +1878,9 @@ agent_preset_behaviors_build_v1 <- function() {
     unmeasured(
       "gemini", "matcher", "none",
       paste(
-        "no record measures how Gemini matches a rule; Google's matcher is",
-        "assumed"
+        "Google's matcher is assumed. It gives the 60 answers of 2027-01-01,",
+        "after this reader's URL steps, but those rules were plain prefixes:",
+        "no `*`, no `$` at the end, no Allow"
       )
     ),
     row(
@@ -1913,9 +1918,34 @@ agent_preset_behaviors_build_v1 <- function() {
       "gemini", "body_limit", "none",
       "Gemini's own cap is unmeasured; Google's 512,000-byte window applies"
     ),
-    unmeasured(
-      "gemini", "uppercase_escapes", "none",
-      as_given("a lower-case hex digit in a `%HH` escape")
+    row(
+      "gemini", "uppercase_escapes", TRUE, "observed", gemini_url,
+      "2027-01-01",
+      paste(
+        "`%2c` was compared as `%2C`, in a path and in a query (refused by a",
+        "rule with `%2C`), and requested so. Every other escape that is not",
+        "decoded, `%2e` and `%c3%a9` included: inferred"
+      )
+    ),
+    row(
+      "gemini", "decode_path_unreserved", TRUE, "observed", gemini_url,
+      "2027-01-01",
+      paste(
+        "`%7E %41 %7A %31 %2D %5F` in a path were requested as `~ A z 1 - _`.",
+        "The robots.txt check reads the plain form: observed for `%61`, `%6F`,",
+        "`%71` and `%2D` (refused by a rule with the plain character); for a",
+        "digit, `_` and `~` inferred. A rule that holds such an escape was not",
+        "asked: it is not changed, so it matches no valid URL here"
+      )
+    ),
+    row(
+      "gemini", "decode_query_unreserved", TRUE, "observed", gemini_url,
+      "2027-01-01",
+      paste(
+        "`?x=%31` was refused by a rule with `?x=1` (asked twice), and",
+        "`?x=%32` was not, though both were requested as given. For a letter,",
+        "`-`, `_` and `~` inferred"
+      )
     ),
     unmeasured(
       "gemini", "trailing_slash", "none",
@@ -1993,8 +2023,7 @@ reader_conflict_v1 <- function(reader, detail) {
 # `claude` and `gemini` the measured token. One the caller gave must agree
 # with it: the ruleset and backend, each of length one or `n`, every element
 # compared ASCII case-insensitively. Under `chatgpt`, `claude` and `gemini`
-# `url_normalization` must be left out, since their fixed URL steps (none
-# under `gemini`, the URL as given) replace it.
+# `url_normalization` must be left out, since their fixed URL steps replace it.
 # Anything else aborts, so a reader is never silently combined with a
 # reading it does not model. The token is free: any token is read, and
 # under `google`, `bing`, `yandex` and `rfc9309` a missing one stays
@@ -5187,8 +5216,9 @@ NULL
 #'
 #' `"gemini"` is
 #' Gemini's user fetcher, GoogleAgent-URLContext, behind the Gemini API
-#' `url_context` tool. Which group it obeys is the only measured behavior that
-#' this reader models. It comes from our live tests (2026-12-08 to 2026-12-10 on
+#' `url_context` tool. This reader models two measured behaviors: which group it
+#' obeys, and how it reads the escapes in a URL. Which group comes from our live
+#' tests (2026-12-08 to 2026-12-10 on
 #' the Gemini app, `gemini.google.com` and
 #' the API, and 2026-11-20 on the API): it obeys a `Google-Extended` group, else
 #' `*`,
@@ -5202,20 +5232,49 @@ NULL
 #' `"exact_else_wildcard"`, `observed`, source
 #' `"agent-view-research:rendering/google.md"` (a file in our notes on those
 #' tests, which are not public); the rule itself is inferred
-#' from those cases (`readers$behaviors`, `group_binding`). How it
-#' reads a URL was not measured: it has no URL steps, so the URL is read as
-#' given, and
-#' `url_preprocessing_note` also names a lower-case `%HH` escape, a trailing
-#' `/` on a path other than `/` and a `/` in the query
-#' (`left as given, unmeasured for gemini: ...`); its row is not compared
+#' from those cases (`readers$behaviors`, `group_binding`).
+#'
+#' Before it compares a URL with a rule, `"gemini"` writes an escaped letter,
+#' digit, `-`, `_` or `~` in the path or the query as the plain character, and
+#' the hex digits of every other escape in upper case. Nothing else changes: it
+#' decodes no other escape and leaves a query's parameters as they are. So
+#' `Disallow: /page` stops `/p%61ge`, and `Disallow: /a:b` doesn't stop
+#' `/a%3Ab`. Not measured:
+#'
+#' * The decoding of some characters. The check was seen for letters and `-` in
+#'   a path and for a digit in a query. For the others, such as `%31` in a path
+#'   or `%61` in a query, it is inferred.
+#' * The upper case of any escape but `%2c`, such as `%2e` or `%c3%a9`. It is
+#'   inferred.
+#' * An escaped dot: `/a%2Ehtml` stays so, and `Disallow: /a.html` doesn't stop
+#'   it.
+#' * A letter outside ASCII in the path: a raw one and an escaped one both stay.
+#' * A `/` at the end of a path: it stays.
+#' * An escaped letter, digit, `-`, `_` or `~` in a rule. The rule stays as it
+#'   is, so `Disallow: /p%61ge` stops neither `/page` nor `/p%61ge`.
+#'
+#' `url_preprocessing_note` names an escape whose upper case is inferred, an
+#' escaped dot, a raw letter outside ASCII, a `/` at the end of the path and a
+#' `/` in the query. A `"gemini"` row is not compared
 #' for disagreement (`not compared under the gemini reader`); it reads
 #' Google's 512,000-byte window, labeled as Google's, and only the google
 #' 2xx status cells. Another token under it is read with its own group,
-#' else `*` (`application_choice`). The fetcher requests the page before
+#' else `*` (`application_choice`), and the same URL steps, which is an
+#' assumption. The fetcher requests the page before
 #' refusing it, and its verdict
 #' comes from a stored copy or a later check (inferred: no robots.txt read
 #' came near the asks). In one test, a new Disallow took effect between about
 #' 2 minutes and 41 hours after the change. None of this is modeled.
+#'
+#' @section How AI agents write a URL, and how we know:
+#' * ChatGPT-User, Claude-User and Gemini's GoogleAgent-URLContext: seen in live
+#'   tests through each vendor's API, on two dates each, from 31 December 2026
+#'   to 2 January 2027. The section before this one says what each reader does,
+#'   and what was not measured.
+#' * ClaudeBot, GPTBot and OAI-SearchBot: not known. Our server logs have too
+#'   few such requests. Under `"claude"` or `"chatgpt"` they get the URL steps
+#'   of Claude-User or ChatGPT-User, which is an assumption.
+#' * The vendors' own apps: not tested for this.
 #'
 #' @section What a robots.txt over the limit does:
 #' What a robots.txt over the limit does, per reader, with its evidence
@@ -5478,13 +5537,16 @@ NULL
 #' whatever order they are given in, and a name given twice runs once:
 #' `whatwg_serialize` (the `"whatwg"` reading), `remove_dot_segments` (the
 #' `"rfc3986"` reading), `escape_high_bytes`, `uppercase_escapes`,
-#' `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved` and
-#' `encode_path_plus` (these four as under `reader = "chatgpt"`),
+#' `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
+#' `decode_query_unreserved` (below), `encode_path_plus` (this one and the three
+#' for a path as under `reader = "chatgpt"`),
 #' `strip_trailing_slash` and `encode_query_slash` (these two as under
 #' `reader = "claude"`), `rebuild_query_claude` and `rebuild_query_chatgpt`.
-#' These two write a query anew from its parameters, as `reader = "claude"` and
-#' `reader = "chatgpt"` do; a query with a part that was not measured stays as
-#' it is, and the answer is marked as approximate.
+#' The last two write a query anew from its parameters, as `reader = "claude"`
+#' and `reader = "chatgpt"` do; a query with a part that was not measured stays
+#' as it is, and the answer is marked as approximate.
+#' `decode_query_unreserved` writes an escaped letter, digit, `-`, `_` or `~` in
+#' the query as the plain character, as `reader = "gemini"` does.
 #' The second check of `"claude"` is no step: it runs with
 #' the reader's own list only. An unknown name raises
 #' `robotstxtr_invalid_url_steps`, and `url_steps` beside
@@ -5508,8 +5570,8 @@ NULL
 #'
 #' Without `url_steps`, or with the reader's own list (`remove_dot_segments`
 #' for the call without a reader and the engine readers, the reader's
-#' `url_steps` entry for `"chatgpt"`, `"claude"` and `"gemini"`, whose list
-#' is empty), nothing changes. Any
+#' `url_steps` entry for `"chatgpt"`, `"claude"` and `"gemini"`), nothing
+#' changes. Any
 #' other list adds, after each non-empty row's `url_preprocessing_note`, the
 #' notice `custom url_steps recipe, not a measured reader surface: ` and the
 #' steps (or `none, the URL as given`); under an agent reader it

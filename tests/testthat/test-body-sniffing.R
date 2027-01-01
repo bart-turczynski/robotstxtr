@@ -591,7 +591,12 @@ test_that("a reader is not named for a rule it can match to no URL", {
       "https://example.com/%c3%a9"),
     c("Disallow: /%41", "https://example.com/A",
       "https://example.com/%41"),
-    c("Disallow: *x", "https://example.com/x")
+    c("Disallow: *x", "https://example.com/x"),
+    c("Disallow: /%7e", "https://example.com/~",
+      "https://example.com/%7e", "https://example.com/%7E"),
+    c("Disallow: /%2e", "https://example.com/%2e",
+      "https://example.com/%2E"),
+    c("Disallow: /q?x=%2531", "https://example.com/q?x=%2531")
   )
   seen <- lapply(cases, function(case) {
     body <- bs_page(c("User-agent: *", case[[1L]]))
@@ -605,6 +610,9 @@ test_that("a reader is not named for a rule it can match to no URL", {
   expect_identical(seen[[1L]], character())
   expect_false(any(c("bing", "yandex") %in% seen[[3L]]))
   expect_false("yandex" %in% seen[[4L]])
+  # Gemini decodes these in a URL, and no dot and no `%25` (#273).
+  has_gemini <- vapply(seen, function(named) "gemini" %in% named, NA)
+  expect_identical(which(!has_gemini), c(1L, 2L, 6L, 8L))
   expect_false("yandex" %in% seen[[6L]])
   expect_identical(seen[[7L]], bs_star)
 })
@@ -680,6 +688,13 @@ test_that("an AI reader is not named for a rule its URL steps miss (#277)", {
     expect_true("chatgpt" %in% named(allow))
     expect_false("chatgpt" %in% named(paste("Disallow:", page)))
   }
+  # Gemini decodes a query too, but no reader what a `*` can take from before
+  # the host (#273).
+  expect_false("gemini" %in% named("Disallow: /q?x=%31"))
+  expect_true("gemini" %in% named("Disallow: /q?x=%3A"))
+  expect_true("gemini" %in% decided("Disallow: /*%41",
+                                    "https://a;b%41@example.com/d"))
+  expect_true("gemini" %in% named("Disallow: /*%41"))
   # An Allow that matches only the URL as written acts for Claude.
   claude <- function(...) {
     robots_evaluate_text_v1(bs_page(c("User-agent: Claude-User", ...)),

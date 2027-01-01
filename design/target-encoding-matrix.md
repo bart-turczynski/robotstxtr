@@ -493,6 +493,8 @@ In the cells below they change t2 and t3: `%7E` and `%7e` now match the `~` rule
 The steps on the query came with `2027-01-01.2` (#251, same page). In the cells below they change x8
 under `chatgpt`: `/qe?q=%2f` is now read as `/qe?q=/`, which `Disallow: /qe?q=%2F` leaves open. And q2
 now has a note under both, as a `'` in a query is not known.
+The `gemini` reader, which this matrix doesn't have, got its steps with `2027-01-01.3` (#273,
+[same page](reserved-escapes.md#what-gemini-does)).
 
 Under the `claude` and `chatgpt` readers, everything else is left as given. Only a fixed list of
 byte classes is named as unmeasured in `url_preprocessing_note` (`agent_unmeasured_v1()`; "a byte
@@ -614,7 +616,7 @@ AGEN-menyhnfc). These measured URL steps remain unmodeled by the current AI
 recipes; `url_preprocessing_note` says “measured but not modeled” for these
 classes. Control bytes, backslashes, other excluded characters, malformed
 escapes and the remaining untested classes still say “unmeasured”. Gemini has
-no corresponding URL probe and retains its unmeasured rows.
+no probe of these classes and retains its unmeasured rows.
 
 ### The local runs (TESTED)
 

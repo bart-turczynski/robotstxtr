@@ -95,8 +95,9 @@ validation_unsupported <- c(
 #' value. A reader is left out where the package knows its rule matches no
 #' valid URL, such as `Disallow: private`, for Bing and Yandex one holding a raw
 #' accented letter, for Bing one holding bytes no UTF-8 URL can hold, for
-#' ChatGPT one that needs an escape in the URL's path that it reads as a plain
-#' character, such as `/%41`, or a plain `+` there, or, for the RFC 9309
+#' ChatGPT and Gemini one that needs an escape in the URL's path (for Gemini
+#' also in its query) that they read as a plain character, such as `/%41`, for
+#' ChatGPT also one that needs a plain `+` in the path or, for the RFC 9309
 #' matcher, one with text after a `$`. Yandex alone is named for an empty
 #' `Disallow`, which it reads as allowing every URL. Every other line sets no
 #' rule for any reader (blank and comment lines not counted) and is only
@@ -3216,14 +3217,16 @@ html_agent_lines <- function(view, reader) {
 # Whether the agent `reader` writes some character of each of `rules` in another
 # way in the path of every URL, and not in the rule: `/%41` under `chatgpt`,
 # which reads that URL as `/A` (#277). Only what stands before the first `*` or
-# `?` is sure to be in the path. Of an Allow of an index page only the folder
-# counts, which Google's matcher tries too (HandleAllow() in src/robots.cc). A
-# value that starts with `/;` can match a `;` before the host, where no step
-# changes a URL. A reader that also checks the URL as written misses none.
+# `?` is sure to be in the path. `gemini` does the same in a query (#273), so a
+# `?` doesn't end what is looked at there. Of an Allow of an index page only the
+# folder counts, which Google's matcher tries too (HandleAllow() in
+# src/robots.cc). A value that starts with `/;` can match a `;` before the host,
+# where no step changes a URL. A reader that also checks the URL as written
+# misses none. A URL with a stray `%`, such as `/%%341`, doesn't count: it isn't
+# valid, and can still hold `%41` once it is decoded.
 html_agent_misses <- function(rules, reader) {
   steps <- agent_preset_url_steps_v1(reader)
-  steps <- steps[startsWith(steps, "decode_path_") |
-                   steps == "encode_path_plus"]
+  steps <- steps[startsWith(steps, "decode_") | steps == "encode_path_plus"]
   missed <- rep(FALSE, nrow(rules))
   if (length(steps) == 0L || agent_checks_written_v1(reader)) {
     return(missed)
@@ -3232,7 +3235,8 @@ html_agent_misses <- function(rules, reader) {
   allow <- rules$type == "allow"
   path[allow] <- sub("(?s)/index[.]htm[^/]*\\z", "/", path[allow],
                      perl = TRUE, useBytes = TRUE)
-  path <- sub("(?s)[*?].*", "", path, perl = TRUE, useBytes = TRUE)
+  end <- if ("decode_query_unreserved" %in% steps) "[*]" else "[*?]"
+  path <- sub(paste0("(?s)", end, ".*"), "", path, perl = TRUE, useBytes = TRUE)
   at <- grep("^(?!/;).*[%+]", path, perl = TRUE, useBytes = TRUE)
   url <- paste0("http://x", path[at])
   missed[at] <- vapply(url, function(one) {

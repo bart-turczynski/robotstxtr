@@ -66,7 +66,7 @@
 #' @param readers Distinct reader ids among `"google"`, `"bing"`,
 #'   `"yandex"`, `"rfc9309"`, `"chatgpt"`, `"claude"` and `"gemini"`;
 #'   `chatgpt`, `claude` and `gemini` run on the Google backend under their
-#'   own URL steps and body limits (`gemini`: none, and Google's window).
+#'   own URL steps and body limits (`gemini`: Google's window).
 #' @param urls `NULL` or a character vector of caller probes: absolute
 #'   `http://` or `https://` URLs, or paths starting with `/`. A path is
 #'   joined to each document's scope in `document_cells`. Caller probes are
@@ -91,8 +91,8 @@
 #'   pairs.
 #' @param url_normalization `NULL`, each reader's own default (`"rfc3986"`
 #'   for `google`, `bing`, `yandex` and `rfc9309`; their own URL steps for
-#'   `chatgpt` and `claude`, and none, the URL as given, for `gemini`), or
-#'   one URL normalization the evaluator accepts, passed to every reader.
+#'   `chatgpt`, `claude` and `gemini`), or one URL normalization the
+#'   evaluator accepts, passed to every reader.
 #'   `"none"` evaluates the probe bytes as given. A non-`NULL` value with
 #'   `chatgpt`, `claude` or `gemini` among `readers` aborts.
 #' @param levels The tables to compute, among `"bytes"` (always on),
@@ -1891,7 +1891,7 @@ cd_capabilities <- function() {
       ),
       paste(
         "the Google backend under Gemini's measured group binding (the",
-        "`Google-Extended` group, else `*`), the URL as given and Google's",
+        "`Google-Extended` group, else `*`) and URL steps, and Google's",
         "window, not the live agent"
       )
     ),

@@ -913,7 +913,7 @@ AGEN-menyhnfc). These measured URL steps remain unmodeled by the current AI
 recipes; `url_preprocessing_note` says “measured but not modeled” for these
 classes. Control bytes, backslashes, other excluded characters, malformed
 escapes and the remaining untested classes still say “unmeasured”. Gemini has
-no corresponding URL probe and retains its unmeasured rows.
+no probe of these classes and retains its unmeasured rows.
 
 An unmeasured cell is never guessed: either reader reads that input as given, or leaves the status
 cell a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
@@ -928,20 +928,22 @@ probes (AGEN-hbazqviz, AGEN-aukjnski) and news-ai-access's own-site test (NEWS-g
 agent-view-research `rendering/google.md`, "Which robots.txt group binds Gemini's fetcher", with the
 cells by surface in `access-and-blocklists/robots-bindings/bindings.tsv`. Its request user agent is the
 bare string `GoogleAgent-URLContext`, which Google's list of user-triggered fetchers does not name (§5a).
-Only its group binding was measured; the reader's surface is the Gemini API `url_context` tool, where
+Its group binding was measured, and since 2027-01-01 how it reads the escapes in a URL
+([reserved-escapes.md](reserved-escapes.md#what-gemini-does), #273); the reader's surface is the Gemini API `url_context` tool, where
 every group cell was asked, and the Gemini app and gemini.google.com agree on the `Google-Extended`,
 `*` and other-vendor cells only. As in §5i, each behavior is published with its tier, record and dates
 in `robots_engine_contract_v1()$readers$behaviors`, and a status cell the reader leaves unmeasured, or
 the group selection of a token other than `GoogleAgent-URLContext`, names §5i (`agent-presets`) as its
-source. Another token under it takes Google's window and the URL as given, with no N5 note: nothing
-but the group binding was measured on `GoogleAgent-URLContext` to carry over.
+source. Another token under it takes Google's window and the same URL steps, with no N5 note: no status or
+size cell was measured on `GoogleAgent-URLContext` to carry over.
 
 | Behavior | GoogleAgent-URLContext |
 | --- | --- |
 | Group | a `Google-Extended` group, else `*` (the rule inferred from its cases): a `Google-Extended` group (rl266) and `*` in a file naming no other crawler (rl124) bind it on the app, the web and the API (observed 2026-12-08 and 2026-12-09 on all three, except that the web's rl266 was asked on 2026-12-09 and 2026-12-10); groups naming only OAI-SearchBot and Claude-User (rl96) do not, on all three (observed); on the API only, a lone `GoogleAgent-URLContext`, `Google-Agent` or `Google` group does not bind it and a lower-case `google-extended` group does (observed, two rounds, 2026-12-09, rl279 to rl282; rl279 and rl281 again on 2026-12-10), so the token matches whole and ASCII case-insensitively; a `GoogleAgent-URLContext` group beside a `Google-Extended` group does not (observed, API, 2026-11-20). The reader selects with `Google-Extended`, `exact_else_wildcard`, `observed` from S14; a row whose deciding case no probe covered (a `Google-Extended` group beside a `*` group, `*` beside a group naming any token, or no group beside a group naming a token outside that measured set) is `inferred`, with N9 |
-| Matcher | unmeasured (no record); Google's is assumed |
-| `%HH` hex case, trailing `/`, query `/` | unmeasured (no record): no URL steps, the URL is read as given, and the note names a lower-case escape, a trailing `/` on a non-root path and a `/` in the query |
-| Other URL byte classes | unmeasured (no record), as in §5i; an encoded `/` in the path is left as given, hex case included |
+| Matcher | Google's is assumed; it gives the 60 answers of 2027-01-01 to plain prefix rules, after the URL steps; `*`, `$` at the end and Allow unmeasured |
+| Escapes in the URL | an escaped letter, digit, `-`, `_` or `~` is read as the plain character, in the path and in the query, and `%2c` as `%2C` (API, 2027-01-01). Observed for letters and `-` in a path, a digit in a query and `%2c` in both; for the other characters, and for the upper case of other escapes, inferred; the note names the last |
+| Trailing `/`, query `/` | unmeasured: read as given, and the note names both |
+| Other URL byte classes | unmeasured, as in §5i, an escaped dot included; an encoded `/` in the path was requested as written |
 | Body size | unmeasured (no record); Google's 512,000-byte window applies, labeled as Google's |
 | Non-2xx, 206, redirect, transport | unmeasured: every failure cell stays `documentation_gap` |
 | Fetch before refusal | every refused page was requested and served 200 first (observed, 2026-11-20 on the API, 2026-12-08 and 2026-12-09 on all three surfaces, and 2026-12-10 on the web), so a disallow still lets the page request reach the site; not modeled |
