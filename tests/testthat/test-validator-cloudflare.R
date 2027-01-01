@@ -45,8 +45,8 @@ test_that("the markers are found once each, in order, and byte for byte", {
   expect_null(block(cf_first, "b", cf_last, cf_first, "b", cf_last))
   expect_null(block(cf_first, cf_first, "b", cf_last))
   expect_null(block(cf_first, "b", cf_last, cf_last))
-  expect_null(block(toupper(cf_first), "b", cf_last))
-  expect_null(block(cf_first, "b", sub("Content", "content", cf_last)))
+  expect_null(block("# BEGIN Cloudflare Managed Content", "b", cf_last))
+  expect_null(block(cf_first, "b", "# END Cloudflare Managed content"))
   expect_null(block(paste0(cf_first, "."), "b", cf_last))
   expect_identical(cloudflare_holds(c(first = 2L, last = 4L), 1:5),
                    1:5 == 3L)
@@ -63,16 +63,14 @@ test_that("a tie says that the Allow is Cloudflare's, and how to block again", {
     "With Allow: / this Disallow: / blocks nothing. Line 5 is in text marked",
     "as Cloudflare's. To block these crawlers, write `Disallow: /*` on line",
     "33: it is longer than `Allow: /`, so it wins in the package's Google and",
-    "Bing matchers, but not in its Yandex matcher. Cloudflare documents",
-    "(November 2026) that it adds such text only while \"Enable Bot Preference",
-    "Sync\" is on, in Security Settings under \"AI Crawler and Agent access",
-    "policies\"."
+    "Bing matchers, but not in its Yandex matcher. In Cloudflare's Security",
+    "Settings, see \"Enable Bot Preference Sync\" under \"AI Crawler and Agent",
+    "access policies\"."
   ), fixed = TRUE)
   group <- cf_rows(lines, "user_agent_repeated_group")
   expect_match(group$message, paste(
     "the rules of both groups together. Line 3 is in text marked as",
-    "Cloudflare's, which Cloudflare puts above a site's own file, so these",
-    "groups stay apart."
+    "Cloudflare's."
   ), fixed = TRUE)
   expect_no_match(group$message, "in one group", fixed = TRUE)
   # What the row promises of each matcher.
@@ -116,9 +114,8 @@ test_that("a tie says that the Disallow is Cloudflare's", {
   expect_identical(row$line, 26L)
   expect_match(row$message, paste(
     "this Disallow: / blocks nothing. The Disallow is in text marked as",
-    "Cloudflare's, the Allow is not. If these crawlers are meant to be let in,",
-    "nothing needs doing; if not, it is the Allow that has to change, not the",
-    "marked text.$"
+    "Cloudflare's. For this Disallow to take effect, the site's own Allow has",
+    "to change.$"
   ))
   # No advice to change a marked line, here or in the rows beside it.
   expect_no_match(row$message, "Keep the line", fixed = TRUE)
@@ -141,6 +138,9 @@ test_that("a group that other crawlers share gets the advice in its own row", {
 })
 
 test_that("no advice is given that would not block", {
+  some <- c(cf_block, "User-agent: *", "Disallow: /", "Allow: /news")
+  expect_match(cf_rows(some, "disallow_tied_by_allow")$message,
+               "Other Allow rules can still open paths.", fixed = TRUE)
   for (rule in c("Allow: /*", "Allow: /*$")) {
     lines <- c(cf_block, "User-agent: *", "Disallow: /", rule)
     row <- cf_rows(lines, "disallow_tied_by_allow")
@@ -156,7 +156,7 @@ test_that("no advice is given that would not block", {
   expect_match(cut, "Line 5 is in text marked", fixed = TRUE)
   expect_no_match(cut, "To block", fixed = TRUE)
   # Both sides in the marked text, and another pattern.
-  both <- append(cf_block, c("Disallow: /"), 5L)
+  both <- append(cf_block, "Disallow: /", 5L)
   expect_match(cf_rows(both, "disallow_tied_by_allow")$message,
                "Both lines are in text marked as Cloudflare's.$")
   other <- c(append(cf_block, "Allow: /a", 5L), "User-agent: *",

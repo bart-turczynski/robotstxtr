@@ -73,9 +73,9 @@ validation_log <- function(raw_lines) {
 # `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
 # `over_window` (the stored body is longer than Google's window),
 # `claude_refuses` (it is longer than Claude's fetcher takes), `marked`, the
-# lines around the text marked as Cloudflare's (cloudflare_block(); the groups it
-# names are `groups$marked`), `budget` and `own`, the crawlers with a reader of
-# their own (own_readers(), within `budget`).
+# lines around the text marked as Cloudflare's (cloudflare_block(), groups in
+# `groups$marked`), `budget` and `own`, the crawlers with a reader of their own
+# (own_readers(), within `budget`).
 validation_document <- function(bytes, stored_bytes, body_truncated,
                                 budget = NULL) {
   reading <- google_body_reading(bytes, all = TRUE)
