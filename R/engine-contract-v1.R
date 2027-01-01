@@ -1504,7 +1504,12 @@ agent_preset_behaviors_build_v1 <- function() {
             "a raw space, a raw byte outside ASCII, an escape that is not",
             "UTF-8, `%22`, `%3C` or `%3E`, or another character that the row",
             "of the step doesn't name; nothing but `&`; or more than 1,024",
-            "bytes. Measured on 2027-01-01 but not modeled:",
+            if (identical(preset, "claude")) {
+              "bytes with each `/` as `%2F` (the package's own limit)."
+            } else {
+              "bytes (the package's own limit)."
+            },
+            "Measured on 2027-01-01 but not modeled:",
             if (identical(preset, "claude")) {
               "`%FF` was requested as it is, and a raw `\u00e9` as `%C3%A9`"
             } else {

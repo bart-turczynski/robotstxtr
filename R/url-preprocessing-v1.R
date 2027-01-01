@@ -1882,9 +1882,9 @@ agent_put_query_v1 <- function(url, query) {
 
 # What a note says of a query that was left because its rebuilt form is not
 # known, or is known for too few of its kind to be modeled (`%FF`).
-agent_query_open_v1 <- function() {
-  paste("query with a part that was not measured or is not modeled",
-        "(the answer is approximate)")
+agent_query_open_v1 <- function(preset) {
+  sprintf(paste("query left as given for %s: a part of it was not measured or",
+                "is not modeled (the answer is approximate)"), preset)
 }
 
 # Whether `path` (the path the backend reads) is longer than "/" and ends
@@ -2082,9 +2082,7 @@ agent_left_as_given_v1 <- function(input, preset, query_open) {
   if ("." %in% segments) {
     known <- setdiff(known, "dot segment")
   }
-  unmeasured <- c(
-    setdiff(unmeasured, known), if (query_open) agent_query_open_v1()
-  )
+  unmeasured <- setdiff(unmeasured, known)
   c(
     if (length(known) > 0L) {
       sprintf("left as given, measured but not modeled for %s: %s",
@@ -2094,7 +2092,8 @@ agent_left_as_given_v1 <- function(input, preset, query_open) {
       sprintf(
         "left as given, unmeasured for %s: %s", preset, toString(unmeasured)
       )
-    }
+    },
+    if (query_open) agent_query_open_v1(preset)
   )
 }
 
@@ -2294,8 +2293,7 @@ url_byte_steps_v1 <- function(url, steps) {
       given <- rawToChar(bytes)
       read <- agent_query_states_v1(given, entry$rebuilds)
       if (read$state == "open") {
-        left <- c(left, sprintf("left as given, unmeasured for %s: %s",
-                                entry$rebuilds, agent_query_open_v1()))
+        left <- c(left, agent_query_open_v1(entry$rebuilds))
       } else if (!is.na(read$query)) {
         # Compared with the query as it is here: a caller can leave out the
         # earlier steps of the agent's own reader.

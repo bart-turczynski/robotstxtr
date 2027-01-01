@@ -261,9 +261,8 @@ test_that("a query with a part that was not asked stays, with a note", {
     expect_identical(query_path(found), left, info = reader)
     expect_match(
       found$url_preprocessing_note,
-      paste0("left as given, unmeasured for ", reader, ": .*",
-             "query with a part that was not measured or is not modeled ",
-             "[(]the answer is approximate[)]"),
+      paste0("query left as given for ", reader, ": a part of it was not ",
+             "measured or is not modeled [(]the answer is approximate[)]$"),
       info = reader
     )
   }
@@ -420,9 +419,9 @@ test_that("the two steps run in the catalog's order, under any reader", {
   left <- ask(both, "gemini", "/q?b=1&a='")
   expect_identical(query_path(left), "/q?b=1&a='")
   expect_identical(left$url_preprocessing_note, paste0(
-    "left as given, unmeasured for claude: query with a part that was not ",
+    "query left as given for claude: a part of it was not ",
     "measured or is not modeled (the answer is approximate); ",
-    "left as given, unmeasured for chatgpt: query with a part that was not ",
+    "query left as given for chatgpt: a part of it was not ",
     "measured or is not modeled (the answer is approximate); ",
     "custom url_steps recipe, not a measured reader surface: ",
     "rebuild_query_claude, rebuild_query_chatgpt"
