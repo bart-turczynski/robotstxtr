@@ -12,13 +12,23 @@
 
 # --- A block of the whole site -----------------------------------------------
 
-# Which values of rules (raw vectors) match every path. Each path starts with
-# `/`, so `*/` and `*/*` do as well as `/`, `*`, `/*` and `*$`.
+# Which `value`s of rules (strings, or a list of raw vectors) match every path.
+# Each path starts with `/`, so `*/` and `*/*` do as well as `/`, `*`, `/*` and
+# `*$`. `/$` does not, nor does `/*$*`, where the `$` is no anchor. Every check
+# that asks this asks here. The keys of google_body_groups() don't answer it:
+# `*/` and `/*$` keep keys of their own, and `/*$*` gets that of `/*$`.
 whole_site_value <- function(value) {
-  text <- vapply(value, function(bytes) {
-    if (all(bytes %in% charToRaw("/*$"))) rawToChar(bytes) else ""
-  }, "")
-  grepl("^(\\**/|\\**/?\\*+\\$?)$", text)
+  if (is.list(value)) {
+    value <- vapply(value, function(bytes) {
+      if (all(bytes %in% charToRaw("/*$"))) rawToChar(bytes) else ""
+    }, "")
+  }
+  grepl("^(\\**/|\\**/?\\*+\\$?)$", value, useBytes = TRUE)
+}
+
+# Which `rules` (validation_groups()) are a Disallow of every path.
+whole_site_disallow <- function(rules) {
+  rules$type == "disallow" & whole_site_value(rules$value)
 }
 
 # Which of one crawler's `rules` (a list of `line`, `type` and `value`, raw
@@ -35,7 +45,7 @@ whole_site_block <- function(rules, yandex = FALSE) {
   if (yandex && any(disallow & lengths(rules$value) == 0L)) {
     return(NA_integer_)
   }
-  block <- which(disallow & whole_site_value(rules$value))
+  block <- which(whole_site_disallow(rules))
   read <- vapply(rules$value, function(bytes) {
     length(bytes) > 0L && bytes[[1L]] %in% charToRaw("/*")
   }, NA)

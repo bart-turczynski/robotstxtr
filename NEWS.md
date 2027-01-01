@@ -216,7 +216,7 @@
 
 * `ai_answers_blocked_training_open` says when ChatGPT or Claude may not open a site's pages for its users, but its company may train on them (#280).
 
-* For a `Disallow: /` under `User-agent: *`, the validator names the crawlers that it does not stop. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
+* The validator names crawlers a full block under `User-agent: *` does not stop, including blocks written `Disallow: */*`. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
 
 * `robots_validate_url()` says what Google, Yandex and Bing do with a failed fetch or redirect. It also checks `Content-Type`.
 

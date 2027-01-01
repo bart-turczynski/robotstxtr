@@ -134,7 +134,8 @@ anchor <- function(file, m, code) {
   out
 }
 # allow_end_anchor_query (#41): the Allow opens the path, and the Disallow for the whole site blocks it with the query.
-whole_site <- function(x) { x <- late_colon(x); v <- sub(" *#.*$", "", sub("\001.*$", "", sub("^Dis[a-z]*:? *", "", x))); grepl("^Dis", x) & grepl("^/?[*]*$", v) & nzchar(v) }
+# Each path starts with `/`, so `*/*` matches them all too, as whole_site_value() says (#283).
+whole_site <- function(x) { x <- late_colon(x); v <- sub(" *#.*$", "", sub("\001.*$", "", sub("^Dis[a-z]*:? *", "", x))); grepl("^Dis", x) & grepl("^([*]*/|[*]*/?[*]+[$]?)$", v) }
 shut_out <- function(file, m, code) unlist(lapply(found(m, "line (\\d+) opens '([^']*)' but not '([^']*)'"), function(h) {
   L <- as.integer(h[1])
   finding(file, code, m, names_at(file, L), function(who) list("opens the path" = by_line(file, h[2], who, L), "not with the query" = blocks(ask(file$x, h[3], who)),
