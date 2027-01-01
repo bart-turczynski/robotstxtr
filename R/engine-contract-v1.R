@@ -10,6 +10,13 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2027-01-01.1: texts that the contract and the results publish no longer name
+# tickets, test hosts or internal documents (#268): the reader notes and their
+# sources, the preset behaviors, the capability notes and a claude tier's
+# evidence; and a generic mode is no longer "the core's". And no column that repeats an input carries its names
+# (#265). No decision, column, type or order changed; no policy or matcher
+# revision moved. Both facades publish the texts, so both moved.
+#
 # 2026-12-31.3: the rfc9309 register (`variant_points`) gains two readings
 # (#245): `ends_pattern` of `inner_dollar`, a `$` that ends its pattern where it
 # stands, and `control_c1` of `del_octet`, U+0080 to U+009F as control
@@ -317,7 +324,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2026-12-31.3"
+  "2027-01-01.1"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -332,7 +339,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2026-12-31.3"
+  "2027-01-01.1"
 }
 
 engine_rulesets_v1 <- function() {
