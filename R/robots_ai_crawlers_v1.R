@@ -122,7 +122,9 @@
 #' `registry` has three statements in each row, each with its source: that the
 #' name is the company's (columns `identity_source_url`, `identity_source_date`,
 #' `identity_date_basis`, `identity_retrieved_date`), its role
-#' (`role_source_url` and so on) and its status (`status_source_url` and so on).
+#' (`role_source_url`, `role_source_date`, `role_date_basis`,
+#' `role_retrieved_date`) and its status (`status_source_url`,
+#' `status_source_date`, `status_date_basis`, `status_retrieved_date`).
 #' They give the company's page, or for the two retired names an article that
 #' quotes the company, that page's date, and the day it was read. The
 #' date basis is `"stated"` when the page shows its date, and `"saved"` when it

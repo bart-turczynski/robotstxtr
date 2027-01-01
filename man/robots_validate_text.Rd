@@ -44,8 +44,43 @@ Missing values take the defaults. Inspection reports these annotations
 offline. Near-miss messages include the suggested name's known purposes.}
 }
 \value{
-An S3 object of class \code{robots_validations}, containing \code{map},
-\code{documents}, and \code{diagnostics} data frames.
+An S3 object of class \code{robots_validations}: a list of three data
+frames.
+
+\code{map} has one row per URL, or the one row of the text you gave:
+\itemize{
+\item \code{input_id}, \code{url}, \code{source_id}, \code{robots_url}: the URL's position, the URL,
+and the document that belongs to it.
+\item \code{http_status}, \code{fetch_outcome}, \code{error_stage}, \code{error_class},
+\code{error_message}: how the fetch ended.
+\item \code{validation_status}: the worst finding, as in \code{documents}.
+}
+
+\code{documents} has one row per document:
+\itemize{
+\item \code{source_id}, \code{source_type}, \code{robots_url}, \code{effective_url}, \code{http_status},
+\code{fetch_outcome}: where it came from.
+\item \code{validation_status}, \code{profile}: \code{"valid"}, \code{"warning"}, \code{"error"} or
+\code{"not_validated"}, and the parser it was read as.
+\item \code{byte_size}, \code{line_count}, \code{active_line_count}, \code{malformed_lines}: its
+bytes, its lines, those that are neither blank nor a comment, and those
+that could not be read as a key and a value.
+\item \code{recognized_directives}, \code{unknown_directives}, \code{user_agent_directives},
+\code{allow_directives}, \code{disallow_directives}, \code{sitemap_directives},
+\code{unsupported_directives}: how many lines hold each kind. An unsupported
+one, such as \code{Crawl-delay}, is known but not used, and counts as
+recognized.
+\item \code{encoding}, \code{encoding_signature}, \code{encoding_signature_basis}, \code{has_bom},
+\code{nul_byte_count}, \code{final_newline}: the facts about its bytes, described
+below.
+\item \code{max_bytes}, \code{body_truncated}, \code{limit_exceeded}: the size limit, and
+whether the body was cut at it.
+\item \code{diagnostic_count}, \code{warning_count}, \code{error_count}: the rows in
+\code{diagnostics}.
+}
+
+\code{diagnostics} has one row per finding: \code{source_id}, \code{input_id}, \code{line},
+\code{severity}, \code{code}, \code{directive}, \code{raw_text} (the line) and \code{message}.
 }
 \description{
 Parses a supplied document with the package's pinned Google-compatible

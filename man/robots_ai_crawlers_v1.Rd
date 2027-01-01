@@ -144,7 +144,9 @@ not name ClaudeBot.
 \code{registry} has three statements in each row, each with its source: that the
 name is the company's (columns \code{identity_source_url}, \code{identity_source_date},
 \code{identity_date_basis}, \code{identity_retrieved_date}), its role
-(\code{role_source_url} and so on) and its status (\code{status_source_url} and so on).
+(\code{role_source_url}, \code{role_source_date}, \code{role_date_basis},
+\code{role_retrieved_date}) and its status (\code{status_source_url},
+\code{status_source_date}, \code{status_date_basis}, \code{status_retrieved_date}).
 They give the company's page, or for the two retired names an article that
 quotes the company, that page's date, and the day it was read. The
 date basis is \code{"stated"} when the page shows its date, and \code{"saved"} when it

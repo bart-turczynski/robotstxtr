@@ -116,6 +116,7 @@ per input URL), \code{documents} (one row per distinct fetch source), and
 \code{destination_documents}, \code{destination_diagnostics} (the columns of
 \code{documents} and \code{diagnostics}) and \code{destination_map}. The attributes
 \code{redirect_limit} and \code{connect_timeout} record the limits used.
+\code{\link[=robots_validate_text]{robots_validate_text()}} describes the columns.
 }
 \description{
 Uses \code{\link[=robots_fetch]{robots_fetch()}} unchanged, then validates each distinct stored raw body

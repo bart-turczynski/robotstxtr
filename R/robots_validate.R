@@ -2338,8 +2338,39 @@ NULL
 #'   Missing values take the defaults. Inspection reports these annotations
 #'   offline. Near-miss messages include the suggested name's known purposes.
 #'
-#' @return An S3 object of class `robots_validations`, containing `map`,
-#'   `documents`, and `diagnostics` data frames.
+#' @return An S3 object of class `robots_validations`: a list of three data
+#'   frames.
+#'
+#' `map` has one row per URL, or the one row of the text you gave:
+#' * `input_id`, `url`, `source_id`, `robots_url`: the URL's position, the URL,
+#'   and the document that belongs to it.
+#' * `http_status`, `fetch_outcome`, `error_stage`, `error_class`,
+#'   `error_message`: how the fetch ended.
+#' * `validation_status`: the worst finding, as in `documents`.
+#'
+#' `documents` has one row per document:
+#' * `source_id`, `source_type`, `robots_url`, `effective_url`, `http_status`,
+#'   `fetch_outcome`: where it came from.
+#' * `validation_status`, `profile`: `"valid"`, `"warning"`, `"error"` or
+#'   `"not_validated"`, and the parser it was read as.
+#' * `byte_size`, `line_count`, `active_line_count`, `malformed_lines`: its
+#'   bytes, its lines, those that are neither blank nor a comment, and those
+#'   that could not be read as a key and a value.
+#' * `recognized_directives`, `unknown_directives`, `user_agent_directives`,
+#'   `allow_directives`, `disallow_directives`, `sitemap_directives`,
+#'   `unsupported_directives`: how many lines hold each kind. An unsupported
+#'   one, such as `Crawl-delay`, is known but not used, and counts as
+#'   recognized.
+#' * `encoding`, `encoding_signature`, `encoding_signature_basis`, `has_bom`,
+#'   `nul_byte_count`, `final_newline`: the facts about its bytes, described
+#'   below.
+#' * `max_bytes`, `body_truncated`, `limit_exceeded`: the size limit, and
+#'   whether the body was cut at it.
+#' * `diagnostic_count`, `warning_count`, `error_count`: the rows in
+#'   `diagnostics`.
+#'
+#' `diagnostics` has one row per finding: `source_id`, `input_id`, `line`,
+#' `severity`, `code`, `directive`, `raw_text` (the line) and `message`.
 #'
 #' @examples
 #' report <- robots_validate_text(
@@ -2606,6 +2637,7 @@ validate_supplied_text <- function(robots_txt, source_id, budget = NULL,
 #'   `destination_documents`, `destination_diagnostics` (the columns of
 #'   `documents` and `diagnostics`) and `destination_map`. The attributes
 #'   `redirect_limit` and `connect_timeout` record the limits used.
+#'   [robots_validate_text()] describes the columns.
 #'
 #' @examples
 #' # A refused origin is never fetched, so its document is not validated.
