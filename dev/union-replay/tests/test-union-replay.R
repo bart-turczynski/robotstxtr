@@ -10,7 +10,7 @@ sys.source(file.path(u_here, "encoding.R"), envir = e)
 rn <- new.env(parent = globalenv())
 sys.source(file.path(u_here, "runner.R"), envir = rn)
 
-u_result <- function(name) file.path(u_here, "results-8d9dcce", name)
+u_result <- function(name) file.path(u_here, "results-ee55c1f", name)
 u_file_sha <- function(path) {
   u$ur_sha(readBin(path, "raw", n = file.size(path)))
 }
@@ -20,12 +20,12 @@ u_blobs <- lapply(u$UR_RECORDS, function(p) {
 })
 u_old <- u$ur_run(u$ur_records(u_blobs$old_corpus)$rows,
                   u$ur_records(u_blobs$old_results)$rows)
-u_corpus <- u$ur_records(u_blobs$since_corpus)$rows
+u_corpus <- u$ur_records(u_blobs$corpus)$rows
 u_old_b <- u_old[u_old$tier == "B", ]
 u_tier_a <- u$ur_read(u_result("tier-a.tsv"))
 u_tier_b <- u$ur_read(u_result("tier-b.tsv"))
 u_changes <- u$ur_read(u_result("changes.tsv"))
-u_recent <- u$ur_read(u_result("changes-since-77483be.tsv"))
+u_recent <- u$ur_read(u_result("changes-since-8d9dcce.tsv"))
 u_exclusions <- u$ur_read(u_result("exclusions.tsv"))
 u_coverage <- u$ur_read(u_result("coverage.tsv"))
 u_encoding <- u$ur_read(u_result("encoding.tsv"))
@@ -48,7 +48,7 @@ u_neutral <- function(body) {
   charToRaw(paste0(line, c(regmatches(text, ends)[[1L]], ""),
                    collapse = ""))
 }
-u_head <- u$ur_records(u_blobs$since_corpus)$header
+u_head <- u$ur_records(u_blobs$corpus)$header
 u_bodies <- u$ur_bodies(
   u_corpus[u_corpus$tier == "A", ], "none",
   list(bing_repo = Sys.getenv("UNION_REPLAY_BING"),
@@ -79,14 +79,22 @@ for (l in u$UR_LEGS) {
 u_new_b <- u_new[u_new$tier == "B", ]
 u_live <- u$ur_changes(u_old, u_new, u_at)
 
-# The run at 77483be: Tier A from results/, Tier B from the frozen records.
-u_since_b <- u$ur_run(u_corpus[u_corpus$tier == "B", ],
-                      u$ur_records(u_blobs$since_tier_b)$rows)
+# The run at 8d9dcce, from its two committed tables.
 u_since <- u$ur_from_tables(
-  u$ur_read(file.path(u_here, u$UR_SINCE_TIER_A)),
-  u$ur_as_read(u$ur_tier_table(u_since_b)), u_corpus, u_bodies
+  u$ur_read(file.path(u_here, u$UR_SINCE, "tier-a.tsv")),
+  u$ur_read(file.path(u_here, u$UR_SINCE, "tier-b.tsv")), u_corpus, u_bodies
 )
 u_recent_live <- u$ur_changes(u_since, u_now, u$ur_join(u_since, u_now))
+
+# Both change tables with the causes each one is offered, and the causes this
+# tree's package shows when one change at a time is masked.
+u_tables <- lapply(list(
+  list(live = u_live, table = u_changes, causes = u$UR_CAUSES),
+  list(live = u_recent_live, table = u_recent, causes = u$UR_CAUSES[0L, ])
+), function(x) {
+  c(x, list(masked = u$ur_masked(x$live, u_bodies, u_targets,
+                                 robotstxtr::robots_evaluate_text_v1)))
+})
 
 test_that("the manifest names the inputs and the outputs by digest", {
   for (name in names(u_blobs)) {
@@ -104,14 +112,35 @@ test_that("the manifest names the inputs and the outputs by digest", {
   expect_identical(u_manifest[["old_unified_pin_commit"]], u$UR_PIN_OLD)
 })
 
-test_that("the results at 77483be are still the ones their manifest names", {
-  before <- read.dcf(file.path(u_here, "results", "manifest.dcf"))[1L, ]
-  expect_identical(before[["new_unified_pin_commit"]], u$UR_PIN_SINCE)
-  outputs <- grep("^output_", names(before), value = TRUE)
-  expect_length(outputs, 5L)
-  for (name in outputs) {
-    path <- file.path(u_here, "results", sub("^output_", "", name))
-    expect_identical(before[[name]], u_file_sha(path))
+test_that("the earlier results are still the ones their manifests name", {
+  earlier <- list(
+    c("results", "77483be0f3ad7f8006046e9287d4973210e3e2b9", 5L),
+    c(u$UR_SINCE, u$UR_PIN_SINCE, 7L)
+  )
+  for (x in earlier) {
+    before <- read.dcf(file.path(u_here, x[[1L]], "manifest.dcf"))[1L, ]
+    expect_identical(before[["new_unified_pin_commit"]], x[[2L]])
+    outputs <- grep("^output_", names(before), value = TRUE)
+    expect_length(outputs, as.integer(x[[3L]]))
+    for (name in outputs) {
+      path <- file.path(u_here, x[[1L]], sub("^output_", "", name))
+      expect_identical(before[[name]], u_file_sha(path))
+    }
+  }
+  # The side compared with is that result's, libraries and digests.
+  since <- read.dcf(file.path(u_here, u$UR_SINCE, "manifest.dcf"))[1L, ]
+  for (f in c("bing_library_version", "yandex_library_version",
+              "corpus_cells_sha256")) {
+    expect_identical(u_manifest[[paste0("since_", f)]],
+                     since[[paste0("new_", f)]])
+  }
+  for (t in c("a", "b")) {
+    path <- file.path(u$UR_SINCE, paste0("tier-", t, ".tsv"))
+    expect_identical(
+      u_manifest[[paste0("input_since_tier_", t)]],
+      paste0("dev/union-replay/", path, " ", u_file_sha(file.path(u_here,
+                                                                  path)))
+    )
   }
 })
 
@@ -151,8 +180,11 @@ test_that("the historical and the new Tier B totals are the published ones", {
   )
   expect_identical(
     u$ur_rates(u_new_b),
-    c(cells = 1268L, unanimous = 948L, split = 320L, in_contract = 1263L,
-      in_contract_unanimous = 943L, in_contract_split = 320L)
+    c(cells = 1268L, unanimous = 951L, split = 317L, in_contract = 1263L,
+      in_contract_unanimous = 946L, in_contract_split = 317L)
+  )
+  expect_identical(
+    u$ur_rates(u_since[u_since$tier == "B", ])[["in_contract_split"]], 320L
   )
 })
 
@@ -218,71 +250,55 @@ test_that("the tier tables are the corpus's, with its fragment cells", {
 
 test_that("both change tables are recomputed, with class, cause and source", {
   expect_setequal(names(u_bodies), u_corpus$body_sha256)
-  for (x in list(list(u_live, u_changes), list(u_recent_live, u_recent))) {
-    table <- x[[2L]]
-    none <- data.frame(decision = table$none_decision, line = table$none_line)
-    expect_identical(nrow(x[[1L]]), nrow(table))
-    live <- u$ur_classify(x[[1L]], none, u_bodies, u_targets)
+  for (x in u_tables) {
+    none <- data.frame(decision = x$table$none_decision,
+                       line = x$table$none_line)
+    expect_identical(nrow(x$live), nrow(x$table))
+    live <- u$ur_classify(x$live, none, u_bodies, u_targets, x$masked,
+                          x$causes)
     live$row <- NULL
-    expect_identical(u$ur_as_read(live), table)
+    expect_identical(u$ur_as_read(live), x$table)
   }
 })
 
 test_that("this tree's package repeats the changed legs in both URL modes", {
-  for (x in list(list(u_live, u_changes), list(u_recent_live, u_recent))) {
+  for (x in u_tables) {
     for (mode in c("rfc3986", "none")) {
-      live <- u$ur_evaluate(x[[1L]], u_bodies, u_targets, mode,
+      live <- u$ur_evaluate(x$live, u_bodies, u_targets, mode,
                             robotstxtr::robots_evaluate_text_v1)
       pre <- if (mode == "none") "none" else "new"
-      expect_identical(live$decision, x[[2L]][[paste0(pre, "_decision")]])
-      expect_identical(live$line, x[[2L]][[paste0(pre, "_line")]])
+      expect_identical(live$decision, x$table[[paste0(pre, "_decision")]])
+      expect_identical(live$line, x$table[[paste0(pre, "_line")]])
     }
   }
 })
 
-test_that("since 77483be only 56 Bing legs changed", {
-  expect_identical(unique(u_recent$leg), "bing")
+test_that("since 8d9dcce 188 legs changed, each through one shown cause", {
   expect_identical(
-    c(table(paste(u_recent$tier, u_recent$token, u_recent$old_decision))),
-    c("A adidxbot allow" = 3L, "A adidxbot disallow" = 2L,
-      "A bingbot allow" = 14L, "A bingbot disallow" = 1L,
-      "B bingbot allow" = 30L, "B bingbot disallow" = 6L)
+    c(table(paste(u_recent$leg, u_recent$tier, u_recent$cause))),
+    c("bing A bing-added-field-name" = 78L, "bing A bing-body-limit" = 1L,
+      "bing A bing-crawl-delay-line" = 2L, "bing A bing-inert-added" = 6L,
+      "bing A bing-name-suffix" = 6L, "bing A bing-no-colon-rule" = 18L,
+      "bing A bing-single-word-line" = 2L,
+      "bing B bing-added-field-name" = 41L,
+      "bing B bing-crawl-delay-line" = 1L, "bing B bing-index-allow" = 1L,
+      "bing B bing-inert-added" = 3L, "bing B bing-no-colon-rule" = 11L,
+      "bing B bing-single-word-line" = 1L,
+      "yandex A yandex-additional-name" = 2L,
+      "yandex A yandex-no-colon-line" = 10L,
+      "yandex B yandex-no-colon-line" = 5L)
   )
-  expect_identical(unique(u_recent$cause), "bing-misspelled-field")
-  # The full records of Tier B, with the reasons and the reported digests,
-  # change on the same legs.
-  full <- u$ur_run(u_corpus[u_corpus$tier == "B", ],
-                   u$ur_records(u_blobs$since_tier_b)$rows)
-  expect_identical(u$ur_as_read(u$ur_tier_table(full))[["bing"]] !=
-                     u_tier_b$bing,
-                   u_tier_b$id %in% u_recent$new_id)
-  # Without the cause they stay in the table, unresolved.
-  rest <- u$UR_CAUSES[u$UR_CAUSES$cause != "bing-misspelled-field", ]
+  expect_identical(u_tables[[2L]]$masked, u_recent$cause)
+  # Without the masks every row stays in the table, unresolved.
   none <- data.frame(decision = u_recent$none_decision,
                      line = u_recent$none_line)
-  got <- u$ur_classify(u_recent_live, none, u_bodies, u_targets, rest)
-  expect_identical(got$class, rep("unresolved", 56L))
-})
-
-test_that("with the misspelled names masked, Bing's old answer comes back", {
-  # The first letter of each name becomes X: an unknown field on the same line.
-  mask <- function(body, token) {
-    lines <- u$ur_lines(body)
-    at <- u$ur_misspelled(lines, token, TRUE) |
-      u$ur_misspelled(lines, token, FALSE)
-    expect_true(any(at))
-    lines[at] <- sub("[DU]", "X", lines[at], useBytes = TRUE)
-    charToRaw(paste0(lines, "\n", collapse = ""))
-  }
-  for (i in seq_len(nrow(u_recent_live))) {
-    row <- u_recent_live[i, ]
-    body <- list(mask(u_bodies[[row$body_sha256]], row$token))
-    names(body) <- row$body_sha256
-    got <- u$ur_evaluate(row, body, u_targets, "rfc3986",
-                         robotstxtr::robots_evaluate_text_v1)
-    expect_identical(c(got$decision, got$line),
-                     c(row$old_decision, row$old_line), label = row$new_id)
-  }
+  got <- u$ur_classify(u_recent_live, none, u_bodies, u_targets,
+                       rep("none", 188L), u$UR_CAUSES[0L, ])
+  expect_identical(got$class, rep("unresolved", 188L))
+  # The first table has both kinds of cause.
+  shown <- u_changes$cause %in% u$UR_MASKS$cause
+  expect_identical(sort(unique(u_changes$cause[shown])),
+                   c("bing-index-allow", "bing-no-colon-rule"))
 })
 
 test_that("the coverage table is recomputed", {
@@ -328,7 +344,7 @@ test_that("every changed leg has a class, a cause and a source", {
   expect_true(all(u_changes$source[!open] != "none"))
   expect_identical(
     c(table(u_changes$class)),
-    c("contract change" = 1074L, "matcher correction" = 108L,
+    c("contract change" = 1074L, "matcher correction" = 111L,
       "preprocessing" = 10L)
   )
 })
@@ -411,14 +427,14 @@ u_fixtures <- list(
     "yandex", TRUE, "User-agent: *\nDisallow: /%7Ea\n", "2", "/%7Ea", "/%7Ea"
   )
 )
-u_class <- function(f, causes = u$UR_CAUSES, none = NULL) {
+u_class <- function(f, causes = u$UR_CAUSES, none = NULL, masked = "none") {
   if (is.null(none)) {
     none <- data.frame(decision = f$row$new_decision, line = f$row$new_line)
   }
   u$ur_classify(f$row, none,
                 stats::setNames(list(f$body), f$row$body_sha256),
                 stats::setNames(list(f$target), f$row$path_query_sha256),
-                causes)
+                masked, causes)
 }
 
 test_that("each cause explains its own fixture and nothing else does", {
@@ -434,6 +450,93 @@ test_that("each cause explains its own fixture and nothing else does", {
     expect_identical(got$class, "unresolved", label = name)
     expect_identical(got$source, "none")
   }
+})
+
+# A small file per mask: the crawler, the body, the target, the answer of the
+# library before the change, with its line, and the answer now.
+u_euro <- rawToChar(as.raw(c(0xe2, 0x82, 0xac)))
+u_shown <- list(
+  "bing-added-field-name" = c(
+    "bingbot", "User-agent: *\nDISALOW: /x\n", "/x", "allow none",
+    "disallow 2"
+  ),
+  "bing-no-colon-rule" = c(
+    "bingbot", "User-agent: *\nDisallow /x\n", "/x", "allow none",
+    "disallow 2"
+  ),
+  "bing-single-word-line" = c(
+    "bingbot", "User-agent: bingbot\nFoobar\nUser-agent: b\nDisallow: /x\n",
+    "/x", "allow none", "disallow 4"
+  ),
+  "bing-crawl-delay-line" = c(
+    "bingbot",
+    "User-agent: bingbot\nCrawl-delay 5\nUser-agent: b\nDisallow: /x\n",
+    "/x", "disallow 4", "allow none"
+  ),
+  "bing-name-suffix" = c(
+    "bingbot", "User-agent: bingbot2\nDisallow: /x\n", "/x", "allow none",
+    "disallow 2"
+  ),
+  "bing-inert-added" = c(
+    "bingbot", paste0("User-agent: *\nDisallow: /", u_euro, "\n"),
+    paste0("/", u_euro), "disallow 2", "allow none"
+  ),
+  "bing-body-limit" = c(
+    "bingbot", paste0("User-agent: *\n#", strrep("p", 512000L),
+                      "\nDisallow: /x\n"), "/x", "disallow 3", "allow none"
+  ),
+  "bing-index-allow" = c(
+    "bingbot", "User-agent: *\nDisallow: /\nAllow: /index.html\n", "/",
+    "disallow 2", "allow 3"
+  ),
+  "yandex-no-colon-line" = c(
+    "Yandex", "User-agent: Yandex\nFoobar\nUser-agent: b\nDisallow: /x\n",
+    "/x", "allow none", "disallow 4"
+  ),
+  "yandex-additional-name" = c(
+    "YandexAdditionalBot", "User-agent: YandexAdditional\nDisallow: /x\n",
+    "/x", "allow none", "disallow 2"
+  )
+)
+
+test_that("each mask shows its own change on a small file, and only that", {
+  expect_setequal(names(u_shown), u$UR_MASKS$cause)
+  evaluate <- robotstxtr::robots_evaluate_text_v1
+  for (name in names(u_shown)) {
+    x <- u_shown[[name]]
+    old <- strsplit(x[[4L]], " ", fixed = TRUE)[[1L]]
+    body <- charToRaw(x[[2L]])
+    target <- charToRaw(x[[3L]])
+    row <- data.frame(
+      leg = u$UR_MASKS$leg[u$UR_MASKS$cause == name], token = x[[1L]],
+      old_decision = old[[1L]], old_line = old[[2L]],
+      body_sha256 = u$ur_sha(body), path_query_sha256 = u$ur_sha(target)
+    )
+    bodies <- stats::setNames(list(body), row$body_sha256)
+    targets <- stats::setNames(list(target), row$path_query_sha256)
+    now <- u$ur_evaluate(row, bodies, targets, "rfc3986", evaluate)
+    expect_identical(paste(now$decision, now$line), x[[5L]], label = name)
+    expect_identical(u$ur_masked(row, bodies, targets, evaluate), name)
+    rest <- u$UR_MASKS[u$UR_MASKS$cause != name, ]
+    expect_identical(u$ur_masked(row, bodies, targets, evaluate, rest), "none",
+                     label = name)
+    # An old answer that was another one is not explained.
+    row$old_line <- "9"
+    expect_identical(u$ur_masked(row, bodies, targets, evaluate), "none")
+  }
+})
+
+test_that("a mask leaves the other lines and every line end alone", {
+  body <- charToRaw("User-agent: a\r\nFoobar\rUser-agent: b\n\nAllow: /")
+  expect_identical(
+    rawToChar(u$ur_mask_body("yandex-no-colon-line", body, "Yandex")),
+    "User-agent: a\r\nX: x\rUser-agent: b\n\nAllow: /"
+  )
+  for (cause in setdiff(u$UR_MASKS$cause, c("yandex-no-colon-line",
+                                            "bing-single-word-line"))) {
+    expect_identical(u$ur_mask_body(cause, body, "bingbot"), body)
+  }
+  expect_error(u$ur_mask_body("other", body, "bingbot"), "no mask for other")
 })
 
 test_that("a run made on another corpus stops the replay", {
@@ -469,6 +572,8 @@ test_that("the misspelled-field cause covers each way an answer changes", {
   expect_false(hit(sprintf(star, "Useragents"), 2L, NA))
   expect_false(hit(paste0(sprintf(star, "Useragent"),
                           "User-agent: bingbot\nAllow: /y\n"), 2L, NA))
+  # A name that only a later version reads is another cause.
+  expect_false(hit("User-agent: *\nDISALOW: /x\n", NA, 2L))
   # A misspelled line that has no part in the answer explains nothing.
   expect_false(hit("User-agent: *\nDisalow: /y\nDisallow: /x\n", NA, 3L))
   expect_false(hit(paste0("Useragent: b\nDisallow: /y\n",
@@ -476,27 +581,30 @@ test_that("the misspelled-field cause covers each way an answer changes", {
 })
 
 test_that("the misspelled names are the ones this tree's package reads", {
-  other <- c("disalow", "DISALOW", "useragent", "user agent", "Useragents",
-             "DisallowAITraining", "Allowed")
+  other <- c("DisaLow", "Alow", "disallowaitraining", "ALLOWAITRAINING",
+             "Useragents", "user-agents")
   names <- c(u$UR_BING_NAMES$name, other)
-  agent <- c(u$UR_BING_NAMES$agent, startsWith(other, "u") |
-               startsWith(other, "U"))
+  Encoding(names) <- "unknown"
+  agent <- c(u$UR_BING_NAMES$agent, grepl("^[Uu]", other))
+  allow <- grepl("^allow|^alow", names, ignore.case = TRUE, useBytes = TRUE)
+  since <- c("0.3.0", "0.4.0", "0.6.0")
   for (token in c("bingbot", "adidxbot", "OtherBot")) {
     live <- vapply(seq_along(names), function(i) {
       body <- if (agent[[i]]) {
         paste0("User-agent: ", token, "\nDisallow: /y\n", names[[i]],
                ": other\nDisallow: /x\n")
       } else {
-        paste0("User-agent: ", token, "\n", names[[i]], ": /x\n")
+        paste0("User-agent: ", token, "\n", if (allow[[i]]) "Disallow: /\n",
+               names[[i]], ": /x\n")
       }
       robotstxtr::robots_evaluate_text_v1(
         body, "https://example.com/x", token, "bing", "bing"
       )$results$url_decision
     }, character(1L))
     # A name that is read adds the rule, or takes it to the other group.
-    read <- live == ifelse(agent, "allow", "disallow")
-    listed <- u$ur_misspelled(paste0(names, ": x"), token, TRUE) |
-      u$ur_misspelled(paste0(names, ": x"), token, FALSE)
+    read <- live == ifelse(agent | allow, "allow", "disallow")
+    listed <- u$ur_misspelled(paste0(names, ": x"), token, TRUE, since) |
+      u$ur_misspelled(paste0(names, ": x"), token, FALSE, since)
     expect_identical(read, listed, label = token)
   }
 })
@@ -515,6 +623,12 @@ test_that("preprocessing needs the old decision and line, and a new decision", {
   expect_identical(u_class(f, none = none)$class, "unresolved")
 })
 
+test_that("the value of a rule is read with and without a colon", {
+  expect_identical(u$ur_rule("Disallow: /x # n"), "/x")
+  expect_identical(u$ur_rule("Disallow   /x # a: b"), "/x")
+  expect_identical(u$ur_rule("Disallow /a:/b"), "/b")
+})
+
 test_that("a rule that is not the one reported explains nothing", {
   f <- u_fixtures[["yandex-escape"]]
   f$row$old_rule_sha256 <- u$ur_sha(charToRaw("/other"))
@@ -525,6 +639,13 @@ test_that("the stack test needs a line inside one User-agent run", {
   gap <- function(...) u$ur_stack_gap(c(...), length(c(...)))
   expect_true(gap("User-agent: a", "", "User-agent: b", "Disallow: /"))
   expect_true(gap("User-agent: a", "# n", "User-agent: b", "Allow: /",
+                  "Disallow: /"))
+  # A line with text and no colon is skipped; a comment hides a colon.
+  expect_false(gap("User-agent: a", "Foobar", "User-agent: b", "Disallow: /"))
+  expect_false(gap("User-agent: a", "Foo # a: b", "User-agent: b",
+                   "Disallow: /"))
+  expect_true(gap("User-agent: a", ": x", "User-agent: b", "Disallow: /"))
+  expect_true(gap("User-agent: a", "Foobar", "", "User-agent: b",
                   "Disallow: /"))
   expect_false(gap("User-agent: a", "User-agent: b", "Disallow: /"))
   expect_false(gap("User-agent: a", "User-agent: b", "", "Disallow: /"))
@@ -596,13 +717,16 @@ test_that("the encoding controls cover each kind of outcome", {
                    "target changed, disallow to allow")) {
     expect_setequal(cells$backend[cells$effect == effect], e$UE_LEGS)
   }
-  bad <- cells[cells$family == "invalid-utf8-target" & cells$witness == "1", ]
-  expect_identical(nrow(bad), 9L)
-  expect_true(all(bad$status == "failed" & bad$decision == "none"))
-  expect_true(all(startsWith(bad$reason, "refused: ")))
-  # The same bytes unmarked are evaluated: the refusal is the runner's.
-  un <- cells[cells$family == "invalid-utf8-unmarked" & cells$witness == "1", ]
-  expect_true(all(un$status == "ok"))
+  # A target that is not UTF-8 is evaluated, and alike whether its string is
+  # marked as bytes or not (#143). Until then the marked one was refused.
+  expect_true(all(cells$status == "ok"))
+  one <- function(family) {
+    x <- cells[cells$family == family, ]
+    x <- x[order(x$witness, x$mode, x$backend), ]
+    rownames(x) <- NULL
+    x[c("target_hex", "mode", "backend", "decision", "line")]
+  }
+  expect_identical(one("invalid-utf8-target"), one("invalid-utf8-unmarked"))
 })
 
 test_that("the two NUL readings are labeled and differ", {
@@ -624,6 +748,10 @@ test_that("Google's index cases keep the reference's answers", {
   expect_identical(google$family, cases$id)
   expect_identical(google$decision, cases$ref_decision)
   expect_true(all(google$effect == "as the Google reference"))
+  # Bing opens the folder of an index page too since 0.6.0 (#81); Yandex gives
+  # another answer in the 13 cases that need it.
+  other <- table(rows$backend, rows$effect)[, "not as the Google reference"]
+  expect_identical(c(other), c(bing = 0L, google = 0L, yandex = 13L))
 })
 
 test_that("the case-file escapes decode to their bytes", {
