@@ -1937,7 +1937,8 @@ agent_preset_behaviors_build_v1 <- function() {
         "The robots.txt check reads the plain form: observed for `%61`, `%6F`,",
         "`%71` and `%2D` (refused by a rule with the plain character); for a",
         "digit, `_` and `~` inferred. A rule that holds such an escape was not",
-        "asked: it is not changed, so it matches no valid URL here"
+        "asked: it is not changed, so it does not match that escape in a path",
+        "or a query"
       )
     ),
     row(

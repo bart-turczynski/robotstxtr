@@ -372,7 +372,8 @@ two rules, one for each spelling. A `*` in a rule is a wildcard, which matches b
 
 Added 2027-01-01 (#273). Gemini's `GoogleAgent-URLContext`, through the Gemini API's `url_context` tool
 (`gemini-3.5-flash-lite`), on the same three test hosts: 1 January 2027, 09:32 to 09:37 UTC, 77 URLs in
-78 calls. 60 of the answers are about a page that exists; the other pages show the request alone.
+78 calls. 60 of the answers are about a page that exists, 58 of them on two of the hosts and two controls
+on the third; the other pages show the request alone.
 The same questions on 2 January 2027 gave the same answers.
 
 Before it compares a URL with a rule, Gemini writes an escaped letter, digit, `-`, `_` or `~` as the plain
