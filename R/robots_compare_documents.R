@@ -48,7 +48,8 @@
 #'   (unique, no `NA`) and exactly one source of `file` (a path), `body` (a
 #'   list column of raw vectors), `text` (character) or `url` (fetched
 #'   through [robots_compare_fetches()] only when `max_requests > 0`).
-#'   Optional: `comparison_set` (documents are paired only within a set),
+#'   Optional: `comparison_set` (documents are paired only within a set,
+#'   unless `pairs` says otherwise),
 #'   `order` (numeric or `POSIXct`, the version order within a set and
 #'   scope), `observed_at`, `scheme`, `host`, `port` (the scope),
 #'   `capture_state` (`complete`, `truncated`, `unknown`; a `file` row
@@ -74,7 +75,9 @@
 #'   `to_document_id`, with optional `from_reader` and `to_reader` (requested
 #'   readers or `NA`). `NULL` pairs each document with the next by `order`
 #'   within its comparison set and scope, under each reader against itself;
-#'   a missing or tied `order` there aborts.
+#'   a missing or tied `order` there aborts. Pairs you give may also cross
+#'   sets and scopes. Their ids must equal a `document_id`: a number is never
+#'   rounded, and as text it is written in full (`"100000"`).
 #' @param derive_probes A single `TRUE` or `FALSE`: derive probes from every
 #'   rule value in the Google views, and in `claude`'s decoded views, on
 #'   either side of any pair (see Value). None comes from the `bing` or

@@ -54,6 +54,8 @@
 
 * `rbind()` of a `$robots` table saved by 0.3.1 with a new one fails, since the new one has 18 more columns.
 
+* `robots_body()` raises `robotstxtr_no_source` for a result without any file; it was `robotstxtr_ambiguous_source` or, with a `source_id`, `robotstxtr_unknown_source` (#147).
+
 * `print()`, `format()` and `str()` show counts, row numbers and status codes, not URLs or user agents. Warnings and errors name a file or URL by its row number (#25).
 
 * `ssrfr (>= 1.1.0)` replaces `httr2` in Imports, `punycoder` is new there, and `rurl (>= 3.1.0)` is required.
