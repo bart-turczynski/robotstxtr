@@ -3683,10 +3683,9 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
   # TRUE when the `rule_id` was present earlier, then absent); its agents
   # play no part.
   present_in <- function(table) {
-    function(id, unit) {
+    function(id) {
       s <- summary_of(id)[[table]]
-      key <- if (table == "rules") s$rule_id else s$group_key
-      if (unit %in% key) "present" else "absent"
+      if (table == "rules") s$rule_id else s$group_key
     }
   }
   # A removed rule or group is absent on the `to` side, so nothing of it
@@ -3726,10 +3725,12 @@ cd_rules_level <- function(docs, rows, intake, plan, views) {
 # version without a label (a non-2xx policy outcome) is passed over, as
 # `body_returning` passes it. A row whose unit is `gone`
 # (removed: absent on the `to` side) is "FALSE".
-# NA for a set and scope whose order is missing or tied. One walk per
-# distinct (set and scope, reader, unit).
+# NA for a set and scope whose order is missing or tied. `units_of(id)` gives
+# the units present in a view. Each set and scope is laid out once per reader,
+# with the versions that hold each unit, and a verdict is worked out only for
+# the versions that have a row (#269).
 cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
-                              state_of, gone) {
+                              units_of, gone) {
   out <- rep(NA_character_, length(doc))
   out[gone] <- "FALSE"
   if (all(gone)) {
@@ -3740,10 +3741,9 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
   bodyless <- cd_bodyless_2xx(intake)
   by_group <- split(seq_along(group), group)
   live <- which(!gone)
-  combos <- split(live, paste(group[doc[live]], reader[live], unit[live],
-                              sep = "\r"))
-  for (rows_c in combos) {
-    i <- rows_c[[1L]]
+  for (rows_r in split(live, paste(group[doc[live]], reader[live],
+                                   sep = "\r"))) {
+    i <- rows_r[[1L]]
     m <- by_group[[as.character(group[doc[[i]]])]]
     if (length(m) > 1L && (anyNA(ord[m]) || anyDuplicated(ord[m]) > 0L)) {
       next
@@ -3756,14 +3756,39 @@ cd_view_returning <- function(docs, rows, intake, views, doc, reader, unit,
     m <- m[walked]
     ids <- ids[walked]
     declined <- declined[walked]
-    state <- vapply(ids, function(v) {
-      if (is.na(v)) NA_character_ else state_of(v, unit[[i]])
-    }, character(1L), USE.NAMES = FALSE)
-    state[declined] <- "declined"
-    walk <- cd_returning_walk(state, intake$capture_state[m])
-    out[rows_c] <- walk[match(doc[rows_c], m)]
+    # The state of a unit that no version holds.
+    without <- ifelse(is.na(ids), NA_character_, "absent")
+    without[declined] <- "declined"
+    capture <- intake$capture_state[m]
+    sure <- !is.na(without) & !is.na(capture) & capture == "complete"
+    at <- match(doc[rows_r], m)
+    asked <- unique(unit[rows_r])
+    holders <- cd_unit_holders(ids, asked, units_of)
+    of <- match(unit[rows_r], asked)
+    # Rows that share the version and the unit share the verdict.
+    case <- (of - 1) * length(m) + at
+    first <- which(!duplicated(case))
+    verdict <- rep(NA_character_, length(first))
+    for (j in which(!is.na(without[at[first]]))) {
+      k <- at[[first[[j]]]]
+      state <- without
+      state[holders[[of[[first[[j]]]]]]] <- "present"
+      verdict[[j]] <- cd_returning_at(k, state %in% state[[k]], sure)
+    }
+    out[rows_r] <- verdict[match(case, case[first])]
   }
   out
+}
+
+# For each of the `units`, the places in `ids`, views in order, of those that
+# hold it. A view that is NA holds none.
+cd_unit_holders <- function(ids, units, units_of) {
+  known <- which(!is.na(ids))
+  held <- lapply(ids[known], units_of)
+  split(
+    rep(known, lengths(held)),
+    factor(match(unlist(held), units), levels = seq_along(units))
+  )
 }
 
 # `pair_readers` with the rules level: `n_rule_changes` filled (`NA` where
