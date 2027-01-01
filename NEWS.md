@@ -4,7 +4,9 @@
 
 * The `ssrf_guard` argument is gone, and so is that column of `$results` and `$evidence`. Passing the argument is an error; `fetch_allow_ranges` lists the internal ranges you allow (#58).
 
-* Every function that fetches still refuses `localhost`, private addresses and names that resolve to them: `ssrf_blocked`, `allowed = NA`. `fetch_allow_ranges = c("127.0.0.0/8", "::1/128")` opens your own machine.
+* Write argument names in full. `fetch = ` now fits two arguments, and `TRUE` or `FALSE` by position, where `ssrf_guard` was, is an error.
+
+* Every function that fetches refuses `localhost`, private and reserved addresses, and names that resolve to them: `ssrf_blocked`, `allowed = NA`. `fetch_allow_ranges = c("127.0.0.0/8", "::1/128")` opens your own machine.
 
 * Fetches never use a proxy. On a machine that reaches the internet only through one, they end as `network_error`.
 
@@ -18,9 +20,15 @@
 
 * The v1 `yandex` matcher now matches the rule `/a` to the URL `/%61`, but no URL to a rule with a lower-case escape, an escape such as `%7E`, or raw non-ASCII letters.
 
-* The v1 `yandex` and `bing` matchers follow group names, blank lines and misspelled lines as the engines' own testers do, so answers can change.
+* The v1 `bing` matcher matches no URL to a rule with a raw accented letter such as `é`. Write it as `%C3%A9`.
 
-* The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; a smaller one is read.
+* The v1 `yandex` matcher ends a list of `User-agent` lines at a blank line, a comment or another directive. Names above it do not get the rules below.
+
+* The v1 `yandex` matcher counts a `YandexBot` group for `Yandex`, reads `Disallow :` with a space, and skips a byte-order mark at the start of a file.
+
+* The v1 `bing` matcher reads misspelled keys such as `Dissallow`, lines without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
+
+* The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; the limit was 500,000.
 
 * The v1 `bing` matcher reads a file's first 512,000 bytes, up to the last complete line. Bing documents no limit; Bingbot was seen to stop between 500,100 and 512,000 (#238).
 
@@ -30,11 +38,13 @@
 
 * A 2xx file over `max_bytes` is read up to its last complete line, with `body_truncated = TRUE`; it was `body_too_large` (RFC 9309 §2.5).
 
-* A URL that a browser and the matcher would read as two different hosts is refused as invalid input, and so is one without a host, such as `https:///example.com/`.
+* Functions that fetch refuse a URL that a browser and the matcher would read as two different hosts, and one without a host, such as `https:///example.com/`: `input_invalid`.
 
 * A redirect to an address with a user name in it is refused as `ssrf_blocked`. One with an unusual 3xx status, several `Location` fields or no host in them is a `redirect_error`.
 
-* A server that never answers the TLS handshake ends as `timeout` after about 3 seconds, not as `network_error` after 10. `connect_timeout` sets the limit.
+* A slow or silent server ends as `timeout`, and a failed certificate or TLS check as `tls_error`; both could be `network_error`.
+
+* Connecting, the TLS handshake included, may take 3 seconds, not the whole `timeout`. `connect_timeout` sets the limit.
 
 * `timeout` is one budget per site, redirects included, rounded up to whole seconds.
 
@@ -42,15 +52,19 @@
 
 * The validator has about 100 new checks, so a file that was `valid` can now get `warning`, such as one with `Disallow: /` under `User-agent: *`, which ChatGPT does not obey.
 
-* The validator calls an empty `Disallow:` info, not a warning, and a file without rules `valid` with the info `no_rules`, not an error.
+* Nearly every file now gets rows in `$diagnostics`, many of them only `info`. To find clean files, test for `validation_status == "valid"`, not for zero rows.
+
+* The validator calls an empty `Disallow:` info (`allow_all_disallow`), not a warning (`empty_rule_value`), and an empty file `valid` with the info `no_rules`, not an error.
+
+* The validator gives an HTML page the warning `html_body`, not errors.
 
 * The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
 
 * Take columns by name, not by number: `body` in `$robots` moved from 14 to 32, and `matched_rule_value_raw` in v1 results from 34 to 47.
 
-* `rbind()` of a `$robots` table saved by 0.3.1 with a new one fails, since the new one has 18 more columns.
+* `rbind()` of a table saved by 0.3.1 with a new one fails for `$robots`, `$evidence`, `$documents` and v1 `$results`, which have new columns.
 
-* `print()`, `format()` and `str()` show counts, row numbers and status codes, not URLs or user agents. Warnings and errors name a file or URL by its row number (#25).
+* `print()`, `format()` and `str()` show counts, row numbers and status codes, not URLs or user agents (#25).
 
 * `ssrfr (>= 1.1.0)` replaces `httr2` in Imports, `punycoder` is new there, and `rurl (>= 3.1.0)` is required.
 
@@ -94,13 +108,9 @@
 
 * The `rfc9309` matcher now answers. `rfc9309_basis` says whether RFC 9309 requires, recommends or leaves open each answer.
 
-* The `rfc9309` matcher takes less time on unusual files.
-
 * The `chatgpt` and `claude` readers read `%24` and `%2A` as Google does. In a first live test both fetchers turned them into `$` and `*`, so they can decide otherwise (#246).
 
 * The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
-
-* The `yandex` matcher skips a line without a colon between two `User-agent` lines, so the lists before and after it are one group (#203).
 
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 
@@ -108,17 +118,15 @@
 
 * The `bing` ruleset allows everything behind more than ten redirects, as Bingbot was observed to do, when `redirect_limit` lets the fetch go that far (#125).
 
-* The `bing` and `yandex` matchers refuse a URL without a scheme (#141).
-
 * The `google` matcher no longer parses a file, or picks a crawler's lines, again for each URL you ask about (#149).
 
-* `robots_evaluate_text_v1()` answers a call with many URLs in less time than 0.3.1 did, when most of them are ordinary `http` or `https` URLs (#168).
+* `robots_evaluate_text_v1()` answers a call with many URLs in less time than 0.3.1 did, but one with a single URL in more. Pass all URLs in one call (#168).
 
 * A NUL byte ends its line for the `google` matcher, also in a fetched file, as in Google's open-source parser.
 
 * `as_legacy_robots_decisions_v1()` also takes a result that robotstxtr 0.3.1 saved (#146).
 
-* `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
+* `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`, and has two new columns and new values of `group_selection`. `token_policy` is `recorded_profiles` for both.
 
 * The contract's schema revision is `2026-12-31.3`; it was `2026-08-25.1`.
 
@@ -132,7 +140,9 @@
 
 * A host with non-ASCII letters is mapped with UTS #46, so `BÜCHER.example` and `bücher.example` share one robots.txt (RFC 3986 §3.2.2).
 
-* A response header may take up to 64 KiB and 256 fields. `fetch_user_agent` must be a valid header value.
+* A numeric or short host such as `127.1` is read as the IPv4 address it names, as browsers do; it was `input_invalid`.
+
+* A response header over 64 KiB or 256 fields is a `network_error`. `fetch_user_agent` must be a valid header value.
 
 * A time limit (`setTimeLimit()`) or Ctrl-C ends a call while a matcher runs (#137).
 
@@ -154,9 +164,7 @@
 
 * `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
 
-* The validator tries another page file when a crawler can fetch the first example despite a rule that blocks the file type (#258).
-
-* For groups naming only Yandex crawlers, the validator names the escaped rule when a blocked page file has two spellings (#261).
+* `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
@@ -172,13 +180,13 @@
 
 * For a `Disallow: /` under `User-agent: *`, the validator names the crawlers that it does not stop. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
 
-* `robots_validate_url()` has a code of its own for each kind of failed fetch and redirect, and says what Google, Yandex and Bing do with it. It also checks `Content-Type`.
+* `robots_validate_url()` has a code of its own for each kind of failed fetch and redirect, not `acquisition_failed`, and says what Google, Yandex and Bing do with it. It also checks `Content-Type`.
 
 * `Content-Signal` and `License` lines get their own codes: `content_signal_directive` and `rsl_license_directive`.
 
 * A check that would take too long on a large file stops and says so (`rule_check_stopped`).
 
-* The validator needs less time for a file with thousands of groups that name the same crawler (#221).
+* The validator checks more and so takes longer: about a second for some files of a few kilobytes.
 
 ## Documentation
 
