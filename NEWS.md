@@ -38,7 +38,7 @@
 
 * `allowed_by_robots_url()` and the v1 `google` matcher read a file's first 512,000 bytes, not 524,288, up to the last complete line.
 
-* A 2xx file over `max_bytes` is read up to its last complete line, with `body_truncated = TRUE`; it was `body_too_large` (RFC 9309 §2.5).
+* A 2xx file over `max_bytes` is read up to its last complete line, with `body_truncated = TRUE`; it was `body_too_large`. The v1 functions can answer `incomplete_evidence` for it.
 
 * Functions that fetch refuse a URL that a browser and the matcher would read as two different hosts, and one without a host, such as `https:///example.com/`: `input_invalid`.
 
@@ -128,7 +128,7 @@
 
 * The `google` matcher no longer parses a file, or picks a crawler's lines, again for each URL you ask about (#149).
 
-* `robots_evaluate_text_v1()` answers a call with many URLs in less time than 0.3.1 did, when most of them are ordinary `http` or `https` URLs (#168).
+* `robots_evaluate_text_v1()` answers a call with many URLs in less time than 0.3.1 did, when nearly all of them are ordinary `http` or `https` URLs (#168).
 
 * A NUL byte ends its line for the `google` matcher, also in a fetched file, as in Google's open-source parser.
 
