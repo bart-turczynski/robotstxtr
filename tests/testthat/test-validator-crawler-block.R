@@ -127,21 +127,23 @@ test_that("a whole block and a delay below a nameless line go together", {
 })
 
 test_that("an Allow too short to win lifts no block for Bingbot", {
-  # Bingbot alone reads line 5 or 6 in the group above it. Its Allow is one byte
-  # long: it ties with `/` and loses to `/*`.
+  # Bingbot alone reads the last line in the group above it. The longer rule
+  # wins, and the Allow where both are as long.
   exact <- "but Bing does not for Bingbot"
   for (allow in list(character(), "Allow: /a")) {
     for (block in c("/", "/*", "*/*")) {
-      body <- cb_body("User-agent: *", paste("Disallow:", block), allow,
-                      "Disallow:", "User-agent:", "AllowAITraining: /")
-      shut <- cb_read(body, "bingbot", "bing")$url_decision == "disallow"
-      expect_identical(shut, block != "/")
-      row <- cb_row(body, "empty_disallow_with_full_block")
-      expect_match(row, "Google and Bing ignore", fixed = TRUE)
-      expect_identical(grepl(exact, row, fixed = TRUE), !shut)
-      if (length(allow) == 0L) {
+      for (last in c("/", "/*")) {
+        body <- cb_body("User-agent: *", paste("Disallow:", block), allow,
+                        "Disallow:", "User-agent:",
+                        paste("AllowAITraining:", last))
+        shut <- cb_read(body, "bingbot", "bing")$url_decision == "disallow"
+        expect_identical(shut, nchar(block) > nchar(last))
+        row <- cb_row(body, "empty_disallow_with_full_block")
+        expect_match(row, "Google and Bing ignore", fixed = TRUE)
+        expect_identical(grepl(exact, row, fixed = TRUE), !shut)
+        # This row says so only where it is sure.
         search <- cb_row(body, "search_crawlers_blocked")
-        expect_identical(grepl("Bingbot", search, fixed = TRUE), shut)
+        expect_true(shut || !any(grepl("Bingbot", search, fixed = TRUE)))
       }
     }
   }

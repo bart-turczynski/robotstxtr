@@ -8407,20 +8407,22 @@ empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
 }
 
 # Whether the rules that Bing's crawler `own` gets keep it out of every page,
-# as search_crawlers_blocked says it, or, for one that is `opened`, out of all
-# that no other Allow opens: no Allow of every path is as long as the block.
+# as search_crawlers_blocked says it, or because its longest Disallow of every
+# path is longer than each Allow. For one that is `opened`, only an Allow of
+# every path counts: the others open what the row says that an Allow opens.
 bing_shut_out <- function(views, own, opened) {
   rules <- native_crawler_rules(views, own, own)
+  if (is.null(rules)) {
+    return(FALSE)
+  }
   if (!is.null(whole_site_rule(rules))) {
     return(TRUE)
-  }
-  if (!opened || is.null(rules)) {
-    return(FALSE)
   }
   every <- whole_site_value(rules$value)
   size <- lengths(rules$value)
   disallow <- rules$type == "disallow"
-  max(0L, size[every & disallow]) > max(0L, size[every & !disallow])
+  lifts <- !disallow & (every | !opened)
+  max(0L, size[every & disallow]) > max(0L, size[lifts])
 }
 
 # Bing's crawlers that the full blocks on the lines `root` block by exact
