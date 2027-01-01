@@ -1645,7 +1645,7 @@ agent_encode_query_slash_v1 <- function(bytes) {
 
 # What each agent reader writes for a part of a parameter's value when it
 # rebuilds a query (#251): the part as given, a character or an escape in upper
-# case, and what becomes of it. Only what was seen on 2026-12-31 is here
+# case, and what becomes of it. Only what was seen is here
 # (design/reserved-escapes.md). A letter, a digit, `-` and `~` stay as they are,
 # and so do the escapes of a character outside ASCII (agent_query_kept_v1()).
 agent_query_values_v1 <- function(preset) {

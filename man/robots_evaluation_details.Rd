@@ -411,7 +411,7 @@ ChatGPT-User. It reads the same escapes in the path as the plain character,
 but for \verb{\%3B} (\verb{;}), and checks more than that form (below).
 
 Both readers read the escapes in a path as both agents were seen to on two
-test hosts (31 December 2026):
+test hosts (31 December 2026 and 1 January 2027):
 \itemize{
 \item \code{"chatgpt"} checks only the URL with the plain characters.
 \verb{Disallow: /a$b} stops \verb{/a\%24b} too, and \verb{Disallow: /a\%24b} stops neither
@@ -440,7 +440,7 @@ inferred from the request (\code{behaviors}: \code{decode_path_escapes},
 segment is not known: it is read as written, with a note.
 
 Both readers also rebuild a query from its parameters, as both agents were
-seen to on 31 December 2026, and compare only the rebuilt one:\tabular{lll}{
+seen to on the same two dates, and compare only the rebuilt one:\tabular{lll}{
    URL \tab \code{"claude"} \tab \code{"chatgpt"} \cr
    \verb{/q?b=2&a=1} \tab \verb{/q?a=1&b=2} \tab \verb{/q?a=1&b=2} \cr
    \verb{/q?x=2&x=1} \tab \verb{/q?x=2} \tab \verb{/q?x=1&x=2} \cr

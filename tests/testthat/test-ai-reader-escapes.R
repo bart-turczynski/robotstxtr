@@ -15,8 +15,9 @@ esc_path <- function(results) {
   sub("https://example.com", "", results$matcher_url, fixed = TRUE)
 }
 
-# The rules of the first host and, for each page, whether each agent opened it
-# on 31 December 2026; NA where its tool gave no usable answer.
+# The rules of the first host and, for each page, whether each agent opened it,
+# the same on 31 December 2026 and 1 January 2027; NA where its tool gave no
+# usable answer.
 esc_first <- c("Disallow: /a/file-%2A.html", "Disallow: /b/foo-%24",
                "Disallow: /c/foo-$x", "Disallow: /h/foo-$x",
                "Disallow: /h/foo-%24x", "Disallow: /p/page.html")

@@ -217,12 +217,14 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
 
 ## What Claude-User and ChatGPT-User do
 
-Added 2026-12-31 (#246). Two test hosts, one date: 31 December 2026, 13:29 to 14:58 UTC, one call for
-each page. Claude-User was asked through the Claude API (`web_fetch_20250910`), ChatGPT-User through
-the OpenAI Responses API (`web_search`). The host's access log shows how each spelled its request, and a page under a `Disallow`
-shows what its robots.txt check compared. A control request by curl arrived in the log exactly as it
-was sent, `%7E` and `%41` included, so a decoded character is the agent's own work. All of this
-is OBSERVED unless it says otherwise.
+Added 2026-12-31 (#246). Two test hosts, two dates: 31 December 2026, 13:29 to 14:58 UTC, and 1 January
+2027, 14:46 to 14:55 UTC (some pages a few minutes less than 24 hours after the first), one call for each
+page on each date. Every request and every answer was the same on both. Claude-User was asked through the
+Claude API (`web_fetch_20250910`), ChatGPT-User through the OpenAI Responses API (`web_search`). The
+host's access log shows how each spelled its request, and a page under a `Disallow` shows what its
+robots.txt check compared. A control request by curl arrived in the log exactly as it was sent, `%7E` and
+`%41` included, so a decoded character is the agent's own work. All of this is OBSERVED unless it says
+otherwise.
 
 **The request, in the path**
 
@@ -281,6 +283,8 @@ One reading fits every answer:
 - The check for an escaped digit, `_` or `~`, and for a rule that holds such an escape: INFERRED.
   Letters and `-` were seen: rules with the plain character stopped `/p/p%61ge.html`,
   `/a/semi%2D;x.html` and `/a/col%6Fn-:x.html` for both.
+- Whether the check compares a plain `*`, in a path or a query: a `*` in a rule is a wildcard, so no rule
+  can show it. Seen is that ChatGPT-User's doesn't compare `%2A`.
 - How Claude-User combines an `Allow` with its two checks: INFERRED. The reader matches each URL
   against the whole file, so an `Allow` has to open both.
 - The check for the escapes that both keep (`%2F %3F %23 %25 %5B %5D`): not asked. The readers keep
@@ -289,9 +293,9 @@ One reading fits every answer:
 - The other surfaces of the two companies, and their crawlers.
 
 **The query (#251).** Both agents write a query anew from its parameters, each by rules of its own, and
-their robots.txt check compares only that one (OBSERVED, one date, 31 December 2026). The requests
-are from the first host; the check is from a third host with rules on a query: 62 answers, all of
-which fit, and none of which needs the query as written.
+their robots.txt check compares only that one (OBSERVED on the same two dates, with the same requests
+and answers). The requests are from the first host; the check is from a third host with rules on a
+query. Every answer fits, and none needs the query as written.
 
 | Given | Claude-User | ChatGPT-User |
 |---|---|---|
@@ -343,8 +347,8 @@ two rules, one for each spelling. A `*` in a rule is a wildcard, which matches b
 | `google` | google | Google robots.txt specification: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Googlebot: OBSERVED, one host, December 2026, a `%24` rule does not match a raw `$`, and a raw `$` rule does not match `%24`; `%2A` against a raw `*`, and a lone `%`: inconclusive. Search Console's live test (Google Inspection Tool smartphone): OBSERVED, one host, 2026-12-26, a lone `%` is a plain `%` ("A lone `%`", below); other reserved octets there: not tested. |
 | `bing` | bing | Bing documentation: not checked (needs network) | TESTED (this file): as written; rule hex upper-cased | Bing Webmaster robots.txt Tester: OBSERVED (tester, submitted), bingbot and adidxbot, 2026-07-20 and 2026-07-22: `/mp-%$` disallows `/mp-%` and not `/mp-%25`, and `/ez-%2A$` disallows `/ez-%2A` and not `/ez-anything`. Other reserved octets there: not tested. URL Inspection: not tested. bingbot: OBSERVED, one host, December 2026, a `%2A` rule does not match a raw `*`, and a `%24` rule does not match a raw `$`; lone `%`: no evidence. |
 | `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Lone `%`, 2026-07-14, one date: the rule `/p19/literal/%$` leaves `/p19/literal/%25` allowed; for a target with a raw lone `%` the analyzer shows no answer. Any reserved octet other than `/`, and the served file: not tested. YandexBot: Figure 6 and lone `%`, no evidence. |
-| `claude` | google | Anthropic documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x1 to x5, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | Claude-User, 2026-12-31, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`. ClaudeBot: not tested. |
-| `chatgpt` | google | OpenAI documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | ChatGPT-User, 2026-12-31, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). ChatGPT-User, Responses API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that lower-case escapes were sent upper case, after the model's call (before or after the robots.txt check unknown), and that `%2C` was requested as `,`; the case of `%7B` did not matter in the rule or the URL (OBSERVED, inconclusive on the strict reading, which drops API refusals of unconfirmed wording). GPTBot, OAI-SearchBot: not tested. |
+| `claude` | google | Anthropic documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x1 to x5, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | Claude-User, 2026-12-31 and 2027-01-01, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`. ClaudeBot: not tested. |
+| `chatgpt` | google | OpenAI documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | ChatGPT-User, 2026-12-31 and 2027-01-01, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). ChatGPT-User, Responses API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that lower-case escapes were sent upper case, after the model's call (before or after the robots.txt check unknown), and that `%2C` was requested as `,`; the case of `%7B` did not matter in the rule or the URL (OBSERVED, inconclusive on the strict reading, which drops API refusals of unconfirmed wording). GPTBot, OAI-SearchBot: not tested. |
 | `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | TESTED (`tests/testthat/test-matcher-rules.R`, since ROBO-tcgppljp, 2026-12-04): as written on both sides under `p` (`reserved_class = as_written`, [rfc9309-matcher.md](rfc9309-matcher.md), D5), hex case ignored; Figure 6 as the spec says, which stands after the crawler logs of December 2026 (ROBO-yzkpvkfg, #69); the lone `%` as written since 2026-12-26 (`lone_percent`, #126). A row they move is `choice` with `reserved_class` or `lone_percent` in `rfc9309_basis_points`. | n/a |
 
 The tester readings on record are in the matrix's

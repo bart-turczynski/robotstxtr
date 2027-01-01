@@ -1,6 +1,7 @@
 # The query that Claude-User and ChatGPT-User write anew from a URL's parameters
 # (#251, design/reserved-escapes.md): what each reader compares with a rule,
-# against what the two agents did on two test hosts on 31 December 2026.
+# against what the two agents did on two test hosts on 31 December 2026 and
+# 1 January 2027, the same on both dates.
 
 skip_on_cran()
 

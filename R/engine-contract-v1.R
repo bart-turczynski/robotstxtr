@@ -1326,6 +1326,7 @@ agent_preset_behaviors_build_v1 <- function() {
   ports <- "agent-view-research:access-and-blocklists/robots-parser-ports.md"
   google <- "agent-view-research:rendering/google.md"
   escapes <- "design/reserved-escapes.md#what-claude-user-and-chatgpt-user-do"
+  both_dates <- "2026-12-31 and 2027-01-01"
   encoding <- ports
   dots <- ports
   row <- function(preset, behavior, modeled, tier, source, measured, note) {
@@ -1343,10 +1344,9 @@ agent_preset_behaviors_build_v1 <- function() {
   rebuilt <- function(preset) {
     claude <- identical(preset, "claude")
     row(preset, paste0("rebuild_query_", preset), TRUE, "observed", escapes,
-        "2026-12-31", paste(
+        both_dates, paste(
           "the agent writes a query anew from its parameters, and its",
-          "robots.txt check compares only that query (two hosts, 62",
-          "answers):",
+          "robots.txt check compares only that query (two hosts):",
           if (claude) {
             paste(
               "it splits at `&` and `;`, drops a parameter without a value,",
@@ -1360,7 +1360,9 @@ agent_preset_behaviors_build_v1 <- function() {
               "it splits at `&`, sorts by name and value, gives a bare name a",
               "`=`, and writes `: , $ *` as the plain character, `;` as `%3B`",
               "and a space as `+`. The check was asked for all of these but",
-              "the space, which is inferred from the request"
+              "the space, which is inferred from the request. For a `*` it",
+              "was seen only that it doesn't compare `%2A`: a `*` in a rule is",
+              "a wildcard, so no rule can show more"
             )
           },
           "A `+`, a `%2B` and `%C3%A9` were kept; that the escapes of every",
@@ -1369,7 +1371,7 @@ agent_preset_behaviors_build_v1 <- function() {
   }
   unreserved <- function(preset) {
     row(preset, "decode_path_unreserved", TRUE, "observed", escapes,
-        "2026-12-31", paste(
+        both_dates, paste(
           "`%7E %41 %7A %31 %2D %5F` in a path were requested as",
           "`~ A z 1 - _`. The robots.txt check reads the plain form: observed",
           "for `%61`, `%6F` and `%2D` (refused by a rule with the plain",
@@ -1543,7 +1545,7 @@ agent_preset_behaviors_build_v1 <- function() {
     ),
     row(
       "chatgpt", "decode_path_escapes", TRUE, "observed", escapes,
-      "2026-12-31",
+      both_dates,
       paste(
         "`%21 %24 %26 %27 %28 %29 %2A %2C %3A %3D %40` in a path were",
         "requested as the plain character (two hosts). The robots.txt check",
@@ -1556,7 +1558,7 @@ agent_preset_behaviors_build_v1 <- function() {
     unreserved("chatgpt"),
     row(
       "chatgpt", "decode_path_semicolon", TRUE, "observed", escapes,
-      "2026-12-31",
+      both_dates,
       paste(
         "`%3B` in a path was requested as `;` (two hosts), refused by a rule",
         "with `;` and fetched past one with `%3B`"
@@ -1564,10 +1566,11 @@ agent_preset_behaviors_build_v1 <- function() {
     ),
     row(
       "chatgpt", "encode_path_plus", TRUE, "observed", escapes,
-      "2026-12-08 and 2026-12-31",
+      paste0("2026-12-08, ", both_dates),
       paste(
-        "a `+` in a path was requested as `%2B` (two hosts), fetched past a",
-        "rule with `+` and refused by one with `%2B`, one ask each"
+        "a `+` in a path was requested as `%2B` (three hosts), fetched past a",
+        "rule with `+` and refused by one with `%2B`, one ask on each of the",
+        "last two dates"
       )
     ),
     row(
@@ -1713,7 +1716,7 @@ agent_preset_behaviors_build_v1 <- function() {
     ),
     row(
       "claude", "decode_path_escapes", TRUE, "observed", escapes,
-      "2026-12-31",
+      both_dates,
       paste(
         "`%21 %24 %26 %27 %28 %29 %2A %2C %3A %3D %40` in a path were",
         "requested as the plain character, `%2B` and `%3B` as written (two",
@@ -1725,7 +1728,7 @@ agent_preset_behaviors_build_v1 <- function() {
     unreserved("claude"),
     row(
       "claude", "escapes_as_written", TRUE, "observed", escapes,
-      "2026-12-31",
+      both_dates,
       paste(
         "the robots.txt check also reads the path with these escapes as",
         "written, and refuses if either form is blocked: observed for `%24`,",
@@ -4987,7 +4990,7 @@ NULL
 #' but for `%3B` (`;`), and checks more than that form (below).
 #'
 #' Both readers read the escapes in a path as both agents were seen to on two
-#' test hosts (31 December 2026):
+#' test hosts (31 December 2026 and 1 January 2027):
 #'
 #' * `"chatgpt"` checks only the URL with the plain characters.
 #'   `Disallow: /a$b` stops `/a%24b` too, and `Disallow: /a%24b` stops neither
@@ -5015,7 +5018,7 @@ NULL
 #' segment is not known: it is read as written, with a note.
 #'
 #' Both readers also rebuild a query from its parameters, as both agents were
-#' seen to on 31 December 2026, and compare only the rebuilt one:
+#' seen to on the same two dates, and compare only the rebuilt one:
 #'
 #' | URL | `"claude"` | `"chatgpt"` |
 #' |---|---|---|
