@@ -1,6 +1,6 @@
 # Crawler probes: does a line between two `User-agent` lines end the group for Bingbot?
 
-- Status: planned. Predictions and reading rules fixed on 2027-01-01, before any of these hosts was live. A later change
+- Status: live, announced on 2027-01-01 (D), no reading yet. Predictions and reading rules fixed on 2027-01-01, before any of these hosts was live. A later change
   to a rule is dated and says what had been seen by then. Two reviews the same day tightened rules 2 to 8 and the verdicts, also before.
 - Four new lab hosts, `rl325` to `rl328`, served by the cloudflare-edge worker like the hosts in
   [crawler-bom-and-discovery-probes.md](crawler-bom-and-discovery-probes.md).
@@ -154,3 +154,23 @@ pages that day and the next. On `rl63` it took 39 days, so these are the earlies
 
 Rule 5 may be met later than D + 16 because it needs a second read of robots.txt. By 2027-01-01 Bingbot had come back
 for it on `rl317`, and not on `rl315` and `rl316`.
+
+With D = 2027-01-01 that is: 4 January 2027 for a provisional verdict, 17 January for a final one, 13 February if no `/ok/` page
+came, 27 February for the last reading.
+
+## Going live
+
+All on 2027-01-01, UTC.
+
+| Step | Time |
+|---|---|
+| Reading rules fixed (commit f9e394cb) | 09:36:40 |
+| Worker deployed, version `d057f70d` (cloudflare-edge !199; before it `44be0483`) | 09:53:03 |
+| All 76 addresses compared with the worker's own answers, at the edge, without DNS | 09:53:38 |
+| Four DNS records created, none deleted (cloudflare-edge !200, plan `0ee18227a429d049`) | 09:55:46 |
+| The same comparison by name: all 76 match, robots.txt byte for byte | 09:56:52 |
+| Announced to Bing with IndexNow, 16 addresses per host, all answered 202 | 09:56:54 to 09:56:56 |
+
+- Only Bing got the announcement. IndexNow may pass addresses on to other engines, which doesn't touch this reading.
+- Our own requests carry the user agent `robo-livecheck`, so they can't be taken for Bingbot's.
+- The files and pages of these hosts must not change now, and no Bing tool may be used on them.
