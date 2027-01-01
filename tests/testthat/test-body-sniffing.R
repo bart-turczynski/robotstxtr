@@ -607,6 +607,90 @@ test_that("a reader is not named for a rule it can match to no URL", {
   expect_identical(seen[[7L]], bs_star)
 })
 
+test_that("an AI reader is not named for a rule its URL steps miss (#277)", {
+  # The rule on line 9, with one that blocks every URL after an Allow.
+  body <- function(rule) {
+    bs_page(c("User-agent: OAI-SearchBot", "User-agent: Claude-User",
+              "User-agent: Google-Extended", rule,
+              if (startsWith(rule, "Allow")) "Disallow: /"))
+  }
+  agents <- c("chatgpt", "claude", "gemini")
+  named <- function(rule) {
+    intersect(agents, bs_named(robots_validate_text(body(rule)), 9L))
+  }
+  # The agents that give one of `urls` the decision of `rule` on its line.
+  decided <- function(rule, urls) {
+    decision <- if (startsWith(rule, "Allow")) "allow" else "disallow"
+    Filter(function(reader) {
+      rows <- robots_evaluate_text_v1(body(rule), urls, reader = reader)$results
+      9L %in% rows$matched_line[rows$url_decision == decision]
+    }, agents)
+  }
+  host <- "https://example.com"
+  # Each rule, and the URLs that could meet it: with the plain character, and
+  # with the escape in both cases.
+  missed <- list(
+    c("/%41", "/A", "/%41"),
+    c("/a%24b", "/a$b", "/a%24b"),
+    c("/a%3bb", "/a;b", "/a%3bb", "/a%3Bb"),
+    c("/a+b", "/a+b", "/a%2Bb", "/a%2bb"),
+    c("/%41/index.html", "/A/", "/%41/", "/%41/index.html"),
+    c("/index.html/%41", "/", "/index.html/A", "/index.html/%41")
+  )
+  # These stay as they are in every reader, or can be in a query, which has
+  # steps of its own.
+  met <- list(
+    c("/%C3%A9", "/%C3%A9", "/%c3%a9"),
+    c("/a%2Fb", "/a%2Fb", "/a%2fb"),
+    c("/a%2Bb", "/a%2Bb", "/a+b"),
+    c("/a%2Eb", "/a%2Eb"),
+    c("/a$", "/a"),
+    c("/q?a+b", "/q?a+b", "/q?a+b=")
+  )
+  for (type in c("Disallow:", "Allow:")) {
+    for (case in c(missed, met)) {
+      rule <- paste(type, case[[1L]])
+      found <- decided(rule, paste0(host, case[-1L]))
+      # Claude checks a URL as written too, so each rule can act there. An
+      # Allow has to open both forms, which one rule that blocks all hides.
+      expect_identical(named(rule), intersect(agents, c(found, "claude")),
+                       label = rule)
+      if (type == "Disallow:") expect_true("claude" %in% found, label = rule)
+    }
+    for (case in missed) {
+      expect_false("chatgpt" %in% named(paste(type, case[[1L]])))
+    }
+    for (rule in c("/q?x=%41", "/*%41", vapply(met, `[[`, "", 1L))) {
+      expect_true("chatgpt" %in% named(paste(type, rule)))
+    }
+    # Google's matcher starts the path at a `;` before the host.
+    for (rule in c("/;b%41", "/;b+")) {
+      url <- paste0("https://a", substring(rule, 2L), "@example.com/d")
+      expect_true("chatgpt" %in% decided(paste(type, rule), url))
+      expect_true("chatgpt" %in% named(paste(type, rule)))
+    }
+  }
+  # An Allow of an index page opens its folder, whatever follows `index.htm`.
+  for (page in c("/d/index.html%41", "/d/index.htm+")) {
+    allow <- paste("Allow:", page)
+    expect_identical(decided(allow, "https://example.com/d/"),
+                     c("chatgpt", "gemini"))
+    expect_true("chatgpt" %in% named(allow))
+    expect_false("chatgpt" %in% named(paste("Disallow:", page)))
+  }
+  # An Allow that matches only the URL as written acts for Claude.
+  claude <- function(...) {
+    robots_evaluate_text_v1(bs_page(c("User-agent: Claude-User", ...)),
+                            "https://example.com/%41b",
+                            reader = "claude")$results$url_decision
+  }
+  expect_identical(claude("Disallow: /%41"), "disallow")
+  expect_identical(claude("Disallow: /%41", "Allow: /%41b"), "allow")
+  # The page's User-agent line stays named without its rule.
+  expect_true("chatgpt" %in%
+                bs_named(robots_validate_text(body("Disallow: /%41")), 6L))
+})
+
 test_that("Bing is named for a rule of stray bytes only if a URL can match", {
   # A URL is valid UTF-8, and Bing compares a rule's bytes with it as
   # written. list(bytes after `Disallow: /`, a URL the rule matches or "").

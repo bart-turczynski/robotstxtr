@@ -91,10 +91,12 @@ validation_unsupported <- c(
 #' User-agent line that can name a crawler, an Allow or Disallow line in such
 #' a line's group, a Sitemap line or, for Bing, a `Crawl-delay` line in such a
 #' group or, for Yandex, a `Clean-param` line, and the reader accepts its
-#' value. A reader is left out where the package knows its rule matches no URL,
-#' such as `Disallow: private`, for Bing and Yandex one holding a raw accented
-#' letter, for Bing one holding bytes no UTF-8 URL can hold or, for the RFC
-#' 9309 matcher, one with text after a `$`. Yandex alone is named for an empty
+#' value. A reader is left out where the package knows its rule matches no
+#' valid URL, such as `Disallow: private`, for Bing and Yandex one holding a raw
+#' accented letter, for Bing one holding bytes no UTF-8 URL can hold, for
+#' ChatGPT one that needs an escape in the URL's path that it reads as a plain
+#' character, such as `/%41`, or a plain `+` there, or, for the RFC 9309
+#' matcher, one with text after a `$`. Yandex alone is named for an empty
 #' `Disallow`, which it reads as allowing every URL. Every other line sets no
 #' rule for any reader (blank and comment lines not counted) and is only
 #' counted, though such a line can still keep two User-agent groups apart. The
@@ -3051,8 +3053,9 @@ html_google_view <- function(bytes, groups, sitemaps = integer()) {
 # The lines of `view` (html_google_view()) that bind the agent reader
 # `reader`, as its matcher selects them: the groups naming the token it
 # answers to, else, unless it ignores them, the `*` groups. Its lines are the
-# User-agent lines that select those groups, and their rules. No Sitemap line:
-# no probe saw an agent use one.
+# User-agent lines that select those groups, and their rules, less those that
+# no valid URL of it can match (html_agent_misses()). No Sitemap line: no probe
+# saw an agent use one.
 html_agent_lines <- function(view, reader) {
   table <- engine_reader_group_selection_v1()
   row <- table[table$reader == reader & table$robots_product_token %in%
@@ -3064,8 +3067,37 @@ html_agent_lines <- function(view, reader) {
   }
   rules <- view$rules[view$rules$group %in% agents$group[binds], ,
                       drop = FALSE]
+  rules <- rules[!html_agent_misses(rules, reader), , drop = FALSE]
   html_line_kinds(c(agents$line[binds], rules$line),
                   c(rep("user-agent", sum(binds)), rules$type))
+}
+
+# Whether the agent `reader` writes some character of each of `rules` in another
+# way in the path of every URL, and not in the rule: `/%41` under `chatgpt`,
+# which reads that URL as `/A` (#277). Only what stands before the first `*` or
+# `?` is sure to be in the path. Of an Allow of an index page only the folder
+# counts, which Google's matcher tries too (HandleAllow() in src/robots.cc). A
+# value that starts with `/;` can match a `;` before the host, where no step
+# changes a URL. A reader that also checks the URL as written misses none.
+html_agent_misses <- function(rules, reader) {
+  steps <- agent_preset_url_steps_v1(reader)
+  steps <- steps[startsWith(steps, "decode_path_") |
+                   steps == "encode_path_plus"]
+  missed <- rep(FALSE, nrow(rules))
+  if (length(steps) == 0L || agent_checks_written_v1(reader)) {
+    return(missed)
+  }
+  path <- rules$value
+  allow <- rules$type == "allow"
+  path[allow] <- sub("(?s)/index[.]htm[^/]*\\z", "/", path[allow],
+                     perl = TRUE, useBytes = TRUE)
+  path <- sub("(?s)[*?].*", "", path, perl = TRUE, useBytes = TRUE)
+  at <- grep("^(?!/;).*[%+]", path, perl = TRUE, useBytes = TRUE)
+  url <- paste0("http://x", path[at])
+  missed[at] <- vapply(url, function(one) {
+    length(url_byte_steps_v1(one, steps)$changed) > 0L
+  }, NA)
+  missed
 }
 
 # The lines of Bing's own parse inventory that it uses, from `views`
