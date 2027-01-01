@@ -290,7 +290,9 @@ observed, any other by a generic mode, labeled
 \code{bing}, \code{yandex} and \code{rfc9309} matchers return them; for \code{google},
 \code{chatgpt}, \code{claude} and \code{gemini} the \code{value_raw} of the parse
 inventory's rule on the cell's \code{matched_line} in the reader's view, never
-\code{matched_rule_value}; \code{NULL} without a matched rule.
+\code{matched_rule_value}; \code{NULL} without a matched rule. An index Allow
+that decides its folder keeps the value of the page on both Google
+and Bing. For example, \verb{/index.html} can decide \code{/}.
 \code{selected_group_lines} holds, for the google readers, the lines of
 every inventory group whose \code{group_key} holds the ASCII-lowercased
 \code{group_token} (own, parent or \code{*}), merged in line order, empty
@@ -321,12 +323,14 @@ view of a document only where its cells are evaluated: where they read
 document is declined, with no row and no rules comparison. The \code{bing}
 reader reads its matcher's own parse inventory, over the complete lines of
 the first 512,000 bytes and grouped by Bing's rules, not Google's: a rule
-before the first group is listed with \code{group_id} and \code{group_key} \code{NA},
+outside any group is listed with \code{group_id} and \code{group_key} \code{NA},
 and \code{value_matched} is the value with
 each \verb{\%HH}'s hex digits upper-cased (\code{NA} on a rule the matcher never
 tries). Bing's readings differ by crawler: Bingbot and AdIdxBot obey
 some misspelled field names, such as \code{Disalow}, and some lines with no
-colon, and any other token none. So each reading \code{tokens} needs is a view
+colon. Only Bingbot reads \code{AllowAITraining} as \code{Allow} and can end a
+\code{*} group at a bare \verb{User-agent:} after a rule with a value. Other tokens
+use the ordinary names. Each reading \code{tokens} needs is a view
 of its own, with its rows in every table: \code{reader_view} \code{"bing"} for
 \code{bingbot}, \code{"bing_adidxbot"} for \code{adidxbot} and \code{"bing_other"} for any
 other token. A cell's decision, \code{matched_line} and
