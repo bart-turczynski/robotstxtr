@@ -692,6 +692,24 @@ reads it as allowing every path that no longer `Disallow` matches (tester, ydx-1
 (`Allow: /` is `disallow_tied_by_allow`'s, or `disallow_tied_for_some`'s where only some readers
 apply that Allow; `Allow: /*` with `Disallow: /` stays unreported).
 
+The validator looks for one exact pair of Cloudflare markers in file order
+([Cloudflare's example](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/),
+November 2, 2026). The markers identify lines, not who wrote them. A tie still gets its warning.
+For a site's own `Disallow: /` tied by the marked `Allow: /`, `Disallow: /*` wins in the package's
+Google and Bing matchers. Yandex and RFC 9309 count only the literal slash. This is a matcher
+result. The setting's description makes no promise about removing text when it is turned off.
+
+| Code | Severity | When |
+|---|---|---|
+| `cloudflare_managed_text` | info | Once at the opening marker, for the example format or the form with policy headings recognized by `cloudflare_as_written()` (#281). A file over 512,000 bytes gets no such row. |
+
+By default this row replaces `content_signal_directive`, `user_agent_groups_same_rules` and
+`agent_family_partial` for the marked text. It keeps the Content-Signal warning's explanation
+and the note about GoogleAgent-URLContext. A file with just that warning and no errors becomes
+valid. The validator still compares the site's own groups and reports a family if the site names
+any of its crawlers. All other checks run as usual. With `per_line = TRUE`, the three codes keep
+their own rows. An unrecognized form leaves every row in place.
+
 | Code | Severity | When |
 |---|---|---|
 | `user_agent_repeated_group` | info or warning | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). In a file with a line only Bing's own crawlers read, it adds that Bingbot or AdIdxBot does not follow every one of the groups, where that crawler reads a rule line of them in no group it follows (ROBO-tteivedo). Where Bing or Yandex, by its own parse, does not read every line listed as `User-agent` or does not give the crawler the rules of every group, the message says that only the other engines merge them, and gives no advice (ROBO-krwiccrm). A warning where one of the groups has an `Allow` and another a `Disallow` with the identical canonical value and a crawler of the `Disallow`'s group has no such `Allow`: the message says that the `Allow` wins the tie for this crawler (RFC 9309 §2.2.2) and whom the `Disallow` still binds, for the engines that merge the groups and read both lines as one rule. Where every crawler of that group has such an `Allow`, `disallow_tied_by_allow` speaks instead. Where one of the groups stands between Cloudflare's two marker lines (`R/validate-cloudflare.R`), the message says so first, then what the groups do together and what to change, if anything, in the site's own lines (`cloudflare_effect()`, only where every line is plainly written and every engine merges the groups, `cloudflare_agree()`; #279). |

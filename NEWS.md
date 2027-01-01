@@ -182,9 +182,9 @@
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
 
-* Rows on groups and rules that meet say when one is in text marked as Cloudflare's, and what to change instead (#279).
+* The validator identifies text marked as Cloudflare's in repeated groups and tied rules and suggests changes to the site's own lines (#279).
 
-* `cloudflare_managed_text`, one info row, stands for `content_signal_directive`, `user_agent_groups_same_rules` and `agent_family_partial` on the lines of Cloudflare's own text. `per_line = TRUE` gives them all (#281).
+* For text marked as Cloudflare's, one info row (`cloudflare_managed_text`) replaces `content_signal_directive`, `user_agent_groups_same_rules` and `agent_family_partial` by default. Use `per_line = TRUE` for individual rows (#281).
 
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
 

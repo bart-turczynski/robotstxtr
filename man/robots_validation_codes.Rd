@@ -810,18 +810,21 @@ which Claude-User reads with each invalid sequence as U+FFFD and so may
 read a line fewer, neither this code nor
 \code{user_agent_repeated_group} reports a line naming Claude-User.}
 \item{\code{cloudflare_managed_text} (info)}{
-The file holds the text that Cloudflare puts above a site's own
-robots.txt, from the line \code{# BEGIN Cloudflare Managed content} to
-\code{# END Cloudflare Managed Content}. This one row stands for
+One row for text marked as Cloudflare's, from the line
+\code{# BEGIN Cloudflare Managed content} to
+\code{# END Cloudflare Managed Content}. By default this row replaces
 \code{content_signal_directive}, \code{user_agent_groups_same_rules} and
-\code{agent_family_partial}, which are no rows of their own for these
-lines; \code{per_line = TRUE} gives them too. So a file whose only
-warning was \code{content_signal_directive} there is \code{"valid"}.
-Every row on what the lines do, and on the site's own lines, stays. Only
-for text as Cloudflare writes it: both marker lines once, and between
-them at most a \code{User-agent: *} group with \code{Allow: /} and groups
-of one crawler with \code{Disallow: /}. Not for a file longer than
-512,000 bytes.}
+\code{agent_family_partial} for those lines. It includes the warning
+about Content-Signal. If that was the only warning and there were no
+errors, the file now counts as \code{"valid"}. Use \code{per_line = TRUE}
+to get the individual rows too. Rows about effects and the site's own
+rules stay in the report.
+The markers must occur once each, in order, within a file of at most
+512,000 bytes. The validator recognizes the format of Cloudflare's
+example and groups under its policy headings. A \code{User-agent: *}
+group may have a Content-Signal line and must have \code{Allow: /}.
+Named groups must have \code{Disallow: /}. Other rules, unrecognized
+lines or extra comments leave the individual rows in place.}
 \item{\code{user_agent_groups_same_rules} (info)}{
 Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent

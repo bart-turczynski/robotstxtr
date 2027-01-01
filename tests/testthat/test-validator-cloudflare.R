@@ -443,6 +443,10 @@ test_that("rows that speak of the site's own lines too are kept", {
 
 test_that("text that isn't as Cloudflare writes it hides nothing", {
   changed <- list(
+    replace(cf_block, 4L, "Content-signal: typo"),
+    replace(cf_block, 4L, "Content-signal:"),
+    append(cf_block, cf_block[[4L]], 4L),
+    replace(cf_block, 7L, "User-agent: LocalBot"),
     append(cf_block, "Disallow: /a", 5L),
     replace(cf_block, 5L, "Disallow: /"),
     replace(cf_block, 5L, "Allow: /a"),
@@ -470,6 +474,21 @@ test_that("text that isn't as Cloudflare writes it hides nothing", {
   # Past Google's window the checks see only a part of the file.
   long <- c(cf_block, rep(paste0("#", strrep("x", 998L)), 520L))
   expect_in(cf_folded[-2L], cf_rows(long)$code)
+})
+
+test_that("a policy heading can introduce groups with paired names", {
+  lines <- c(cf_first, "User-agent: *",
+             "Content-signal: search=yes,ai-train=no", "Allow: /",
+             "# Training crawlers", "User-agent: GPTBot",
+             "User-agent: ClaudeBot", "Disallow: /", cf_last)
+  expect_identical(cf_rows(lines)$code, "cloudflare_managed_text")
+  expect_in("content_signal_directive", cf_rows(lines, per_line = TRUE)$code)
+  for (changed in list(replace(lines, 5L, "# other crawlers"),
+                       append(lines, lines[[5L]], 5L),
+                       replace(lines, 8L, "Disallow: /a"))) {
+    expect_identical(cf_rows(changed), cf_rows(changed, per_line = TRUE))
+    expect_in("content_signal_directive", cf_rows(changed)$code)
+  }
 })
 
 test_that("a block without signals, or with one crawler, is read too", {

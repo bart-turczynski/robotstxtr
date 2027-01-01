@@ -287,12 +287,19 @@ cloudflare_tied <- function(tied, doc) {
 
 # --- One row for the text (#281) ---------------------------------------------
 
-# The text as Cloudflare writes it, one letter per line that isn't blank: a
-# group for `*` with its signals and `Allow: /`, then one crawler at a time with
-# `Disallow: /`. Either part can be missing.
+# One letter per nonblank line. The example on Cloudflare's page gives one
+# crawler per group. The form with policy headings can pair two names.
 cloudflare_lines <- c(
-  s = "^user-agent: *[*]$", c = "^content-signal:[^#]*$", a = "^allow: */$",
-  n = "^user-agent: *[a-z0-9_.-]+$", d = "^disallow: */$"
+  s = "^user-agent: [*]$", a = "^allow: /$", d = "^disallow: /$",
+  c = "^content-signal: (search=yes, ?)?ai-train=no(, ?use=reference)?$",
+  n = "^user-agent: [a-z0-9_.-]+$",
+  h = "^# (Training crawlers|AI Search crawlers|AI Agents)$"
+)
+
+# The names in the example, including for a shorter copy of it.
+cloudflare_example <- c(
+  "amazonbot", "applebot-extended", "bytespider", "ccbot", "claudebot",
+  "google-extended", "gptbot", "meta-externalagent"
 )
 
 # Whether the lines between the markers `block` have that form and no other, so
@@ -309,7 +316,13 @@ cloudflare_as_written <- function(block, raw_lines, nul_counts) {
     kind[grepl(cloudflare_lines[[letter]], text, ignore.case = TRUE,
                perl = TRUE, useBytes = TRUE)] <- letter
   }
-  grepl("^(sc*a)?(nd)*$", paste(kind, collapse = ""))
+  shape <- paste(kind, collapse = "")
+  if ("h" %in% kind) {
+    return(!anyDuplicated(text[kind == "h"]) &&
+             grepl("^(sc?a)?(h(n{1,2}d)+)+$", shape))
+  }
+  grepl("^(sc?a)?(nd)*$", shape) &&
+    all(ascii_lower(substring(text[kind == "n"], 13L)) %in% cloudflare_example)
 }
 
 # The lines whose cleanup advice the one row stands for: `doc$marked` in a
@@ -350,8 +363,8 @@ cloudflare_row <- function(doc) {
   agents <- doc$groups$agents
   message <- c(
     sprintf(paste(
-      "Lines %d-%d are marked as text that Cloudflare puts above a site's own",
-      "robots.txt."
+      "Lines %d-%d are marked as Cloudflare's. Cloudflare adds this text",
+      "above the site's own rules."
     ), block[["first"]], block[["last"]]),
     cloudflare_setting,
     if (any(signals)) content_signal_note,
@@ -359,8 +372,7 @@ cloudflare_row <- function(doc) {
       trimws(gemini_fetcher_note(agents), "left")
     },
     if (!is.null(folded)) {
-      paste("Notes on how these lines are written are left out; `per_line =",
-            "TRUE` gives them.")
+      "Use `per_line = TRUE` for individual notes."
     }
   )
   data.frame(line = block[["first"]], directive = NA_character_,
