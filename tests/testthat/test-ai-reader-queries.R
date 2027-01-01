@@ -51,13 +51,85 @@ test_that("each reader writes a query as its agent asked for it", {
   }
   # No answer of the log for ChatGPT-User on these.
   expect_identical(
-    query_path(query_ask("Allow: /", "/g?x=!'()~", "claude")),
-    "/g?x=%21%27%28%29~"
+    query_path(query_ask("Allow: /", "/g?x=!()~", "claude")), "/g?x=%21%28%29~"
   )
   # Gemini's fetcher has no step.
   expect_identical(
     query_path(query_ask("Allow: /", "/g?b=2&a=1&x=%3A", "gemini")),
     "/g?b=2&a=1&x=%3A"
+  )
+})
+
+# The same host on 1 January 2027 alone; NA where the log has no answer.
+query_seen_once <- utils::read.table(text = "
+  given                     claude                     chatgpt
+  ?f[c]=1&g%5Bd%5D=2        ?f%5Bc%5D=1&g%5Bd%5D=2     NA
+  ?u=a%2Fb&v=a%2fb&w=%c3%a9 ?u=a%2Fb&v=a%2Fb&w=%C3%A9  ?u=a/b&v=a/b&w=%C3%A9
+  ?u=a%26b&v=a%3Db&w=a%3Fb  ?u=a%26b&v=a%3Db&w=a%3Fb   ?u=a%26b&v=a%3Db&w=a?b
+  ?x=a%40b&y=a%23b&z=a%25b  ?x=a%40b&y=a%23b&z=a%25b   ?x=a@b&y=a%23b&z=a%25b
+  ?u=a=b&v=a?b&w=a@b        ?u=a%3Db&v=a%3Fb&w=a%40b   ?u=a%3Db&v=a?b&w=a@b
+  ?x=a.b_c-d&y=a%2Eb%5Fc%2D ?x=a.b_c-d&y=a.b_c-        ?x=a.b_c-d&y=a.b_c-
+  ?b=1&a-b=1&B=1&a=1&a1=1   ?B=1&a=1&a-b=1&a1=1&b=1    ?B=1&a=1&a-b=1&a1=1&b=1
+  ?a_c=1&a.d=1&a1=1&a-b=1   ?a-b=1&a.d=1&a1=1&a_c=1    ?a-b=1&a.d=1&a1=1&a_c=1
+  ?x=10&x=9                 ?x=10                      ?x=10&x=9
+  ?a=!&b=(&c=)              ?a=%21&b=%28&c=%29         NA
+  ?d=%21&e=%28&f=%29        ?d=%21&e=%28&f=%29         NA
+  ?%78=1                    ?x=1                       ?x=1
+  ?x=50%&y=%zz&z=1          ?x=50%25&y=%25zz&z=1       ?x=50%25&y=%25zz&z=1
+  ?%62=1&a%20c=2            ?a+c=2&b=1                 ?a+c=2&b=1
+  ?a%2Fd=3&a%3Ae=4&a%20c=2  ?a+c=2&a%2Fd=3&a%3Ae=4     ?a+c=2&a/d=3&a:e=4
+  ?x=&x=2&y=3&y=&&=4        ?x=2&y=3                   ?=4&x=&x=2&y=&y=3
+  ?x=%5E%60%7B%7C%7D%5C     ?x=%5E%60%7B%7C%7D%5C      ?x=%5E%60%7B%7C%7D%5C
+", header = TRUE, comment.char = "", stringsAsFactors = FALSE)
+
+test_that("each reader writes what was seen on the second date alone", {
+  for (reader in c("claude", "chatgpt")) {
+    found <- query_ask("Allow: /", paste0("/g", query_seen_once$given), reader)
+    want <- query_seen_once[[reader]]
+    left <- is.na(want)
+    expect_identical(query_path(found)[!left], paste0("/g", want[!left]),
+                     info = reader)
+    expect_identical(
+      grepl(query_approximate, found$url_preprocessing_note, fixed = TRUE),
+      left, info = reader
+    )
+    # What the reader rewrote is not in the list of what it left.
+    expect_no_match(found$url_preprocessing_note[!left], "left as given")
+  }
+  # A name that is written as an escape is the same name in the check.
+  for (reader in c("claude", "chatgpt")) {
+    found <- query_ask("Disallow: /p/q?x=1", "/p/q?%78=1", reader)
+    expect_identical(found$url_decision, "disallow", info = reader)
+  }
+  # A path keeps its own note where the query is rebuilt.
+  both <- query_ask("Allow: /", c("/g%?x=%", "/g[?x=1"), "claude")
+  expect_identical(query_path(both), c("/g%?x=%25", "/g[?x=1"))
+  expect_match(both$url_preprocessing_note, "left as given, unmeasured")
+})
+
+test_that("parameters sort by what they stand for, where that is known", {
+  # A space, `#`, `/`, a digit, `^`, `{` and a letter outside ASCII, in order.
+  name <- c("a%20", "a%23", "a%2F", "a1", "a%5E", "a%7B", "a%C3%A9",
+            "a%E6%9D%B1", "a%F0%9F%8D%8E")
+  want <- sub("%20", "+", name, fixed = TRUE)
+  url <- paste0("/g?", paste0(rev(name), "=1", collapse = "&"))
+  found <- query_ask("Allow: /", url, "claude")
+  expect_identical(query_path(found),
+                   paste0("/g?", paste0(want, "=1", collapse = "&")))
+  # `%2541` stands for the text `%41`, not for `A`.
+  expect_identical(
+    query_path(query_ask("Allow: /", "/g?B=1&%2541=1", "claude")),
+    "/g?%2541=1&B=1"
+  )
+  # ChatGPT-User may sort by what it writes: left where that makes a difference.
+  found <- query_ask("Allow: /", c("/g?a1=1&a%23=1", "/g?a/=1&a%23=1",
+                                   "/g?a1=1&a/=1", "/g?a0=1&a%5E=1"),
+                     "chatgpt")
+  expect_identical(query_path(found), c("/g?a%23=1&a1=1", "/g?a%23=1&a/=1",
+                                        "/g?a/=1&a1=1", "/g?a0=1&a%5E=1"))
+  expect_identical(
+    grepl(query_approximate, found$url_preprocessing_note, fixed = TRUE),
+    c(FALSE, FALSE, FALSE, TRUE)
   )
 })
 
@@ -138,7 +210,7 @@ test_that("both readers answer as the help says", {
                         paste0(path, "?b=2&a=1"), reader))
     }
   }
-  # The table of ?robots_evaluation_details.
+  # The tables of ?robots_evaluation_details.
   shown <- utils::read.table(text = "
     given        claude        chatgpt
     ?b=2&a=1     ?a=1&b=2      ?a=1&b=2
@@ -150,6 +222,13 @@ test_that("both readers answer as the help says", {
     ?x=a/b       ?x=a%2Fb      ?x=a/b
     ?x=a;b       ?x=a          ?x=a%3Bb
     ?x=a%20b     ?x=a+b        ?x=a+b
+    ?b_c=1&B=1&b=1  ?B=1&b=1&b_c=1  ?B=1&b=1&b_c=1
+    ?f[c]=1      ?f%5Bc%5D=1   ?f[c]=1
+    ?%62=1       ?b=1          ?b=1
+    ?u=a%2Fb%3Fc ?u=a%2Fb%3Fc  ?u=a/b?c
+    ?u=a=b       ?u=a%3Db      ?u=a%3Db
+    ?x=50%       ?x=50%25      ?x=50%25
+    ?x=&x=2&&=4  ?x=2          ?=4&x=&x=2
   ", header = TRUE, comment.char = "", stringsAsFactors = FALSE)
   for (reader in c("claude", "chatgpt")) {
     expect_identical(
@@ -166,17 +245,13 @@ test_that("both readers answer as the help says", {
 })
 
 test_that("a query with a part that was not asked stays, with a note", {
-  both <- c("?", "?x=1&", "?&x=1", "?x=1&&y=2", "?=1", "?x=a=b", "?x=a.b",
-            "?x=a_b", "?x=a?b", "?x=a@b", "?x=[1]", "?a[b]=1", "?utm_source=a",
-            "?%61=1", "?x=%21", "?x=%2E", "?x=%2D", "?x=%5F", "?x=%40",
-            "?x=%26", "?x=%25", "?x=%3D", "?x=%23", "?x=%00", "?x=%7F",
-            "?x=50%", "?x=%zz", "?x=%FF", "?x=%C3", "?x=%E0%80%80",
-            "?x=%ED%A0%80", "?x=a b", "?b=2&a=%5B",
-            # More than one way to sort them.
-            "?b=1&B=1&a=1", "?a1=1&a=1",
-            paste0("?b=2&a=", strrep("a", 2048L)))
-  own <- list(claude = c("?x=&x=2", "?x&x=2"),
-              chatgpt = c("?x=!", "?x='", "?x=(", "?x=)", "?x=%2F",
+  both <- c("?", "?&", "?&&", "?x='", "?x=%27", "?x=%22", "?x=%3C", "?x=%3E",
+            "?x=\"", "?x=^", "?x={", "?x=\\", "?x=%00", "?x=%0A", "?x=%7F",
+            "?x=%FF", "?x=%C3", "?x=%E0%80%80", "?x=%ED%A0%80", "?x=a b",
+            "?b=2&a=%27", "?%27=2&a=1", paste0("?b=2&a=", strrep("a", 2048L)))
+  own <- list(claude = c("?;", "?&;"),
+              chatgpt = c("?x=!", "?x=(", "?x=)", "?x=%21", "?x=%28", "?x=%29",
+                          "?f[c]=1", "?x=[1]", "?b=2&a=%5B", "?b%5D=2&a=1",
                           "?x=a%2Bb&x=a*b",
                           # Before `a` as written, after it as a character.
                           "?x=a&x=%C3%A9"))
@@ -193,8 +268,8 @@ test_that("a query with a part that was not asked stays, with a note", {
     )
   }
   # Claude-User's own step for a `/` still runs on such a query.
-  slash <- query_ask("Disallow: /g?u_x=a%2Fb", "/g?u_x=a/b", "claude")
-  expect_identical(query_path(slash), "/g?u_x=a%2Fb")
+  slash <- query_ask("Disallow: /g?x='a%2Fb", "/g?x='a/b", "claude")
+  expect_identical(query_path(slash), "/g?x='a%2Fb")
   expect_identical(slash$url_decision, "disallow")
   expect_match(slash$url_preprocessing_note, query_approximate, fixed = TRUE)
   # At the limit a query is still rebuilt.
@@ -267,11 +342,13 @@ test_that("Claude-User's second form of a path has the rebuilt query too", {
 test_that("a rebuilt query comes out of a second pass unchanged", {
   set.seed(251)
   piece <- c("a", "b", "x", "1", "9", "-", "~", "+", ":", ",", "$", "*", "/",
-             ";", "%20", "%2B", "%3b", "%3B", "%3A", "%2c",
-             "%24", "%2A", "%2f", "%7E", "%41", "%7a", "%C3%A9", "%e6%9d%b1")
+             ";", ".", "_", "?", "@", "%", "%3D", "%3f", "%40", "%26", "%23",
+             "%25", "%5c", "%7B", "%2E", "%20",
+             "%2B", "%3b", "%3B", "%3A", "%2c", "%24", "%2A", "%2f", "%7E", "%41", "%7a", "%C3%A9", "%e6%9d%b1")
   one <- function(k) paste(sample(piece, k, TRUE), collapse = "")
   query <- vapply(sample(1:4, 4000L, TRUE), function(n) {
-    paste0(sample(c("a", "b", "x", "xy"), n, TRUE),
+    paste0(sample(c("a", "b", "x", "xy", "", "A", "a_", "%61", "a%23", "%25b",
+                    "%C3%A9"), n, TRUE),
            vapply(seq_len(n), function(i) {
              if (stats::runif(1) < 0.2) "" else paste0("=", one(sample(0:4, 1)))
            }, ""), collapse = "&")
@@ -339,8 +416,8 @@ test_that("the two steps run in the catalog's order, under any reader", {
   )$results
   expect_identical(engine$matcher_url, "https://example.com/q?a=%3A&b=1")
   # A query that is left is marked here as well, once for each step.
-  left <- ask(both, "gemini", "/q?b=1&a=_")
-  expect_identical(query_path(left), "/q?b=1&a=_")
+  left <- ask(both, "gemini", "/q?b=1&a='")
+  expect_identical(query_path(left), "/q?b=1&a='")
   expect_identical(left$url_preprocessing_note, paste0(
     "left as given, unmeasured for claude: query with a part that was not ",
     "measured (the answer is approximate); ",

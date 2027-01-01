@@ -104,7 +104,7 @@
 
 * `reader = "claude"` and `"chatgpt"` decode escapes such as `%24` and `%2C` in a URL's path, as both agents were seen to. `Disallow: /a%24b` doesn't stop ChatGPT-User at `/a%24b` (#246).
 
-* Both readers also rebuild a URL's query as the agents were seen to, for example by sorting its parameters. `Disallow: /q?x=1` stops neither at `/q?x=1&a=1` (#251).
+* Both readers also rebuild a URL's query as the agents were seen to, for example by sorting its parameters. `Disallow: /q?x=1` stops neither at `/q?x=1&a=1`. Where the agents' way with a query is not known, `url_preprocessing_note` says that the answer is approximate (#251).
 
 * `vignette("introduction")` shows how Claude-User and ChatGPT-User change a URL before they check robots.txt (#256).
 

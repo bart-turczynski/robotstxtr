@@ -1643,37 +1643,42 @@ agent_encode_query_slash_v1 <- function(bytes) {
   c(bytes[seq_len(question)], encoded, byte_tail_v1(bytes, end + 1L))
 }
 
-# What each agent reader writes for a part of a parameter's value when it
-# rebuilds a query (#251): the part as given, a character or an escape in upper
-# case, and what becomes of it. Only what was seen is here
-# (design/reserved-escapes.md). A letter, a digit, `-` and `~` stay as they are,
-# and so do the escapes of a character outside ASCII (agent_query_kept_v1()).
+# What each agent reader writes for a part of a parameter's name or value when
+# it rebuilds a query (#251): the part as given, a character or an escape in
+# upper case, and what becomes of it. Only what was seen in a name or a value is
+# here (design/reserved-escapes.md). A `%` without two hex digits is `%25`
+# (agent_query_write_v1()), and what agent_query_kept_v1() matches stays.
 agent_query_values_v1 <- function(preset) {
-  unreserved <- c(0x30L:0x39L, 0x41L:0x5AL, 0x61L:0x7AL, 0x7EL)
+  unreserved <- c(0x2DL, 0x2EL, 0x30L:0x39L, 0x41L:0x5AL, 0x5FL, 0x61L:0x7AL,
+                  0x7EL)
   plain <- strsplit(rawToChar(as.raw(unreserved)), "", fixed = TRUE)[[1L]]
   names(plain) <- sprintf("%%%02X", unreserved)
-  both <- c(plain, "%20" = "+", "+" = "+", "%2B" = "%2B", "%3B" = "%3B")
-  if (identical(preset, "claude")) {
-    return(c(
-      both, ":" = "%3A", "," = "%2C", "$" = "%24", "*" = "%2A", "/" = "%2F",
-      "!" = "%21", "'" = "%27", "(" = "%28", ")" = "%29",
-      "%3A" = "%3A", "%2C" = "%2C", "%24" = "%24", "%2A" = "%2A",
-      "%2F" = "%2F"
-    ))
+  kept <- c("+", "%2B", "%3B", "%26", "%3D", "%23", "%25", "%5C", "%5E", "%60",
+            "%7B", "%7C", "%7D")
+  names(kept) <- kept
+  both <- c(plain, kept, "%20" = "+", "=" = "%3D")
+  escapes <- function(text) {
+    characters <- strsplit(text, "", fixed = TRUE)[[1L]]
+    names(characters) <- sprintf("%%%02X", utf8ToInt(text))
+    characters
   }
-  c(
-    both, ";" = "%3B", "/" = "/", ":" = ":", "," = ",", "$" = "$", "*" = "*",
-    "%3A" = ":", "%2C" = ",", "%24" = "$", "%2A" = "*"
-  )
+  if (identical(preset, "claude")) {
+    escaped <- escapes(":,$*/!()?@[]")
+    escape <- names(escaped)
+    return(c(both, stats::setNames(escape, escaped),
+             stats::setNames(escape, escape)))
+  }
+  shown <- escapes(":,$*/?@")
+  c(both, ";" = "%3B", stats::setNames(shown, shown), shown)
 }
 
-# A pattern for one part of a value that both agents keep: a letter, a digit,
-# `-`, `~`, or the escapes of one character outside ASCII in valid UTF-8 (seen
-# for U+00E9).
+# A pattern for one part of a name or a value that both agents keep: a letter, a
+# digit, `-`, `.`, `_`, `~`, or the escapes of one character outside ASCII in
+# valid UTF-8 (seen for U+00E9).
 agent_query_kept_v1 <- function() {
   more <- "%[89AB][0-9A-F]"
   paste(c(
-    "[A-Za-z0-9~-]",
+    "[A-Za-z0-9._~-]",
     paste0("%(?:C[2-9A-F]|D[0-9A-F])", more),
     paste0("%(?:E0%[AB]|ED%[89])[0-9A-F]", more),
     paste0("%E[1-9A-CEF]", more, more),
@@ -1682,30 +1687,32 @@ agent_query_kept_v1 <- function() {
   ), collapse = "|")
 }
 
+# A `%` without two hex digits after it.
+agent_query_stray_v1 <- function() {
+  "%(?![0-9A-Fa-f]{2})"
+}
+
 # For each agent that rebuilds queries: where it splits one (`split`), what it
-# writes for a part of a value (`values`), and a pattern for a whole query that
-# holds nothing but what was asked (`known`).
+# writes for a part of a name or a value (`values`), and a pattern for a whole
+# query that has a parameter and holds nothing but what was asked (`known`).
 agent_query_rules_v1 <- lapply(
   c(claude = "claude", chatgpt = "chatgpt"),
   function(preset) {
-    claude <- identical(preset, "claude")
-    split <- if (claude) "[&;]" else "&"
+    split <- if (identical(preset, "claude")) "[&;]" else "&"
     values <- agent_query_values_v1(preset)
-    parameter <- paste0(
-      if (claude) "[A-Za-z0-9]++" else "[A-Za-z0-9;]++",
-      "(?:=(?:", agent_query_kept_v1(), "|",
-      paste0("\\Q", names(values), "\\E", collapse = "|"), ")*+)?+"
-    )
+    part <- c(agent_query_kept_v1(), agent_query_stray_v1(),
+              paste0("\\Q", names(values), "\\E"), split)
     list(
       split = split, values = values,
-      known = paste0("\\A", parameter, "(?:", split, parameter, ")*+\\z")
+      known = paste0("\\A(?!", split, "*+\\z)(?:",
+                     paste(part, collapse = "|"), ")*+\\z")
     )
   }
 )
 
 # The longest query, in bytes, that is rebuilt, as the earlier steps of the
 # reader leave it (agent_query_stepped_v1()): so it counts as the same length
-# before them and after. No long one was asked.
+# before them and after. No answer came back for a long one.
 agent_query_max_bytes_v1 <- function() {
   2048L
 }
@@ -1714,10 +1721,13 @@ agent_query_max_bytes_v1 <- function() {
 # `preset` writes it anew from its parameters (#251), with its `?`, or "" where
 # no parameter is left. NA where it holds something that was not asked: the
 # result would be a guess.
-#   Claude-User    splits at `&` and `;`, drops a parameter without a value,
-#                  keeps the first of a repeated name and sorts by name.
+#   Claude-User    splits at `&` and `;`, drops a parameter without a name or a
+#                  value, then keeps the first of a repeated name, and sorts by
+#                  name.
 #   ChatGPT-User   splits at `&`, gives a bare name a `=`, and sorts by name
 #                  and value.
+# Both drop an empty piece (`&&`), and sort by the character codes of what a
+# name or a value stands for.
 agent_rebuilt_queries_v1 <- function(query, preset) {
   claude <- identical(preset, "claude")
   rules <- agent_query_rules_v1[[preset]]
@@ -1737,58 +1747,49 @@ agent_rebuilt_queries_v1 <- function(query, preset) {
   parts <- strsplit(given, rules$split)
   from <- rep(seq_along(parts), lengths(parts))
   parts <- unlist(parts)
+  piece <- nzchar(parts)
+  from <- from[piece]
+  parts <- parts[piece]
   name <- sub("=.*", "", parts)
-  value <- substring(parts, nchar(name) + 2L)
-  open <- logical(length(known))
+  value <- agent_query_write_v1(substring(parts, nchar(name) + 2L),
+                                rules$values)
+  name <- agent_query_write_v1(name, rules$values)
   if (claude) {
-    # Whether a name counts as repeated before or after the parameter without a
-    # value is dropped was not asked.
-    left <- nzchar(value)
-    key <- paste(from, name)
-    first <- !duplicated(key)
-    open[from[left & !first & !duplicated(paste(key, left))]] <- TRUE
-    at <- which(first & left)
-    from <- from[at]
-    name <- name[at]
-    value <- value[at]
-  } else {
-    name <- gsub(";", "%3B", name, fixed = TRUE)
+    left <- which(nzchar(name) & nzchar(value))
+    left <- left[!duplicated(paste(from, name)[left])]
+    from <- from[left]
+    name <- name[left]
+    value <- value[left]
   }
-  value <- agent_query_write_v1(value, rules$values)
   parts <- paste0(name, rep("=", length(name)), value)
-  order <- order(from, name, value, method = "radix")
-  open[agent_query_unsure_v1(from, name, value, order)] <- TRUE
+  order <- order(from, agent_query_sorted_v1(name),
+                 agent_query_sorted_v1(value), method = "radix")
   rebuilt <- rep("", length(known))
   joined <- vapply(split(parts[order], from[order]), paste, "", collapse = "&")
   rebuilt[as.integer(names(joined))] <- paste0("?", joined)
-  rebuilt[open] <- NA_character_
+  if (!claude) {
+    # Whether ChatGPT-User sorts by what it writes or by what that stands for
+    # was not asked.
+    written <- order(from, name, value, method = "radix")
+    rebuilt[from[order][parts[order] != parts[written]]] <- NA_character_
+  }
   out[known] <- rebuilt
   out
 }
 
-# The queries (`from`) whose parameters may come in another `order` than this
-# one: if they are sorted as whole `name=value` texts, without regard to case,
-# or by what the escapes in a name stand for; and where a name is repeated with
-# values of more than letters and digits. The order of capitals, of a name that
-# begins with another one, and of such values was not asked, so the result isn't
-# known there.
-agent_query_unsure_v1 <- function(from, name, value, order) {
-  if (anyDuplicated(from) == 0L) {
-    return(integer())
+# Each of `text`, as agent_query_write_v1() leaves it, in a form that sorts by
+# its bytes once the escapes are read: a byte outside ASCII as 0x7F, which is
+# above every other character here, and its hex digits.
+agent_query_sorted_v1 <- function(text) {
+  text <- gsub("+", " ", text, fixed = TRUE)
+  text <- gsub("%([89A-F][0-9A-F])", "\x7f\\1", text)
+  escapes <- unique(unlist(regmatches(text, gregexpr("%[2-7][0-9A-F]", text))))
+  # `%25` last, so that the `%` it stands for begins no other escape.
+  for (escape in c(setdiff(escapes, "%25"), "%25")) {
+    character <- rawToChar(as.raw(strtoi(substring(escape, 2L), 16L)))
+    text <- gsub(escape, character, text, fixed = TRUE)
   }
-  parts <- paste0(name, "=", value)
-  others <- list(
-    order(from, parts, method = "radix"),
-    order(from, ascii_lower_chr_v1(name), ascii_lower_chr_v1(value),
-          method = "radix"),
-    order(from, gsub("%3B", ";", name, fixed = TRUE), value, method = "radix")
-  )
-  moved <- unlist(lapply(others, function(other) {
-    from[parts[order] != parts[other]]
-  }))
-  key <- paste(from, name)
-  again <- key %in% key[duplicated(key)]
-  c(moved, from[again & grepl("[^A-Za-z0-9]", value)])
+  text
 }
 
 # Each of `value` with its parts written as `values` says
@@ -1796,6 +1797,7 @@ agent_query_unsure_v1 <- function(from, name, value, order) {
 # another way, so the order doesn't matter.
 agent_query_write_v1 <- function(value, values) {
   values <- values[names(values) != values]
+  value <- gsub(agent_query_stray_v1(), "%25", value, perl = TRUE)
   if (!any(grepl("%", value, fixed = TRUE))) {
     values <- values[!startsWith(names(values), "%")]
   }
@@ -2019,8 +2021,14 @@ agent_matcher_url_v1 <- function(url, preset, steps, query = NULL) {
       agent_query_states_v1(url, preset)$state
     }
   }
+  # A query that is rebuilt is not left as given, so no note names its parts.
+  given <- url
+  if (!is.null(query) && query != "open" &&
+        !is.na(agent_query_parts_v1(url)$query)) {
+    given <- agent_put_query_v1(url, "?a")
+  }
   left <- agent_left_as_given_v1(
-    url_bytes_v1(url), preset, identical(query, "open")
+    url_bytes_v1(given), preset, identical(query, "open")
   )
   note <- function(changed, ...) {
     parts <- c(changed, rebuilt, ..., left)

@@ -1351,7 +1351,7 @@ agent_preset_behaviors_build_v1 <- function() {
             paste(
               "it splits at `&` and `;`, drops a parameter without a value,",
               "keeps the first of a repeated name, sorts by name, and writes",
-              "`: , $ * / ! ' ( )` as an escape and a space as `+`. Of these",
+              "`: , $ * / ! ( )` as an escape and a space as `+`. Of these",
               "the check was asked for `: , $ * ;`, the order and the repeats;",
               "the others are inferred from the request"
             )
@@ -1366,7 +1366,26 @@ agent_preset_behaviors_build_v1 <- function() {
             )
           },
           "A `+`, a `%2B` and `%C3%A9` were kept; that the escapes of every",
-          "other character outside ASCII are, is inferred"
+          "other character outside ASCII are, is inferred.",
+          "Seen on 2027-01-01 alone, in the request: a name is written and",
+          "sorted as what it stands for (`%62` as `b`; `%78=1` was also",
+          "refused by a rule for `x=1`), capitals before small letters and `a`",
+          "before `a-b`, `a.b`, `a1` and `a_b`; `. _ -` are plain, a `=` in a",
+          "value is `%3D`, a `%` without two hex digits is `%25`, and",
+          "`%23 %25 %26 %5C %5E %60 %7B %7C %7D` stay;",
+          if (claude) {
+            paste(
+              "`? @ [ ]` are escaped; and a parameter without a name or a",
+              "value goes before the first of a repeated name is picked"
+            )
+          } else {
+            paste(
+              "`/ ? @` are plain, also where they came as an escape; and a",
+              "parameter without a name stays"
+            )
+          },
+          "That a character fares alike in a name and in a value is inferred",
+          "where it was seen in one of them"
         ))
   }
   unreserved <- function(preset) {
@@ -1411,11 +1430,20 @@ agent_preset_behaviors_build_v1 <- function() {
       unmeasured(preset, "rfc3986_excluded", "none",
                  as_given("a character RFC 3986 excludes (\"<>^`{|})")),
       unmeasured(preset, "brackets_outside_host", "none",
-                 as_given("a `[` or `]` in the path, query or fragment")),
+                 as_given(switch(preset,
+                   claude = paste("a `[` or `]` in the path or the fragment,",
+                                  "or in a query that is not rebuilt,"),
+                   "a `[` or `]` in the path, query or fragment"
+                 ))),
       unmeasured(preset, "second_hash", "none",
                  as_given("a second `#` (one inside the fragment)")),
       unmeasured(preset, "stray_percent", "none",
-                 as_given("a `%` without two hex digits after it")),
+                 as_given(paste0(
+                   "a `%` without two hex digits after it",
+                   if (!identical(preset, "gemini")) {
+                     ", but for one in a query that is rebuilt,"
+                   }
+                 ))),
       # Gemini has no uppercase step, so its encoded `/` is left whole.
       unmeasured(
         preset, "encoded_slash_in_path",
@@ -1465,15 +1493,17 @@ agent_preset_behaviors_build_v1 <- function() {
           unmeasured(preset, "query_parts_not_asked", "none", paste(
             "a query is left as given, and the note says so, where it holds",
             if (identical(preset, "claude")) {
-              "an escaped `! ' ( )`;"
+              "a `'`, plain or escaped (the log writes both alike);"
             } else {
-              "`! ' ( )`, plain or escaped, or a `%2F`;"
+              paste(
+                "`! ' ( ) [ ]`, plain or escaped (no answer came back), or",
+                "parameters whose order depends on whether an escape sorts as",
+                "written or as what it stands for;"
+              )
             },
-            "a `.`, `_`, `=`, `?`, `@`, `[`, `]` or other character in a",
-            "value that the row of the step doesn't name; a name of more than",
-            "letters and digits; an empty parameter (`&&`); names whose order",
-            "depends on how capitals, or a name that begins with another one,",
-            "are sorted; or more than 2,048 bytes"
+            "a raw space, a raw byte outside ASCII, an escape that is not",
+            "UTF-8, `%22`, `%3C` or `%3E`, or another character that the row of",
+            "the step doesn't name; nothing but `&`; or more than 2,048 bytes"
           )),
           unmeasured(preset, "dot_escapes", "none", paste(
             "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded"
@@ -5031,28 +5061,42 @@ NULL
 #' | `/q?x=a;b` | `/q?x=a` | `/q?x=a%3Bb` |
 #' | `/q?x=a%20b` | `/q?x=a+b` | `/q?x=a+b` |
 #'
+#' These were seen on 1 January 2027 alone, in the request:
+#'
+#' | URL | `"claude"` | `"chatgpt"` |
+#' |---|---|---|
+#' | `/q?b_c=1&B=1&b=1` | `/q?B=1&b=1&b_c=1` | `/q?B=1&b=1&b_c=1` |
+#' | `/q?f[c]=1` | `/q?f%5Bc%5D=1` | not known |
+#' | `/q?%62=1` | `/q?b=1` | `/q?b=1` |
+#' | `/q?u=a%2Fb%3Fc` | `/q?u=a%2Fb%3Fc` | `/q?u=a/b?c` |
+#' | `/q?u=a=b` | `/q?u=a%3Db` | `/q?u=a%3Db` |
+#' | `/q?x=50%` | `/q?x=50%25` | `/q?x=50%25` |
+#' | `/q?x=&x=2&&=4` | `/q?x=2` | `/q?=4&x=&x=2` |
+#'
 #' `,`, `$` and `*` go as `:` does. So at `/q?x=a:b` and `/q?x=a%3Ab`,
 #' `Disallow: /q?x=a:b` doesn't stop Claude-User and `Disallow: /q?x=a%3Ab`
 #' doesn't stop ChatGPT-User, and `Disallow: /q?x=1` stops neither at
 #' `/q?x=1&a=1`. `Disallow: /q?*x=1` closes that one too, and with it others,
 #' such as `/q?max=1`.
 #'
-#' Not every query was asked. One with a part that was not measured, such as a
-#' `_` in a name or a `[`, stays as it is but for the `/` above, and
-#' `url_preprocessing_note` says that the answer is approximate (`behaviors`:
-#' `query_parts_not_asked`).
+#' Not every query got an answer. Not known are a `'` in a query for both
+#' agents, `! ( ) [ ]` in one for ChatGPT-User, and what happens to a long one.
+#' A query with such a part, or with another one that was not measured, stays
+#' as it is but for the `/` above, and `url_preprocessing_note` says that the
+#' answer is approximate (`behaviors`: `query_parts_not_asked`).
 #'
 #' Apart from that, no other escape is decoded, and a `%` without two hex
-#' digits is left as it is. No other byte is changed: a raw space or byte
-#' outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
-#' excludes (`"<>^{|}` and the backquote), a `[` or `]` outside the host, a
-#' second `#`, a `%` without two hex digits, an encoded `/` in the path
-#' (`%2f`, `%2e%2e%2f`, `..%2f`; only its hex digits change case), a
-#' literal or percent-encoded dot segment, a `//` run, userinfo, and the
-#' trailing-slash cases not listed are read as given. Raw non-ASCII and
-#' spaces were observed escaped on 2026-11-29, and target dot resolution
-#' inferred, on both APIs: these steps remain unmodeled, and the note says
-#' `measured but not modeled`. Other classes remain unmeasured.
+#' digits is left as it is. No other byte is changed: where the query is not
+#' rebuilt, and in the rest of the URL, a raw space or byte outside ASCII, a
+#' tab or other control byte, a backslash, a character RFC 3986 excludes
+#' (`"<>^{|}` and the backquote), a `[` or `]` outside the host, a second `#`,
+#' a `%` without two hex digits, an encoded `/` in the path (`%2f`,
+#' `%2e%2e%2f`, `..%2f`; only its hex digits change case), a literal or
+#' percent-encoded dot segment, a `//` run, userinfo, and the trailing-slash
+#' cases not listed are read as given. Raw non-ASCII and spaces were observed
+#' escaped on 2026-11-29, and target dot resolution inferred, on both APIs:
+#' these steps remain unmodeled, and the note says `measured but not modeled`.
+#' Other classes remain unmeasured.
 #' `url_preprocessing_note` names these classes
 #' only, and a byte class not listed here gets no note
 #' (`left as given, unmeasured for <reader>: ...`, the inputs joined by

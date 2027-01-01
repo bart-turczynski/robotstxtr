@@ -490,7 +490,9 @@ From `engine_reader_table_v1()` and `agent_preset_url_steps_v1()`:
 The steps on the path's escapes and `+` came with schema revision `2027-01-01.2` (#246,
 [reserved-escapes.md](reserved-escapes.md#what-claude-user-and-chatgpt-user-do)), after runs A and B.
 In the cells below they change t2 and t3: `%7E` and `%7e` now match the `~` rule under both.
-The steps on the query came with `2027-01-01.2` (#251, same page) and change no cell below.
+The steps on the query came with `2027-01-01.2` (#251, same page). In the cells below they change x8
+under `chatgpt`: `/qe?q=%2f` is now read as `/qe?q=/`, which `Disallow: /qe?q=%2F` leaves open. And q2
+now has a note under both, as a `'` in a query is not known.
 
 Under the `claude` and `chatgpt` readers, everything else is left as given. Only a fixed list of
 byte classes is named as unmeasured in `url_preprocessing_note` (`agent_unmeasured_v1()`; "a byte

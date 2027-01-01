@@ -453,28 +453,42 @@ seen to on the same two dates, and compare only the rebuilt one:\tabular{lll}{
 }
 
 
+These were seen on 1 January 2027 alone, in the request:\tabular{lll}{
+   URL \tab \code{"claude"} \tab \code{"chatgpt"} \cr
+   \verb{/q?b_c=1&B=1&b=1} \tab \verb{/q?B=1&b=1&b_c=1} \tab \verb{/q?B=1&b=1&b_c=1} \cr
+   \verb{/q?f[c]=1} \tab \verb{/q?f\%5Bc\%5D=1} \tab not known \cr
+   \verb{/q?\%62=1} \tab \verb{/q?b=1} \tab \verb{/q?b=1} \cr
+   \verb{/q?u=a\%2Fb\%3Fc} \tab \verb{/q?u=a\%2Fb\%3Fc} \tab \verb{/q?u=a/b?c} \cr
+   \verb{/q?u=a=b} \tab \verb{/q?u=a\%3Db} \tab \verb{/q?u=a\%3Db} \cr
+   \verb{/q?x=50\%} \tab \verb{/q?x=50\%25} \tab \verb{/q?x=50\%25} \cr
+   \verb{/q?x=&x=2&&=4} \tab \verb{/q?x=2} \tab \verb{/q?=4&x=&x=2} \cr
+}
+
+
 \verb{,}, \code{$} and \code{*} go as \code{:} does. So at \verb{/q?x=a:b} and \verb{/q?x=a\%3Ab},
 \verb{Disallow: /q?x=a:b} doesn't stop Claude-User and \verb{Disallow: /q?x=a\%3Ab}
 doesn't stop ChatGPT-User, and \verb{Disallow: /q?x=1} stops neither at
 \verb{/q?x=1&a=1}. \verb{Disallow: /q?*x=1} closes that one too, and with it others,
 such as \verb{/q?max=1}.
 
-Not every query was asked. One with a part that was not measured, such as a
-\verb{_} in a name or a \code{[}, stays as it is but for the \code{/} above, and
-\code{url_preprocessing_note} says that the answer is approximate (\code{behaviors}:
-\code{query_parts_not_asked}).
+Not every query got an answer. Not known are a \verb{'} in a query for both
+agents, \verb{! ( ) [ ]} in one for ChatGPT-User, and what happens to a long one.
+A query with such a part, or with another one that was not measured, stays
+as it is but for the \code{/} above, and \code{url_preprocessing_note} says that the
+answer is approximate (\code{behaviors}: \code{query_parts_not_asked}).
 
 Apart from that, no other escape is decoded, and a \verb{\%} without two hex
-digits is left as it is. No other byte is changed: a raw space or byte
-outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
-excludes (\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a
-second \verb{#}, a \verb{\%} without two hex digits, an encoded \code{/} in the path
-(\verb{\%2f}, \verb{\%2e\%2e\%2f}, \verb{..\%2f}; only its hex digits change case), a
-literal or percent-encoded dot segment, a \verb{//} run, userinfo, and the
-trailing-slash cases not listed are read as given. Raw non-ASCII and
-spaces were observed escaped on 2026-11-29, and target dot resolution
-inferred, on both APIs: these steps remain unmodeled, and the note says
-\verb{measured but not modeled}. Other classes remain unmeasured.
+digits is left as it is. No other byte is changed: where the query is not
+rebuilt, and in the rest of the URL, a raw space or byte outside ASCII, a
+tab or other control byte, a backslash, a character RFC 3986 excludes
+(\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a second \verb{#},
+a \verb{\%} without two hex digits, an encoded \code{/} in the path (\verb{\%2f},
+\verb{\%2e\%2e\%2f}, \verb{..\%2f}; only its hex digits change case), a literal or
+percent-encoded dot segment, a \verb{//} run, userinfo, and the trailing-slash
+cases not listed are read as given. Raw non-ASCII and spaces were observed
+escaped on 2026-11-29, and target dot resolution inferred, on both APIs:
+these steps remain unmodeled, and the note says \verb{measured but not modeled}.
+Other classes remain unmeasured.
 \code{url_preprocessing_note} names these classes
 only, and a byte class not listed here gets no note
 (\verb{left as given, unmeasured for <reader>: ...}, the inputs joined by
@@ -510,7 +524,7 @@ each refused source, which adds that the refusal is assumed for a token
 other than Claude-User when one is refused. A body of exactly 500,000
 bytes reads its rules.
 The size is the body's bytes after the text encoding (see \code{robots_txt} in
-\code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}}), so a
+[robots_evaluate_text_v1()]), so a
 two-byte character counts
 twice. The gzip twins support counting decoded bytes (inferred,
 2026-12-07). Refusal for an encoded-only oversized gzip body was also
@@ -571,6 +585,10 @@ refusing it, and its verdict
 comes from a stored copy or a later check (inferred: no robots.txt read
 came near the asks). In one test, a new Disallow took effect between about
 2 minutes and 41 hours after the change. None of this is modeled.
+
+[ ]: R:\%20
+[\code{or}]: R:\%60\%20or\%20\%60
+[robots_evaluate_text_v1()]: R:robots_evaluate_text_v1()
 }
 
 \section{What a robots.txt over the limit does}{

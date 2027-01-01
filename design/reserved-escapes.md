@@ -306,31 +306,55 @@ query. Every answer fits, and none needs the query as written.
 | `?x=%7E%41` | `?x=~A` | `?x=~A` |
 | `?x=a;b`; `?a;b=1` | `?x=a`; `?b=1` | `?x=a%3Bb`; `?a%3Bb=1` |
 | `: , $ *`, plain or escaped | escaped | plain |
-| `! ' ( )`, plain | escaped | no row in the log |
+| `! ( )`, plain | escaped | no row in the log |
+| `'`, plain | not known: the log writes `' " < >` as escapes itself | no row in the log |
 | `+`; `%2B`; `%3B`; `%C3%A9` | kept | kept |
 
 So at `/q?x=a:b` and `/q?x=a%3Ab`, `Disallow: /q?x=a:b` doesn't stop Claude-User and
 `Disallow: /q?x=a%3Ab` doesn't stop ChatGPT-User, and under `Disallow: /q?x=1` both fetch `?x=1&a=1`.
 
+**One date only, 1 January 2027, 14:59 to 15:01 UTC,** one call for each query, in the request (no rule,
+but for the last line):
+
+| Given | Claude-User | ChatGPT-User |
+|---|---|---|
+| `?f[c]=1&g%5Bd%5D=2` | `?f%5Bc%5D=1&g%5Bd%5D=2` | no row in the log |
+| `%2F %3F %40` in a value; plain `? @` | escaped | `/ ? @` |
+| `%26 %3D %23 %25`; `%5C %5E %60 %7B %7C %7D` | kept | kept |
+| `=` in a value | `%3D` | `%3D` |
+| `. _ -`; `%2E %5F %2D` | `. _ -` | `. _ -` |
+| names `b a-b B a a1 a_c a.d` | `B a a-b a.d a1 a_c b` | the same |
+| `?x=10&x=9` | `?x=10` | `?x=10&x=9` |
+| `! ( )`, plain or escaped | escaped | no row in the log |
+| `?x=é` | `?x=%C3%A9` | no row in the log |
+| `?x=50%&y=%zz` | `?x=50%25&y=%25zz` | the same |
+| `?%62=1&a%20c=2&a%2Fd=3&a%3Ae=4` | `?a+c=2&a%2Fd=3&a%3Ae=4&b=1` | `?a+c=2&a/d=3&a:e=4&b=1` |
+| `?x=&x=2&y=3&y=&&=4` | `?x=2&y=3` | `?=4&x=&x=2&y=&y=3` |
+| `?x=%FF` | kept | `?x=%EF%BF%BD` |
+| 50 parameters, 1,483 characters | no usable answer | no row in the log |
+| `?%78=1` under `Disallow: /p/q?x=1` | refused | refused |
+
 The readers do the same since schema revision `2027-01-01.2`, in one step each, the last of its
 list: `rebuild_query_claude` and `rebuild_query_chatgpt` (`agent_rebuilt_queries_v1()`).
 
-- **A query with a part that was not asked is left whole.** Then the earlier steps alone apply, which
+- **A query with a part that is not known is left whole.** Then the earlier steps alone apply, which
   is why `encode_query_slash` stays in the `claude` list, and the note says that the answer is
   approximate. Rebuilding the parts that are known would give a query that nobody saw.
-- **Not asked:** an escaped `! ' ( )` for Claude-User; these four in any form, and `%2F`, for
-  ChatGPT-User; a `.`, `_`, `=`, `?`, `@`, `[` or `]` and the other characters that the table doesn't
-  name; a name of more than letters and digits; an empty parameter (`&&`, `=1`); a `?` with nothing
-  after it; a long query. Above 2,048 bytes (`agent_query_max_bytes_v1()`, this package's choice; for
-  Claude-User a `/` counts as its `%2F`) a query is left.
-- **The order** was seen for lower-case names. Where capitals, or a name that begins with another one
-  (`a` and `a1`), could be sorted in more than one way, the query is left too. So is one for
-  ChatGPT-User that repeats a name, where a value of it holds more than letters and digits: an agent
-  that sorts `a` and `%C3%A9` as written puts the second first, and one that sorts characters, last.
-- **INFERRED:** that each letter, digit and character outside ASCII fares as the few that were asked;
+- **Not known:** a `'` for both; `! ( ) [ ]` in any form for ChatGPT-User; `%22`, `%3C` and `%3E`, which
+  the log cannot tell from the plain character; a raw character that the tables don't name; a `?` with
+  nothing but `&` after it; a long query. Above 2,048 bytes (`agent_query_max_bytes_v1()`, this
+  package's choice; for Claude-User a `/` counts as its `%2F`) a query is left.
+- **Seen and not modeled:** a plain `é` for Claude-User, as the readers leave every raw byte outside ASCII;
+  and `%FF`, which says nothing of other bytes that aren't UTF-8. Such a query is left.
+- **The order** is that of the character codes of what a name, and for ChatGPT-User a value, stands for.
+  For Claude-User `a+c` before `a%2Fd` shows that it isn't the order of what is written. For
+  ChatGPT-User both give every order seen. So where they differ (`?x=a&x=%C3%A9`), its query is left.
+- **INFERRED:** that a character fares alike in a name and in a value where it was seen in one of them;
+  that each letter, digit and character outside ASCII fares as the few that were asked; that capitals
+  come first in a value too; that an empty piece goes at the start and the end of a query as in `&&`;
   that no bare `?` stays where no parameter is left, as the log shows the same for both; the check for
-  a space and, for Claude-User, for `! ' ( ) /`, from the request (for `/` also the edge log of
-  2026-11-26).
+  a space and, for Claude-User, for `! ( ) /`, from the request (for `/` also the edge log of
+  2026-11-26); and the check for all in the second table but its last line.
 
 On 2026-12-07 both agents had already requested a path's `%2C` as `,`, 3 of 3 each (AGEN-bazlvbok, one
 host; agent-view-research access-and-blocklists/robots-parser-ports.md, "Hex case of `%7B` and
