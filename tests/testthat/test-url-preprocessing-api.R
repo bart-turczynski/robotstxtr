@@ -43,7 +43,7 @@ us_catalog <- c(
   "whatwg_serialize", "remove_dot_segments", "escape_high_bytes",
   "uppercase_escapes", "decode_path_escapes", "decode_path_semicolon",
   "decode_path_unreserved", "encode_path_plus", "strip_trailing_slash",
-  "encode_query_slash"
+  "encode_query_slash", "rebuild_query_claude", "rebuild_query_chatgpt"
 )
 
 # A refused origin is decided before any request, so the URL facade runs
@@ -84,7 +84,8 @@ test_that("a recipe equal to the reader's default changes nothing", {
   claude <- us_text(reader = "claude")
   expect_identical(
     us_text(reader = "claude", url_steps = c(
-      "encode_query_slash", "strip_trailing_slash", "uppercase_escapes",
+      "rebuild_query_claude", "encode_query_slash", "strip_trailing_slash",
+      "uppercase_escapes",
       "decode_path_unreserved", "decode_path_escapes", "uppercase_escapes"
     )),
     claude
@@ -94,7 +95,7 @@ test_that("a recipe equal to the reader's default changes nothing", {
   expect_identical(
     us_text(reader = "chatgpt", url_steps = c(
       "uppercase_escapes", "decode_path_escapes", "decode_path_semicolon",
-      "decode_path_unreserved", "encode_path_plus"
+      "decode_path_unreserved", "encode_path_plus", "rebuild_query_chatgpt"
     )),
     us_text(reader = "chatgpt")
   )

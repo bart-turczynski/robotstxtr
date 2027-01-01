@@ -78,6 +78,8 @@
 
 * `reader = "claude"` and `"chatgpt"` decode escapes such as `%24` and `%2C` in a URL's path, as both agents were seen to. `Disallow: /a%24b` doesn't stop ChatGPT-User at `/a%24b` (#246).
 
+* Both readers also rebuild a URL's query as the agents were seen to, for example by sorting its parameters. `Disallow: /q?x=1` stops neither at `/q?x=1&a=1` (#251).
+
 * `vignette("introduction")` shows how Claude-User and ChatGPT-User change a URL before they check robots.txt (#256).
 
 * `catch_all = TRUE` in the v1 functions asks what a crawler may do when no group names it (#50).
@@ -122,7 +124,7 @@
 
 * `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
 
-* The contract's schema revision is `2027-01-01.1`; it was `2026-08-25.1`.
+* The contract's schema revision is `2027-01-01.2`; it was `2026-08-25.1`.
 
 ## Fetching
 

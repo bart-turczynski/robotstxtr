@@ -406,12 +406,13 @@ hex digits of every \verb{\%HH} escape in the URL in upper case, which was
 seen in the request but, before matching, is inferred from one verdict;
 it reads an escaped letter or digit and an escaped
 \verb{! $ & ' ( ) * , - : ; = @ _ ~} in the path as the plain
-character, and a \code{+} there as \verb{\%2B} (below); and it keeps a \code{/} in the
-query, which one case saw sent raw. \code{"claude"} is Claude-User
+character, and a \code{+} there as \verb{\%2B} (below); and it rebuilds the query
+(below), where it keeps a \code{/}. \code{"claude"} is Claude-User
 behind the Claude API \code{web_fetch} tool (\code{web_fetch_20260309}), not the
 ClaudeBot crawler: it selects its own group, else \code{*}, and, as edge logs
 show, puts \verb{\%HH} hex digits in upper case, encodes each \code{/} in the query as
-\verb{\%2F}, and strips one trailing \code{/} from a path other than \code{/} when the
+\verb{\%2F}, rebuilds the query (below),
+and strips one trailing \code{/} from a path other than \code{/} when the
 URL has no query or fragment, so \verb{Allow: /dir/index.html} with
 \verb{Disallow: /} disallows \verb{/dir/} for Claude-User and allows it for
 ChatGPT-User. It reads the same escapes in the path as the plain character,
@@ -446,13 +447,32 @@ inferred from the request (\code{behaviors}: \code{decode_path_escapes},
 \code{escapes_as_written}). What the check does with a \verb{\%2E} that makes no dot
 segment is not known: it is read as written, with a note.
 
-For a URL with a query, both readers' answers are approximate. Both agents
-rebuild a query from its parameters, such as \code{?b=2&a=1} as \code{?a=1&b=2}, each
-by rules of its own, and check only the rebuilt one. The readers keep the
-query as given, but for the \code{/} above, and \code{url_preprocessing_note} says so
-for any query but one plain \code{name=value} (\code{behaviors}: \code{query_rebuilt}).
+Since schema revision \code{2027-01-01.2} both readers also rebuild a query from
+its parameters, as both agents were seen to on 31 December 2026, and compare
+only the rebuilt one:\tabular{lll}{
+   URL \tab \code{"claude"} \tab \code{"chatgpt"} \cr
+   \verb{/q?b=2&a=1} \tab \verb{/q?a=1&b=2} \tab \verb{/q?a=1&b=2} \cr
+   \verb{/q?x=2&x=1} \tab \verb{/q?x=2} \tab \verb{/q?x=1&x=2} \cr
+   \verb{/q?x=} \tab \verb{/q} \tab \verb{/q?x=} \cr
+   \verb{/q?flag} \tab \verb{/q} \tab \verb{/q?flag=} \cr
+   \verb{/q?x=a:b}, \verb{/q?x=a\%3Ab} \tab \verb{/q?x=a\%3Ab} \tab \verb{/q?x=a:b} \cr
+   \verb{/q?x=a/b} \tab \verb{/q?x=a\%2Fb} \tab \verb{/q?x=a/b} \cr
+   \verb{/q?x=a;b} \tab \verb{/q?x=a} \tab \verb{/q?x=a\%3Bb} \cr
+   \verb{/q?x=a\%20b} \tab \verb{/q?x=a+b} \tab \verb{/q?x=a+b} \cr
+}
 
-No other escape is decoded, and a \verb{\%} without two hex
+
+\verb{,}, \code{$} and \code{*} go as \code{:} does. So \verb{Disallow: /q?x=a:b} never stops
+Claude-User, \verb{Disallow: /q?x=a\%3Ab} never stops ChatGPT-User, and
+\verb{Disallow: /q?x=1} stops neither at \verb{/q?x=1&a=1}. \verb{Disallow: /q?*x=1} closes
+that one too, and with it others, such as \verb{/q?max=1}.
+
+Not every query was asked. One with a part that was not measured, such as a
+\verb{_} in a name or a \code{[}, stays as it is but for the \code{/} above, and
+\code{url_preprocessing_note} says that the answer is approximate (\code{behaviors}:
+\code{query_parts_not_asked}).
+
+Apart from that, no other escape is decoded, and a \verb{\%} without two hex
 digits is left as it is. No other byte is changed: a raw space or byte
 outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 excludes (\verb{"<>^\{|\}} and the backquote), a \code{[} or \verb{]} outside the host, a

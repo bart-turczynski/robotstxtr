@@ -10,6 +10,16 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
+# 2027-01-01.2: the `chatgpt` and `claude` readers rebuild a URL's query from
+# its parameters before matching, each as its agent was seen to (#251,
+# design/reserved-escapes.md), so decisions move on a URL with a query:
+# `rebuild_query_chatgpt` and `rebuild_query_claude`, two new names in
+# `url_steps`, with a row each in `readers$behaviors`. A query with a part that
+# was not asked stays as it was, and the note says that the answer is
+# approximate; `query_parts_not_asked` lists those parts. No column is new, no
+# other reader changed and no policy or matcher revision moved. Both facades
+# publish the steps, so both moved.
+#
 # 2027-01-01.1: the `chatgpt` and `claude` readers write some escapes in a
 # URL's path as the plain character before matching, as both agents were seen to
 # (#246, design/reserved-escapes.md), so decisions move on a path that holds
@@ -331,7 +341,7 @@ engine_contract_id_v1 <- function() {
 # (ROBO-jbralthm; design/engine-profiles.md section 2). Both facades share the
 # evidence schema, so both revisions moved.
 engine_schema_revision_v1 <- function() {
-  "2027-01-01.1"
+  "2027-01-01.2"
 }
 
 # The engine-aware/v2 facade identity (BI-V2-SCHEMA, spec SS15). Introduced by
@@ -346,7 +356,7 @@ engine_contract_id_v2 <- function() {
 }
 
 engine_schema_revision_v2 <- function() {
-  "2027-01-01.1"
+  "2027-01-01.2"
 }
 
 engine_rulesets_v1 <- function() {
@@ -737,14 +747,16 @@ agent_preset_url_steps_v1 <- function(preset) {
       "decode_path_escapes",
       "decode_path_semicolon",
       "decode_path_unreserved",
-      "encode_path_plus"
+      "encode_path_plus",
+      "rebuild_query_chatgpt"
     ),
     claude = c(
       "uppercase_escapes",
       "decode_path_escapes",
       "decode_path_unreserved",
       "strip_trailing_slash",
-      "encode_query_slash"
+      "encode_query_slash",
+      "rebuild_query_claude"
     ),
     gemini = character()
   )
@@ -1318,6 +1330,33 @@ agent_preset_behaviors_v1 <- function() {
     row(preset, behavior, FALSE, "unmeasured", source, measured, note)
   }
   as_given <- function(what) paste(what, "is left as given")
+  rebuilt <- function(preset) {
+    claude <- identical(preset, "claude")
+    row(preset, paste0("rebuild_query_", preset), TRUE, "observed", escapes,
+        "2026-12-31", paste(
+          "the agent writes a query anew from its parameters, and its",
+          "robots.txt check compares only that query (two hosts, 62",
+          "answers):",
+          if (claude) {
+            paste(
+              "it splits at `&` and `;`, drops a parameter without a value,",
+              "keeps the first of a repeated name, sorts by name, and writes",
+              "`: , $ * / ! ' ( )` as an escape and a space as `+`. Of these",
+              "the check was asked for `: , $ * ;`, the order and the repeats;",
+              "the others are inferred from the request"
+            )
+          } else {
+            paste(
+              "it splits at `&`, sorts by name and value, gives a bare name a",
+              "`=`, and writes `: , $ *` as the plain character, `;` as `%3B`",
+              "and a space as `+`. The check was asked for all of these but",
+              "the space, which is inferred from the request"
+            )
+          },
+          "A `+`, a `%2B` and `%C3%A9` were kept; that the escapes of every",
+          "other character outside ASCII are, is inferred"
+        ))
+  }
   unreserved <- function(preset) {
     row(preset, "decode_path_unreserved", TRUE, "observed", escapes,
         "2026-12-31", paste(
@@ -1410,21 +1449,20 @@ agent_preset_behaviors_v1 <- function() {
                  as_given("a `//` run in the path")),
       if (!identical(preset, "gemini")) {
         rbind(
-          row(preset, "query_rebuilt", FALSE, "observed", escapes,
-              "2026-12-31", paste(
-                "the agent rebuilds a query from its parameters, and its",
-                "robots.txt check compares only that query:",
-                if (identical(preset, "claude")) {
-                  paste("it splits at `&` and `;`, drops a parameter without a",
-                        "value, keeps the first of a repeated name, sorts by",
-                        "name and escapes the values anew. The reader keeps",
-                        "the query as given, but for its `/`")
-                } else {
-                  paste("it sorts by name and value, gives a bare name a `=`",
-                        "and writes `: , $ *` plain and `;` as `%3B`. The",
-                        "reader keeps the query as given")
-                }
-              )),
+          rebuilt(preset),
+          unmeasured(preset, "query_parts_not_asked", "none", paste(
+            "a query is left as given, and the note says so, where it holds",
+            if (identical(preset, "claude")) {
+              "an escaped `! ' ( )`;"
+            } else {
+              "`! ' ( )`, plain or escaped, or a `%2F`;"
+            },
+            "a `.`, `_`, `=`, `?`, `@`, `[`, `]` or other character in a",
+            "value that the row of the step doesn't name; a name of more than",
+            "letters and digits; an empty parameter (`&&`); names whose order",
+            "depends on how capitals, or a name that begins with another one,",
+            "are sorted; or more than 2,048 bytes"
+          )),
           unmeasured(preset, "dot_escapes", "none", paste(
             "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded"
           ))
@@ -4946,12 +4984,13 @@ NULL
 #' seen in the request but, before matching, is inferred from one verdict;
 #' it reads an escaped letter or digit and an escaped
 #' `! $ & ' ( ) * , - : ; = @ _ ~` in the path as the plain
-#' character, and a `+` there as `%2B` (below); and it keeps a `/` in the
-#' query, which one case saw sent raw. `"claude"` is Claude-User
+#' character, and a `+` there as `%2B` (below); and it rebuilds the query
+#' (below), where it keeps a `/`. `"claude"` is Claude-User
 #' behind the Claude API `web_fetch` tool (`web_fetch_20260309`), not the
 #' ClaudeBot crawler: it selects its own group, else `*`, and, as edge logs
 #' show, puts `%HH` hex digits in upper case, encodes each `/` in the query as
-#' `%2F`, and strips one trailing `/` from a path other than `/` when the
+#' `%2F`, rebuilds the query (below),
+#' and strips one trailing `/` from a path other than `/` when the
 #' URL has no query or fragment, so `Allow: /dir/index.html` with
 #' `Disallow: /` disallows `/dir/` for Claude-User and allows it for
 #' ChatGPT-User. It reads the same escapes in the path as the plain character,
@@ -4985,13 +5024,32 @@ NULL
 #' `escapes_as_written`). What the check does with a `%2E` that makes no dot
 #' segment is not known: it is read as written, with a note.
 #'
-#' For a URL with a query, both readers' answers are approximate. Both agents
-#' rebuild a query from its parameters, such as `?b=2&a=1` as `?a=1&b=2`, each
-#' by rules of its own, and check only the rebuilt one. The readers keep the
-#' query as given, but for the `/` above, and `url_preprocessing_note` says so
-#' for any query but one plain `name=value` (`behaviors`: `query_rebuilt`).
+#' Since schema revision `2027-01-01.2` both readers also rebuild a query from
+#' its parameters, as both agents were seen to on 31 December 2026, and compare
+#' only the rebuilt one:
 #'
-#' No other escape is decoded, and a `%` without two hex
+#' | URL | `"claude"` | `"chatgpt"` |
+#' |---|---|---|
+#' | `/q?b=2&a=1` | `/q?a=1&b=2` | `/q?a=1&b=2` |
+#' | `/q?x=2&x=1` | `/q?x=2` | `/q?x=1&x=2` |
+#' | `/q?x=` | `/q` | `/q?x=` |
+#' | `/q?flag` | `/q` | `/q?flag=` |
+#' | `/q?x=a:b`, `/q?x=a%3Ab` | `/q?x=a%3Ab` | `/q?x=a:b` |
+#' | `/q?x=a/b` | `/q?x=a%2Fb` | `/q?x=a/b` |
+#' | `/q?x=a;b` | `/q?x=a` | `/q?x=a%3Bb` |
+#' | `/q?x=a%20b` | `/q?x=a+b` | `/q?x=a+b` |
+#'
+#' `,`, `$` and `*` go as `:` does. So `Disallow: /q?x=a:b` never stops
+#' Claude-User, `Disallow: /q?x=a%3Ab` never stops ChatGPT-User, and
+#' `Disallow: /q?x=1` stops neither at `/q?x=1&a=1`. `Disallow: /q?*x=1` closes
+#' that one too, and with it others, such as `/q?max=1`.
+#'
+#' Not every query was asked. One with a part that was not measured, such as a
+#' `_` in a name or a `[`, stays as it is but for the `/` above, and
+#' `url_preprocessing_note` says that the answer is approximate (`behaviors`:
+#' `query_parts_not_asked`).
+#'
+#' Apart from that, no other escape is decoded, and a `%` without two hex
 #' digits is left as it is. No other byte is changed: a raw space or byte
 #' outside ASCII, a tab or other control byte, a backslash, a character RFC 3986
 #' excludes (`"<>^{|}` and the backquote), a `[` or `]` outside the host, a
@@ -5346,7 +5404,11 @@ NULL
 #' `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved` and
 #' `encode_path_plus` (these four as under `reader = "chatgpt"`),
 #' `strip_trailing_slash` and `encode_query_slash` (these two as under
-#' `reader = "claude"`). The second check of `"claude"` is no step: it runs with
+#' `reader = "claude"`), `rebuild_query_claude` and `rebuild_query_chatgpt`.
+#' These two write a query anew from its parameters, as `reader = "claude"` and
+#' `reader = "chatgpt"` do; a query with a part that was not measured stays as
+#' it is, and the answer is marked as approximate.
+#' The second check of `"claude"` is no step: it runs with
 #' the reader's own list only. An unknown name raises
 #' `robotstxtr_invalid_url_steps`, and `url_steps` beside
 #' `url_normalization` raises `robotstxtr_reader_conflict`, on any reader.

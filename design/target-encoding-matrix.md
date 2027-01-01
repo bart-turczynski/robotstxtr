@@ -484,12 +484,13 @@ From `engine_reader_table_v1()` and `agent_preset_url_steps_v1()`:
 |---|---|---|---|
 | `bing` | bing | `url_normalization` as given (default `"rfc3986"`) | tester (submitted, served), Live URL |
 | `yandex` | yandex | `url_normalization` as given (default `"rfc3986"`) | tester (submitted) |
-| `claude` | google | `uppercase_escapes`, `decode_path_escapes`, `decode_path_unreserved`, `strip_trailing_slash`, `encode_query_slash`; then a second check with the path's escapes as written | edge log (Claude-User, Claude API `web_fetch`) |
-| `chatgpt` | google | `uppercase_escapes`, `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`, `encode_path_plus` | edge log (ChatGPT-User, OpenAI Responses API `web_search`) |
+| `claude` | google | `uppercase_escapes`, `decode_path_escapes`, `decode_path_unreserved`, `strip_trailing_slash`, `encode_query_slash`, `rebuild_query_claude`; then a second check with the path's escapes as written | edge log (Claude-User, Claude API `web_fetch`) |
+| `chatgpt` | google | `uppercase_escapes`, `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`, `encode_path_plus`, `rebuild_query_chatgpt` | edge log (ChatGPT-User, OpenAI Responses API `web_search`) |
 
 The steps on the path's escapes and `+` came with schema revision `2027-01-01.1` (#246,
 [reserved-escapes.md](reserved-escapes.md#what-claude-user-and-chatgpt-user-do)), after runs A and B.
 In the cells below they change t2 and t3: `%7E` and `%7e` now match the `~` rule under both.
+The steps on the query came with `2027-01-01.2` (#251, same page) and change no cell below.
 
 Under the `claude` and `chatgpt` readers, everything else is left as given. Only a fixed list of
 byte classes is named as unmeasured in `url_preprocessing_note` (`agent_unmeasured_v1()`; "a byte

@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-02
 accepted: 2026-12-03
-amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh); 2026-12-07 (section 9, ChatGPT-User escape case observed in the request, ROBO-tfvxuyke); 2026-12-16 (section 9, a redirect to an empty authority not followed, ROBO-mqsxyqkl); 2026-12-31 (section 9, the escapes in a path under the agent readers, #246)
+amended: 2026-12-03 (section 9, the owner's decisions; section 5 built, ROBO-kcyfplaz); 2026-12-03 (section 9, escape families in disagreement_clients, ROBO-omdhzehf); 2026-12-04 (section 9, an empty authority refused, ROBO-ujuviczh); 2026-12-07 (section 9, ChatGPT-User escape case observed in the request, ROBO-tfvxuyke); 2026-12-16 (section 9, a redirect to an empty authority not followed, ROBO-mqsxyqkl); 2026-12-31 (section 9, the escapes in a path under the agent readers, #246); 2027-01-01 (section 9, the query under the agent readers, #251)
 tracking: ROBO-wutugtnc
 extends: ADR 0002
 ---
@@ -545,3 +545,19 @@ takes every unreserved escape, `%2E` included, and no reserved one.
   fill, and matching a rule in both spellings, which would give a row whose
   `matcher_url` doesn't match its own rule.
 - **Schema revision** `2027-01-01.1`.
+
+Amendment (2027-01-01, #251): the catalog gains `rebuild_query_claude` and
+`rebuild_query_chatgpt`, in this order at its end, each the last default step of
+its reader. They write a query anew from its parameters, as the two agents were
+seen to (same page).
+
+- **Two steps, not one with settings.** The agents differ in where they split,
+  what they drop, how they sort and which characters they escape, so they share
+  only the idea.
+- **A query with a part that was not measured is left whole,** and the note says
+  that the answer is approximate, under a reader and in a list of the caller's.
+  So `encode_query_slash` stays in the default of `claude`: it was measured for
+  such a query too.
+- **Both in one list** run one after the other: ChatGPT-User's rules then read
+  what Claude-User's wrote.
+- **Schema revision** `2027-01-01.2`.

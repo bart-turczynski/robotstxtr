@@ -964,7 +964,9 @@ NULL
 #'     one such URL. Not reported when the same crawlers also have the rule
 #'     with that \code{?} written \code{*&}, or written \code{&} when a
 #'     \code{*} stands right before that \code{?} (\code{/*?sort=}, not
-#'     \code{/a*b?sort=}). Not reported for a body cut at \code{max_bytes}.
+#'     \code{/a*b?sort=}). Claude-User and ChatGPT-User sort a URL's
+#'     parameters first, so for them the rule can also miss a URL that has
+#'     the parameter first. Not reported for a body cut at \code{max_bytes}.
 #'     \cr
 #'   \code{allow_end_anchor_query} \tab info \tab
 #'     An \code{Allow} for one path that ends in \code{$} (\code{Allow: /$})
@@ -1935,6 +1937,16 @@ NULL
 #' rule the package's Bing and Yandex matchers read still misses the URL.
 #' The message says only what the rule may miss, with its example, and
 #' suggests no rewrite.
+#'
+#' Claude-User and ChatGPT-User write a URL's query anew before they check it,
+#' and both sort the parameters (see [robots_evaluation_details]). So
+#' `Disallow: /page?x=1` stops neither at `/page?x=1&a=1`, while
+#' `Disallow: /page?*x=1` stops both there, and matches other URLs too, such as
+#' `/page?max=1`. And `Disallow: /page?x=a:b` never stops Claude-User, nor
+#' `Disallow: /page?x=a%3Ab` ChatGPT-User; the two lines together stop both. No
+#' row says this. To know the answer for one URL, ask
+#' [robots_evaluate_text_v1()] with `reader = "claude"` or `"chatgpt"`.
+#'
 #' Groups merge here on the whole User-agent value, folded to ASCII lower
 #' case, so a twin only Google's cut merge supplies keeps the row, as a
 #' matcher that compares the whole value, such as the package's Yandex

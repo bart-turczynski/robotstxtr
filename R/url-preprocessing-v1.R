@@ -29,13 +29,15 @@
 #   "claude"   uppercase the hex digits of every valid `%HH`, write the
 #              escapes of agent_path_escapes_v1(), and those of a letter, a
 #              digit, `-`, `_` or `~`, in the path as the plain character,
-#              encode each `/` in the query as `%2F`, and strip
-#              one trailing `/` from a non-root path with no query or
-#              fragment. It also checks the URL with those escapes as
-#              written: `written_url`, which match_written_form_v1() reads.
+#              encode each `/` in the query as `%2F`, strip one trailing
+#              `/` from a non-root path with no query or fragment, and
+#              rebuild the query (agent_rebuilt_queries_v1()). It also
+#              checks the URL with those escapes as written:
+#              `written_url`, which match_written_form_v1() reads.
 #   "chatgpt"  uppercase the hex digits of every valid `%HH`, write the same
-#              escapes, and `%3B`, in the path as the plain character, and a
-#              `+` in the path as `%2B`.
+#              escapes, and `%3B`, in the path as the plain character, a
+#              `+` in the path as `%2B`, and rebuild the query by its own
+#              rules.
 #   "gemini"   nothing: no step was measured (ROBO-vawdllds), so the URL is
 #              read as given, and the note also names a lower-case escape,
 #              a trailing `/` on a non-root path and a `/` in the query.
@@ -1437,7 +1439,9 @@ rfc3986_matcher_url_v1 <- function(url) {
 # change them alike. So each shape is read once (#202), and the steps run on a
 # URL itself only where they change its shape by more than a "/" at the end.
 # A URL over the length limit is read alone: PCRE gives up on some very long
-# ones, and few of them share a shape.
+# ones, and few of them share a shape. A shape doesn't keep the names of a
+# query's parameters, so the queries are rebuilt first, all at once (#251), and
+# a URL shares a note only with those whose query fares as its own does.
 agent_matcher_urls_v1 <- function(url, preset) {
   none <- rep(NA_character_, length(url))
   out <- list(url = url, note = none, written_url = none, written_note = none)
@@ -1455,12 +1459,22 @@ agent_matcher_urls_v1 <- function(url, preset) {
     return(out)
   }
   shape <- agent_url_shapes_v1(url[rows])
-  shapes <- unique(shape)
-  read <- lapply(shapes, agent_matcher_url_v1, preset, steps)
+  state <- NULL
+  if (agent_rebuilds_query_v1(preset)) {
+    steps <- steps[!startsWith(steps, "rebuild_query_")]
+    queries <- agent_query_states_v1(url[rows], preset)
+    state <- queries$state
+  }
+  key <- paste(state, shape)
+  first <- which(!duplicated(key))
+  shapes <- shape[first]
+  read <- lapply(first, function(i) {
+    agent_matcher_url_v1(shape[[i]], preset, steps, state[i])
+  })
   after <- vapply(read, `[[`, "", "url")
   kept <- bytes_equal_v1(after, shapes)
   cut <- bytes_equal_v1(paste0(after, "/"), shapes)
-  of <- match(shape, shapes)
+  of <- match(key, key[first])
   out$note[rows] <- vapply(read, `[[`, "", "note")[of]
   at <- rows[cut[of]]
   out$url[at] <- sub("/$", "", url[at], useBytes = TRUE)
@@ -1475,6 +1489,15 @@ agent_matcher_urls_v1 <- function(url, preset) {
   written <- agent_written_steps_v1(steps)
   for (i in rows[!is.na(out$written_note[rows])]) {
     out$written_url[[i]] <- url_byte_steps_v1(url[[i]], written)$url
+  }
+  changed <- which(state == "changed")
+  for (part in c("url", "written_url")) {
+    at <- changed[!is.na(out[[part]][rows[changed]])]
+    if (length(at) > 0L) {
+      out[[part]][rows[at]] <- agent_put_query_v1(
+        out[[part]][rows[at]], queries$query[at]
+      )
+    }
   }
   out
 }
@@ -1617,6 +1640,242 @@ agent_encode_query_slash_v1 <- function(bytes) {
   c(bytes[seq_len(question)], encoded, byte_tail_v1(bytes, end + 1L))
 }
 
+# What each agent reader writes for a part of a parameter's value when it
+# rebuilds a query (#251): the part as given, a character or an escape in upper
+# case, and what becomes of it. Only what was seen on 2026-12-31 is here
+# (design/reserved-escapes.md). A letter, a digit, `-` and `~` stay as they are,
+# and so do the escapes of a character outside ASCII (agent_query_kept_v1()).
+agent_query_values_v1 <- function(preset) {
+  unreserved <- c(0x30L:0x39L, 0x41L:0x5AL, 0x61L:0x7AL, 0x7EL)
+  plain <- strsplit(rawToChar(as.raw(unreserved)), "", fixed = TRUE)[[1L]]
+  names(plain) <- sprintf("%%%02X", unreserved)
+  both <- c(plain, "%20" = "+", "+" = "+", "%2B" = "%2B", "%3B" = "%3B")
+  if (identical(preset, "claude")) {
+    return(c(
+      both, ":" = "%3A", "," = "%2C", "$" = "%24", "*" = "%2A", "/" = "%2F",
+      "!" = "%21", "'" = "%27", "(" = "%28", ")" = "%29",
+      "%3A" = "%3A", "%2C" = "%2C", "%24" = "%24", "%2A" = "%2A",
+      "%2F" = "%2F"
+    ))
+  }
+  c(
+    both, ";" = "%3B", "/" = "/", ":" = ":", "," = ",", "$" = "$", "*" = "*",
+    "%3A" = ":", "%2C" = ",", "%24" = "$", "%2A" = "*"
+  )
+}
+
+# A pattern for one part of a value that both agents keep: a letter, a digit,
+# `-`, `~`, or the escapes of one character outside ASCII in valid UTF-8 (seen
+# for U+00E9).
+agent_query_kept_v1 <- function() {
+  more <- "%[89AB][0-9A-F]"
+  paste(c(
+    "[A-Za-z0-9~-]",
+    paste0("%(?:C[2-9A-F]|D[0-9A-F])", more),
+    paste0("%(?:E0%[AB]|ED%[89])[0-9A-F]", more),
+    paste0("%E[1-9A-CEF]", more, more),
+    paste0("%(?:F0%[9AB]|F4%8)[0-9A-F]", more, more),
+    paste0("%F[1-3]", more, more, more)
+  ), collapse = "|")
+}
+
+# For each agent that rebuilds queries: where it splits one (`split`), what it
+# writes for a part of a value (`values`), and a pattern for a whole query that
+# holds nothing but what was asked (`known`).
+agent_query_rules_v1 <- lapply(
+  c(claude = "claude", chatgpt = "chatgpt"),
+  function(preset) {
+    claude <- identical(preset, "claude")
+    split <- if (claude) "[&;]" else "&"
+    values <- agent_query_values_v1(preset)
+    parameter <- paste0(
+      if (claude) "[A-Za-z0-9]++" else "[A-Za-z0-9;]++",
+      "(?:=(?:", agent_query_kept_v1(), "|",
+      paste0("\\Q", names(values), "\\E", collapse = "|"), ")*+)?+"
+    )
+    list(
+      split = split, values = values,
+      known = paste0("\\A", parameter, "(?:", split, parameter, ")*+\\z")
+    )
+  }
+)
+
+# The longest query, in bytes, that is rebuilt. No long one was asked.
+agent_query_max_bytes_v1 <- function() {
+  2048L
+}
+
+# Each of `query` (the text after the `?`, without a fragment) as the agent of
+# `preset` writes it anew from its parameters (#251), with its `?`, or "" where
+# no parameter is left. NA where it holds something that was not asked: the
+# result would be a guess.
+#   Claude-User    splits at `&` and `;`, drops a parameter without a value,
+#                  keeps the first of a repeated name and sorts by name.
+#   ChatGPT-User   splits at `&`, gives a bare name a `=`, and sorts by name
+#                  and value.
+agent_rebuilt_queries_v1 <- function(query, preset) {
+  claude <- identical(preset, "claude")
+  rules <- agent_query_rules_v1[[preset]]
+  out <- rep(NA_character_, length(query))
+  given <- agent_query_upper_v1(query)
+  known <- which(nchar(query, "bytes") <= agent_query_max_bytes_v1() &
+                   grepl(rules$known, given, perl = TRUE, useBytes = TRUE))
+  if (length(known) == 0L) {
+    return(out)
+  }
+  # ASCII alone from here on.
+  given <- given[known]
+  Encoding(given) <- "unknown"
+  parts <- strsplit(given, rules$split)
+  from <- rep(seq_along(parts), lengths(parts))
+  parts <- unlist(parts)
+  name <- sub("=.*", "", parts)
+  value <- substring(parts, nchar(name) + 2L)
+  open <- logical(length(known))
+  if (claude) {
+    # Whether a name counts as repeated before or after the parameter without a
+    # value is dropped was not asked.
+    left <- nzchar(value)
+    key <- paste(from, name)
+    first <- !duplicated(key)
+    open[from[left & !first & !duplicated(paste(key, left))]] <- TRUE
+    at <- which(first & left)
+    from <- from[at]
+    name <- name[at]
+    value <- value[at]
+  } else {
+    name <- gsub(";", "%3B", name, fixed = TRUE)
+  }
+  value <- agent_query_write_v1(value, rules$values)
+  parts <- paste0(name, rep("=", length(name)), value)
+  order <- order(from, name, value, method = "radix")
+  open[agent_query_unsure_v1(from, name, value, order)] <- TRUE
+  rebuilt <- rep("", length(known))
+  joined <- vapply(split(parts[order], from[order]), paste, "", collapse = "&")
+  rebuilt[as.integer(names(joined))] <- paste0("?", joined)
+  rebuilt[open] <- NA_character_
+  out[known] <- rebuilt
+  out
+}
+
+# The queries (`from`) whose parameters come in another `order` if they are
+# sorted in another way: as whole `name=value` texts, without regard to case, or
+# by what the escapes stand for. The order of capitals, and of a name that
+# begins with another one, was not asked, so the result isn't known there.
+agent_query_unsure_v1 <- function(from, name, value, order) {
+  if (anyDuplicated(from) == 0L) {
+    return(integer())
+  }
+  parts <- paste0(name, "=", value)
+  others <- list(
+    order(from, parts, method = "radix"),
+    order(from, ascii_lower_chr_v1(name), ascii_lower_chr_v1(value),
+          method = "radix"),
+    order(from, agent_query_read_v1(name), agent_query_read_v1(value),
+          method = "radix")
+  )
+  unlist(lapply(others, function(other) {
+    from[parts[order] != parts[other]]
+  }))
+}
+
+# Each of `value` with its parts written as `values` says
+# (agent_query_values_v1()). No part is written as one that is written in
+# another way, so the order doesn't matter.
+agent_query_write_v1 <- function(value, values) {
+  values <- values[names(values) != values]
+  if (!any(grepl("%", value, fixed = TRUE))) {
+    values <- values[!startsWith(names(values), "%")]
+  }
+  for (part in names(values)) {
+    value <- gsub(part, values[[part]], value, fixed = TRUE)
+  }
+  value
+}
+
+# The hex digits of each escape in upper case, as agent_upper_escapes_v1()
+# writes them, for many strings at once.
+agent_query_upper_v1 <- function(query) {
+  gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", query, perl = TRUE, useBytes = TRUE)
+}
+
+# A rebuilt name or value as the agent may read it while it sorts: a `+` as a
+# space, and the escapes of ASCII characters as the characters.
+agent_query_read_v1 <- function(text) {
+  text <- gsub("+", " ", text, fixed = TRUE)
+  for (code in c(0x21L:0x2FL, 0x3AL, 0x3BL)) {
+    text <- gsub(sprintf("%%%02X", code), rawToChar(as.raw(code)), text,
+                 fixed = TRUE)
+  }
+  text
+}
+
+# Each URL cut at its query: `before` the first `?`, the `query` after it, NA
+# where there is none, and `after`, from the `#` on. As bytes.
+agent_query_parts_v1 <- function(url) {
+  Encoding(url) <- "bytes"
+  size <- nchar(url, "bytes")
+  at <- regexpr("[?#]", url, useBytes = TRUE)
+  at[at < 0L] <- size[at < 0L] + 1L
+  has <- substr(url, at, at) == "?"
+  rest <- substr(url, at + has, size)
+  hash <- regexpr("#", rest, fixed = TRUE, useBytes = TRUE)
+  end <- ifelse(hash < 0L, nchar(rest, "bytes"), hash - 1L)
+  list(
+    before = substr(url, 1L, at - 1L),
+    query = ifelse(has, substr(rest, 1L, end), NA_character_),
+    after = substr(rest, end + 1L, nchar(rest, "bytes"))
+  )
+}
+
+# What an agent that rebuilds queries does with the one of each URL (#251):
+# `query`, the rebuilt one (agent_rebuilt_queries_v1()), and `state`:
+#   "same"     there is no query, or it comes out as the earlier steps of the
+#              reader leave it
+#   "changed"  it comes out in another way
+#   "open"     how it comes out is not known, so it is left
+# A query is read only where a path begins before it.
+agent_query_states_v1 <- function(url, preset) {
+  parts <- agent_query_parts_v1(url)
+  state <- rep("same", length(url))
+  rebuilt <- rep(NA_character_, length(url))
+  has <- which(!is.na(parts$query))
+  if (length(has) == 0L) {
+    return(list(state = state, query = rebuilt))
+  }
+  query <- unique(parts$query[has])
+  place <- match(parts$query[has], query)
+  rebuilt[has] <- agent_rebuilt_queries_v1(query, preset)[place]
+  rebuilt[has[!grepl("/", parts$before[has], fixed = TRUE)]] <- NA_character_
+  stepped <- agent_query_upper_v1(query)
+  if (identical(preset, "claude")) {
+    stepped <- gsub("/", "%2F", stepped, fixed = TRUE)
+  }
+  state[has] <- ifelse(rebuilt[has] == paste0("?", stepped)[place], "same",
+                       "changed")
+  state[has][is.na(rebuilt[has])] <- "open"
+  list(state = state, query = rebuilt)
+}
+
+# Whether a preset's agent rebuilds the query of a URL (#251).
+agent_rebuilds_query_v1 <- function(preset) {
+  preset %in% c("claude", "chatgpt")
+}
+
+# Each URL with `query` in place of its own.
+agent_put_query_v1 <- function(url, query) {
+  parts <- agent_query_parts_v1(url)
+  out <- paste0(parts$before, query, parts$after)
+  Encoding(out) <- Encoding(url)
+  out
+}
+
+# What a note says of a query that was left because its rebuilt form is not
+# known.
+agent_query_open_v1 <- function() {
+  "query with a part that was not measured (the answer is approximate)"
+}
+
 # Whether `path` (the path the backend reads) is longer than "/" and ends
 # in "/".
 agent_nonroot_trailing_slash_v1 <- function(path) {
@@ -1708,17 +1967,6 @@ agent_unmeasured_v1 <- function(bytes, preset) {
     found[["trailing / on a non-root path"]] <- trailing
   }
   if (!identical(preset, "gemini")) {
-    # Both agents rebuild a query from its parameters (#246). One plain
-    # `name=value` comes out as it went in, but for the `/` that has a step.
-    # What becomes of a `%2F` in a value was not asked of ChatGPT-User.
-    found[["query other than one plain name=value"]] <- !grepl(
-      if (identical(preset, "claude")) {
-        "^([?][A-Za-z0-9]+=([A-Za-z0-9/]|%2[Ff])+)?$"
-      } else {
-        "^([?][A-Za-z0-9]+=[A-Za-z0-9/]+)?$"
-      },
-      rawToChar(target$query), useBytes = TRUE
-    )
     found[["escaped . outside a dot segment"]] <- any(
       grepl("%2E", segments, ignore.case = TRUE, useBytes = TRUE) &
         !grepl("^([.]|%2E){1,2}$", segments, ignore.case = TRUE,
@@ -1753,11 +2001,21 @@ agent_measured_raw_path_v1 <- function(bytes) {
 # (agent_checks_written_v1()) has `written_url` where the two differ: the URL
 # with every other step applied, and `written_note`, the note of a row that this
 # form decides.
-agent_matcher_url_v1 <- function(url, preset, steps) {
+# `query`: what becomes of the query (agent_query_states_v1()), from a caller
+# that puts the rebuilt one in itself and leaves that step out of `steps`.
+agent_matcher_url_v1 <- function(url, preset, steps, query = NULL) {
   stepped <- url_byte_steps_v1(url, steps)
-  left <- agent_left_as_given_v1(url_bytes_v1(url), preset)
-  note <- function(...) {
-    parts <- c(..., left)
+  rebuilt <- if (identical(query, "changed")) agent_query_label_v1(preset)
+  if (is.null(query)) {
+    query <- if (agent_rebuilds_query_v1(preset)) {
+      agent_query_states_v1(url, preset)$state
+    }
+  }
+  left <- agent_left_as_given_v1(
+    url_bytes_v1(url), preset, identical(query, "open")
+  )
+  note <- function(changed, ...) {
+    parts <- c(changed, rebuilt, ..., left)
     if (length(parts) == 0L) NA_character_ else paste(parts, collapse = "; ")
   }
   # Only an escape can make the two differ.
@@ -1783,12 +2041,12 @@ agent_matcher_url_v1 <- function(url, preset, steps) {
 
 # The clauses of a note on the inputs of a URL (`input`, url_bytes_v1()) that a
 # preset leaves as given: those measured but not modeled, then those unmeasured.
-agent_left_as_given_v1 <- function(input, preset) {
+# `query_open`: whether the query is one of them (agent_query_states_v1()).
+agent_left_as_given_v1 <- function(input, preset, query_open) {
   unmeasured <- agent_unmeasured_v1(input$bytes, preset)
   known <- if (preset %in% c("claude", "chatgpt")) {
     intersect(unmeasured, c("raw byte outside ASCII", "raw space",
-                           "dot segment", "percent-encoded dot segment",
-                           "query other than one plain name=value"))
+                           "dot segment", "percent-encoded dot segment"))
   } else character()
   if ("raw byte outside ASCII" %in% known &&
         !agent_measured_raw_path_v1(input$bytes)) {
@@ -1807,7 +2065,9 @@ agent_left_as_given_v1 <- function(input, preset) {
   if ("." %in% segments) {
     known <- setdiff(known, "dot segment")
   }
-  unmeasured <- setdiff(unmeasured, known)
+  unmeasured <- c(
+    setdiff(unmeasured, known), if (query_open) agent_query_open_v1()
+  )
   c(
     if (length(known) > 0L) {
       sprintf("left as given, measured but not modeled for %s: %s",
@@ -1898,8 +2158,23 @@ url_steps_catalog_v1 <- function() {
     encode_query_slash = list(
       apply = agent_encode_query_slash_v1,
       label = "/ in the query encoded as %2F"
+    ),
+    # Last, as agent_matcher_urls_v1() runs them on their own. `rebuilds`: whose
+    # rules, in place of `apply` (agent_query_states_v1()).
+    rebuild_query_claude = list(
+      rebuilds = "claude", label = agent_query_label_v1("claude")
+    ),
+    rebuild_query_chatgpt = list(
+      rebuilds = "chatgpt", label = agent_query_label_v1("chatgpt")
     )
   )
+}
+
+# The label of the step that rebuilds a query as the agent of `preset` does.
+agent_query_label_v1 <- function(preset) {
+  sprintf("query rebuilt from its parameters as %s does", c(
+    claude = "Claude-User", chatgpt = "ChatGPT-User"
+  )[[preset]])
 }
 
 # The step names the facades accept in `url_steps`, in catalog order.
@@ -1987,15 +2262,29 @@ url_note_with_notice_v1 <- function(note, url, notice) {
 # at or above 0x80, so before it a latin1-marked URL is converted to UTF-8,
 # the bytes the matcher reads it as (the native bindings convert it so), and
 # a latin1 URL is escaped as its UTF-8 twin is. Every other step keeps the
-# latin1 bytes and mark (url_bytes_v1()).
+# latin1 bytes and mark (url_bytes_v1()). `left`: a clause for each step that
+# left the query because its rebuilt form is not known.
 url_byte_steps_v1 <- function(url, steps) {
   input <- url_bytes_v1(url)
   bytes <- input$bytes
   encoding <- input$encoding
   catalog <- url_steps_catalog_v1()
   changed <- character()
+  left <- character()
   for (step in intersect(names(catalog), steps)) {
     entry <- catalog[[step]]
+    if (!is.null(entry$rebuilds)) {
+      given <- rawToChar(bytes)
+      read <- agent_query_states_v1(given, entry$rebuilds)
+      if (read$state == "changed") {
+        changed <- c(changed, entry$label)
+        bytes <- charToRaw(agent_put_query_v1(given, read$query))
+      } else if (read$state == "open") {
+        left <- c(left, sprintf("left as given, unmeasured for %s: %s",
+                                entry$rebuilds, agent_query_open_v1()))
+      }
+      next
+    }
     if (is.null(entry$apply)) {
       next
     }
@@ -2010,7 +2299,8 @@ url_byte_steps_v1 <- function(url, steps) {
       bytes <- after
     }
   }
-  list(url = string_with_mark_v1(bytes, encoding), changed = changed)
+  list(url = string_with_mark_v1(bytes, encoding), changed = changed,
+       left = left)
 }
 
 # One matcher URL and one note per row under a custom recipe: the reading
@@ -2041,7 +2331,7 @@ custom_matcher_urls_v1 <- function(url, steps, notice) {
     stepped <- url_byte_steps_v1(out[[i]], steps)
     out[[i]] <- stepped$url
     parts <- unlist(strsplit(parts[!is.na(parts)], "; ", fixed = TRUE))
-    parts <- unique(c(parts, stepped$changed, notice))
+    parts <- unique(c(parts, stepped$changed, stepped$left, notice))
     note[[i]] <- paste(parts, collapse = "; ")
   }
   list(url = out, note = note)

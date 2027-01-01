@@ -206,7 +206,8 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
   above into matches against an upper-case rule. `strip_trailing_slash`
   (`agent_strip_trailing_slash_v1()`) drops a non-root `/` that ends the URL, when it has no query
   and no fragment. `encode_query_slash` (`agent_encode_query_slash_v1()`) writes each `/` in
-  the query as `%2F`, so under `claude` a raw query `/` meets `%2F` and misses `/`. These are
+  the query as `%2F`, so under `claude` a raw query `/` meets `%2F` and misses `/`. Since
+  `2027-01-01.2` both also rebuild the query (same section). The first three are
   TESTED in the matrix's h1 to h4 and s4 (`uppercase_escapes`), x1 to x5 (`strip_trailing_slash`)
   and x6 to x8 (`encode_query_slash`), run B, 2026-11-29; this file's test runs neither reader.
   `encoded_slash_in_path` stays "unmeasured" in `agent_preset_behaviors_v1()`: both agents requested
@@ -285,9 +286,10 @@ One reading fits every answer:
 - A `%2E` that makes no dot segment (`/a%2Ehtml`): not asked, read as written, with a note.
 - The other surfaces of the two companies, and their crawlers.
 
-**The query: seen, not modeled (#251).** Both agents rebuild a query from its parameters, each by rules of
-its own, and their robots.txt check compares only the rebuilt one (OBSERVED, one date, 31 December
-2026, a third host with rules on a query; 62 answers, all of which fit).
+**The query (#251).** Both agents write a query anew from its parameters, each by rules of its own, and
+their robots.txt check compares only that one (OBSERVED, one date, 31 December 2026). The requests
+are from the first host; the check is from a third host with rules on a query: 62 answers, all of
+which fit, and none of which needs the query as written.
 
 | Given | Claude-User | ChatGPT-User |
 |---|---|---|
@@ -296,15 +298,31 @@ its own, and their robots.txt check compares only the rebuilt one (OBSERVED, one
 | `?x=a%20b` | `?x=a+b` | `?x=a+b` |
 | `?x=a/b` | `?x=a%2Fb` | `?x=a/b` |
 | `?x=%7E%41` | `?x=~A` | `?x=~A` |
-| `?x=a;b` | `?x=a` | `?x=a%3Bb` |
+| `?x=a;b`; `?a;b=1` | `?x=a`; `?b=1` | `?x=a%3Bb`; `?a%3Bb=1` |
 | `: , $ *`, plain or escaped | escaped | plain |
-| `+`; `%2B` | kept | kept |
+| `! ' ( )`, plain | escaped | no row in the log |
+| `+`; `%2B`; `%3B`; `%C3%A9` | kept | kept |
 
 So `Disallow: /q?x=a:b` never stops Claude-User and `Disallow: /q?x=a%3Ab` never stops ChatGPT-User,
-and under `Disallow: /q?x=1` both fetch `?x=1&a=1`. The step `encode_query_slash` is one case of
-this. The readers keep the query as given, `claude` but for its `/`, so their answers on a query
-are approximate. For any query but one plain `name=value` the note says "measured but not
-modeled". What becomes of a `%2F` in a value was not asked of ChatGPT-User.
+and under `Disallow: /q?x=1` both fetch `?x=1&a=1`.
+
+The readers do the same since schema revision `2027-01-01.2`, in one step each, the last of its
+list: `rebuild_query_claude` and `rebuild_query_chatgpt` (`agent_rebuilt_queries_v1()`).
+
+- **A query with a part that was not asked is left whole.** Then the earlier steps alone apply, which
+  is why `encode_query_slash` stays in the `claude` list, and the note says that the answer is
+  approximate. Rebuilding the parts that are known would give a query that nobody saw.
+- **Not asked:** an escaped `! ' ( )` for Claude-User; these four in any form, and `%2F`, for
+  ChatGPT-User; a `.`, `_`, `=`, `?`, `@`, `[` or `]` and the other characters that the table doesn't
+  name; a name of more than letters and digits; an empty parameter (`&&`, `=1`); a `?` with nothing
+  after it; a long query. Above 2,048 bytes (`agent_query_max_bytes_v1()`, this package's choice) a
+  query is left.
+- **The order** was seen for lower-case names. Where capitals, or a name that begins with another one
+  (`a` and `a1`), could be sorted in more than one way, the query is left too.
+- **INFERRED:** that each letter, digit and character outside ASCII fares as the few that were asked;
+  that no bare `?` stays where no parameter is left, as the log shows the same for both; the check for
+  a space and, for Claude-User, for `! ' ( ) /`, from the request (for `/` also the edge log of
+  2026-11-26).
 
 On 2026-12-07 both agents had already requested a path's `%2C` as `,`, 3 of 3 each (AGEN-bazlvbok, one
 host; agent-view-research access-and-blocklists/robots-parser-ports.md, "Hex case of `%7B` and

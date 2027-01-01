@@ -1,7 +1,7 @@
 # Engine-aware robots evaluation contract v1
 
 - Contract ID: `robotstxtr.engine-aware/v1`
-- Schema revision: `2027-01-01.1`
+- Schema revision: `2027-01-01.2`
 - First package release: `robotstxtr 0.2.0`
 - Normative policy source: [`engine-profiles.md`](engine-profiles.md)
 
@@ -170,6 +170,16 @@ ChatGPT-User do"). `url_steps` gains `decode_path_escapes`,
 `decode_path_semicolon`, `decode_path_unreserved` and `encode_path_plus`, and
 `readers$behaviors` rows for them, for `escapes_as_written`, `query_rebuilt` and
 `dot_escapes`. No column, type or order changed, and no other reader's answers.
+
+Schema revision `2027-01-01.2` (#251) changes answers of `reader = "claude"` and
+`reader = "chatgpt"` on a URL with a query. Both write it anew from its
+parameters before matching, each as its agent does (`reserved-escapes.md`, "What
+Claude-User and ChatGPT-User do"). A query with a part that was not measured
+stays as it was, and `url_preprocessing_note` says that the answer is
+approximate. `url_steps` gains `rebuild_query_claude` and
+`rebuild_query_chatgpt`, and `readers$behaviors` a row for each and
+`query_parts_not_asked`, in place of `query_rebuilt`. No column, type or order
+changed, and no other reader's answers.
 
 ## Redirect limit and connect timeout
 
@@ -555,9 +565,9 @@ contract publishes the catalog as `url_steps`, in the order the steps always
 run, whatever order the caller gives: `whatwg_serialize`,
 `remove_dot_segments`, `escape_high_bytes`, `uppercase_escapes`,
 `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
-`encode_path_plus`, `strip_trailing_slash`, `encode_query_slash`. The two
-reading steps are the `"whatwg"` and `"rfc3986"` readings above, with their
-notes; those from `uppercase_escapes` on are the steps of the `claude` and
+`encode_path_plus`, `strip_trailing_slash`, `encode_query_slash`,
+`rebuild_query_claude`, `rebuild_query_chatgpt`. The two reading steps are the
+`"whatwg"` and `"rfc3986"` readings above, with their notes; those from `uppercase_escapes` on are the steps of the `claude` and
 `chatgpt` readers (`readers$url_steps` says which has which). A name given twice runs once,
 `character()` reads the URL as given, an unknown name raises
 `robotstxtr_invalid_url_steps`, and `url_steps` beside `url_normalization`
@@ -582,7 +592,8 @@ or above 0x80 escaped as upper-case %HH`.
   included, also under `chatgpt` and `claude`.
 - Any other list runs the reading steps first, each with its own note, then
   the byte steps; `url_preprocessing_note` names each byte step that changed
-  the URL after the reading notes. A decided row's
+  the URL after the reading notes, and then a `rebuild_query_` step that left
+  the query because a part of it was not measured. A decided row's
   `preprocessing_disagreement` is `NA`, with `disagreement_clients` `not
   available: the url_steps recipe is neither the rfc3986 nor the whatwg
   reading`.
@@ -776,8 +787,8 @@ the Google crawler modes: neither reader has a parent token.
 
 | Reader | Robots token | Matcher token | Group selection | URL steps |
 | --- | --- | --- | --- | --- |
-| `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH`, escapes in the path to plain characters, `+` there to `%2B` |
-| `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, escapes in the path to plain characters, strip a trailing `/`, query `/` to `%2F`; then a second check with the path's escapes as written |
+| `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH`, escapes in the path to plain characters, `+` there to `%2B`, query rebuilt |
+| `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, escapes in the path to plain characters, strip a trailing `/`, query `/` to `%2F`, query rebuilt; then a second check with the path's escapes as written |
 | `gemini` | `GoogleAgent-URLContext` | `Google-Extended` | `exact_else_wildcard` | none (the URL as given) |
 
 - **Gemini's user fetcher** (ROBO-vawdllds; schema `2026-12-07.1`, joined
