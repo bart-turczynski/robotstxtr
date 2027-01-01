@@ -41,10 +41,9 @@ their sources, in [engine-disagreements.md](engine-disagreements.md).
   ends it; on Yandex any other line with a colon does, and so do blank
   lines and comments.
 - **An empty `User-agent:` line after a rule** (class 12). Google and Yandex
-  end the group there, so the rules below it apply to nobody. Bing skips the
-  line and keeps the group. These are the backends' answers. The testers of
-  Yandex (2026-12-27 and 2026-12-30) and Bing (2026-12-28 and 2026-12-29) both end the
-  group, so the `bing` backend differs from its tester here (#174). Between two `User-agent` lines all three skip it.
+  end the group there. Bingbot does so at a bare line directly below a rule
+  with a value in a group named only by `*`. The other Bing readings keep
+  the group. Between two names all three backends skip the empty line.
 - **A byte-order mark at the start** (class 2). Google and Yandex skip it.
   Bing loses the first line.
 - **A crawler name with a suffix** (class 3). Google accepts `bingbot/2.0` and
@@ -65,18 +64,13 @@ their sources, in [engine-disagreements.md](engine-disagreements.md).
 - **Misspelled or extended field names** (classes 13 and 14). Google accepts
   any name that starts with a known one or with one of its typos, such as
   `DisallowAITraining` and `Disalow`, in any letter case. Yandex accepts none.
-  Bing accepts eleven exact misspellings for `bingbot`, such as `Disalow` and
-  `Useragent`, three of them for `adidxbot`, and none for any other name.
-  Bing's tester obeyed each of the eleven on at least two dates. It also
-  honored `Allowed`, by contrast only, and on one date obeyed
-  `DisallowAITraining` and `User-agents`; the library obeys none of those three.
-  No accepted expectation covers the names and no crawler log confirms them.
+  Bingbot and AdIdxBot accept the spellings in §9.2.4 of the Bing spec,
+  including `DisallowAITraining`. Only Bingbot reads `AllowAITraining` as
+  `Allow`. Both read `Disallow /a:/b` as `Disallow: /b`.
 - **An empty `Disallow:` beside a full block.** On Yandex the empty rule
   beats `Disallow: /`; Google and Bing keep the block (inventory row `ydx-empty-disallow`).
-- **`index.htm` paths.** Only Google's library lets an `Allow` of such a path
-  open its folder (inventory row `gsa-index`). Yandex's tester does not open it
-  either. Bing's does, as Google's library does, and the `bing` backend does not
-  yet (#81).
+- **`index.htm` paths.** Google, Bingbot and AdIdxBot also try an Allow
+  of such a page as its folder with a final `$`. Yandex does not.
 
 Line endings and a space before the colon no longer separate the three
 libraries.
@@ -179,9 +173,9 @@ that are unresolved or still lack a test that would settle them. A date of
 | --- | --- | --- | --- | --- | --- |
 | `gsa-multitoken` | AllowedByRobots() with several agents shares one priority hierarchy | google | no parity claim; executes only if a multi-token API is ever exposed | ROBO-zjkemhjf | 2026-11-18 |
 | `gsa-double-slash` | GetPathParamsQuery() skips two leading slashes of a scheme-less input | google | no parity claim; upstream-only characterization | ROBO-zjkemhjf | 2026-11-18 |
-| `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies | bing; yandex | no tester question is open; the Bing backend differs from its tester on index pages (#81), AllowAITraining (#173), an empty User-agent after a rule (#174) and a late colon (#175), see design/tester-shape-coverage.md; no tester decision is inferred from these local answers | ROBO-traxexwm | 2026-11-18 |
+| `gsa-bing-yandex-legs` | Bing and Yandex local backends on the audit's Google-shaped bodies | bing; yandex | no tester question is open. See design/tester-shape-coverage.md for the two-date answers adopted in robotstxtbing 0.6.0 | ROBO-traxexwm | 2026-11-18 |
 | `ed-07-08-bing` | CR and CR CR LF end a line for Bing, as for Google and Yandex | bing | none in the library; a crawl-log reading of lone CR on Bingbot and of either form on AdIdxBot is ROBO-oxfpgdrx's | ROBO-oxfpgdrx | 2026-12-06 |
-| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon | bing | the release that obeys AllowAITraining (#173); a tester cell of each other exact key (User-agentfoo, User-agent-x, USER-AGENTS, Useragents) | BING-mfliihud | 2026-12-16 |
+| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon. Since 0.6.0 Bingbot alone also reads AllowAITraining | bing | a tester cell of each other exact key (User-agentfoo, User-agent-x, USER-AGENTS, Useragents) | BING-mfliihud | 2026-12-16 |
 | `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite | all | none: every changed leg has a cause in dev/union-replay/results-8d9dcce/changes.tsv; a split cell is not an independent mechanism and a derived body never joins tester evidence | ROBO-tnbhhzvk | 2026-12-13 |
 | `utw-bing-yandex` | Bing against Yandex library differences | bing; yandex | library statement only: the 16 confirmed Bing legs rest on native Bing tester evidence (13 stacked-run cells, row ed-01-bing; 3 accepted Bing expectations, ows-around-colon and hexcase-pattern-lower); same-fixture tester rerun (BING-nnonuwkh with YDX-xxkuthzv; latest scope 49 capturable splits plus 10 calibration-deferred); none carries an engine claim alone | BING-nnonuwkh | 2026-07-24 |
 | `utw-host-directive` | Host: between stacked agents (ydx-sgb-host) excluded with the IDNA cells | all | none here: reinstating the cells is a protocol amendment in robotstxt-cpp-bing | ROBO-tnbhhzvk | 2026-12-12 |
@@ -200,8 +194,8 @@ Not in the inventory as rows of their own:
 - What the two testers answered on an empty `User-agent:` line after a rule,
   `Allow: /index.htm`, separate empty `Disallow` groups and `Content-Signal` lines is in
   [tester-shape-coverage.md](tester-shape-coverage.md). The `yandex` backend gives
-  Yandex's answers. The `bing` backend differs from Bing's on the empty line (#174), on
-  index pages (#81), on `AllowAITraining` (#173) and on a colon late in the line (#175). The Yandex tester gave `Allow: /index.html` no effect on `/`
+  Yandex's answers. The `bing` backend follows Bing's with robotstxtbing
+  0.6.0. The Yandex tester gave `Allow: /index.html` no effect on `/`
   (2026-07-12, 2026-12-27 and 2026-12-30). The Bing Tester allows `/` there (2026-12-17 and 2026-12-19).
 - The Yandex half of the same-fixture tester run: YDX-xxkuthzv.
 
@@ -274,9 +268,9 @@ columns, kinds and dispositions are defined in
 | `ed-11` | Yandex upper-cases the target's escapes, decodes those of unreserved characters and compares the rule as written | yandex | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-polznjqh | 2026-12-12 |
 | `ed-12` | an empty User-agent: inside a stack keeps the Yandex group, as on Google and Bing | yandex | absent | absent | yes | yes | absent | absent | refuted-candidate | ROBO-xpzkfjbj | 2026-12-06 |
 | `ed-13-14` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Yandex backend by exact name; the Bing side is row ed-13-14-bing | yandex | yes | absent | yes | yes | absent | absent | faithful-difference | ROBO-glssaxva | 2026-11-10 |
-| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon | bing | yes | absent | yes | yes | absent | absent | faithful-difference | BING-mfliihud | 2026-12-16 |
+| `ed-13-14-bing` | a key that starts with disallow, allow or user-agent: Google reads it by prefix, the Bing backend by exact name, since 0.4.0 with sixteen misspelled names beside the correct ones, DisallowAITraining, User-agents and Allowed among them, each only in listed spellings, and some lines with no colon. Since 0.6.0 Bingbot alone also reads AllowAITraining | bing | yes | absent | yes | yes | absent | absent | faithful-difference | BING-mfliihud | 2026-12-16 |
 | `ed-14-sitemap` | a key that starts with sitemap | bing; yandex | absent | absent | yes | absent | absent | absent | refuted-candidate | ROBO-glssaxva | 2026-11-10 |
-| `bing-fieldname-frame` | the Bing tester obeys misspelled field names inside Google's register; since 0.4.0 the library obeys sixteen of them for bingbot and adidxbot alike, each only in listed spellings (spec 9.2.4); 0.3.0 obeyed eleven for bingbot and three for adidxbot | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-tteivedo | 2026-12-16 |
+| `bing-fieldname-frame` | the Bing tester obeys misspelled field names inside Google's register; since 0.4.0 the library obeys sixteen of them for bingbot and adidxbot alike, each only in listed spellings (spec 9.2.4); 0.6.0 also reads AllowAITraining for bingbot only | bing | absent | absent | yes | yes | absent | absent | faithful-difference | ROBO-tteivedo | 2026-12-16 |
 | `utw-tier-a-bounded` | a native fixture names one engine; at 674471d the other strict backend returned no decision, at 77483be it decides by generic selection | bing; yandex | absent | absent | yes | absent | absent | absent | out-of-contract | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-fragment` | an unencoded # in the target is stripped by the adapter before matching (names rewritten) | all | absent | absent | yes | absent | absent | absent | out-of-contract | ROBO-tnbhhzvk | 2026-12-12 |
 | `utw-tier-b-splits` | Tier B library splits: matching only, after \* rewrite (names rewritten) | all | absent | absent | yes | absent | absent | absent | unresolved-case | ROBO-tnbhhzvk | 2026-12-13 |

@@ -87,7 +87,8 @@ parse_inventory_waiting_v1 <- function() {
 #   bytes in the body, from 1, an empty value with last one less than first;
 #   NA for Google's view). A rule before the first User-agent line is in no
 #   group: Google's view does not list it, as google_body_groups() drops it;
-#   Bing's lists it, its `group_id`, `group_agents` and `group_key` NA.
+#   Bing's lists it, its `group_id`, `group_agents` and `group_key` NA. This
+#   also holds after a bare User-agent ends Bingbot's star group.
 #   `other_lines`: the non-access lines: `type` (Google's `sitemap` or
 #   `unknown`, Crawl-delay, Clean-param, Host and Content-Signal among the
 #   unknown; Bing's `user_agent` for an empty-valued User-agent line, which
@@ -286,7 +287,7 @@ parse_inventory_waiting_state_v1 <- function(cell) {
 # shared line convention's byte ranges beside each row. `parsed` is FALSE,
 # with the native `parse_status`, where the core refuses the body at a parse
 # limit, which leaves no inventory. With `tokens`, `selected` holds per token
-# the start lines of the groups Policy::EvaluateToken selects (the
+# the start lines of the groups Policy::PrepareToken selects (the
 # comparator's `selected_group_lines`), and the view is in the tokens' own
 # reading (bing_token_reading(); tokens of two readings are an error); with
 # none it is Bingbot's.

@@ -5,10 +5,7 @@
 # the ones that no longer do. `probes` are the small files on which the fault
 # must change an answer.
 #
-# Left out: Google's index-page rule, whose rows #206 wrote; and, because an
-# open ticket covers or changes the rule, Bing's reading of an index page
-# (#81), a bare `User-agent:` after a rule on Bing (#174) and
-# `AllowAITraining` (#173).
+# Left out: Google's index-page rule, whose rows #206 wrote.
 #
 # Also left out, because lines_for_agent() in src/matcher_binding.cpp holds
 # them a second time, so that one fault changes no answer: Google's rules that
@@ -495,19 +492,13 @@ bing_target <- function(change) {
   list(c("  const MatchableRule* winner = nullptr;\n",
          paste0("  const MatchableRule* winner = nullptr;\n",
                 "  std::string changed(target);\n", change)),
-       c("match_pattern(pattern, target, budget)",
-         "match_pattern(pattern, changed, budget)"))
+       c("pattern, target, budget, rule.directory_bytes",
+         "pattern, changed, budget, rule.directory_bytes"))
 }
 bing_length <- function(skip) {
-  list(c("  const MatchableRule* winner = nullptr;\n",
-         paste0("  const MatchableRule* winner = nullptr;\n",
-                "  const auto len = [](std::string_view v) {\n",
-                "    std::size_t n = 0;\n    for (const char c : v) n += c != '",
-                skip, "';\n    return n;\n  };\n")),
-       c("if (rule.value.size() > winner->value.size())",
-         "if (len(rule.value) > len(winner->value))"),
-       c("if (rule.value.size() == winner->value.size())",
-         "if (len(rule.value) == len(winner->value))"))
+  c("std::size_t length = rule.value.size();",
+    paste0("std::size_t length = 0;\n",
+           "    for (char c : rule.value) length += c != '", skip, "';"))
 }
 inert <- function(id, old, new, char) {
   fault(paste0("bing-inert-", id), "spec 10: a rule with this character",
@@ -523,17 +514,16 @@ inert <- function(id, old, new, char) {
 bing_faults <- c(
   bing("physical_scanner.cpp",
     fault("bing-line-end-cr", "class 8: a CR alone ends a line",
-          c("find_first_of(\"\\r\\n\", line_start)",
-            "find_first_of(\"\\n\", line_start)"),
+          c('find_first_of("\\r\\n", line_start_)',
+            'find_first_of("\\n", line_start_)'),
           bb("User-agent: *\rDisallow: /a\r", "/a")),
     fault("bing-line-end-crlf", "a CRLF ends one line",
-          c("        body[line_start] == '\\n') {\n      ++line_start;",
-            "        body[line_start] == '\\n') {"),
+          c("    ++line_start_;", "    ;"),
           bb("User-agent: *\r\nDisallow: /a\r\n", "/a")),
     fault("bing-bom", "class 2: a leading BOM hides the first line",
-          c("  std::size_t line_start = 0;",
-            paste0("  std::size_t line_start =\n      body.substr(0, 3) == ",
-                   "\"\\xEF\\xBB\\xBF\" ? 3 : 0;")),
+          c("    : body_(body) {",
+            paste0("    : body_(body) {\n",
+                   '  if (body.substr(0, 3) == "\\xEF\\xBB\\xBF") line_start_ = 3;')),
           bb(bytes(hex("efbbbf"), star("Disallow: /a")), "/a")),
     fault("bing-limit-line", "a line has at most 65,536 bytes",
           c("payload_size > kMaxPhysicalLineBytes",
@@ -541,6 +531,12 @@ bing_faults <- c(
           bb(star("Disallow: /a", paste0("#", strrep("x", 65536))), "/a"))
   ),
   bing("directive_lexer.cpp",
+    fault("bing-training", "Bingbot reads AllowAITraining as Allow",
+          c('{"AllowAITraining", kAllowBingbot}', '{"Other", kAllowBingbot}'),
+          bb(star("Disallow: /", "AllowAITraining: /t/"), "/t/")),
+    fault("bing-colon-path", "the first colon starts the value",
+          c('name.find_first_of(" /")', "std::string_view::npos"),
+          bb(star("Disallow /a:/b"), "/b")),
     fault("bing-comment", "`#` starts a comment",
           c("  const std::size_t hash = line.payload.find('#');",
             "  const std::size_t hash = std::string_view::npos;"),
@@ -621,8 +617,8 @@ bing_faults <- c(
             "access_rule_count == 2 * kMaxAccessRules"),
           bb(star(rep("Disallow: /a", 16385L)), "/a")),
     fault("bing-limit-records", "a file has at most 65,536 lines with content",
-          c("classified_record_count == kMaxClassifiedRecords",
-            "classified_record_count == 2 * kMaxClassifiedRecords"),
+          c("records.size() == kMaxClassifiedRecords",
+            "records.size() == 2 * kMaxClassifiedRecords"),
           bb(star("Disallow: /a", rep("x: y", 65535L)), "/a"))
   ),
   bing("access_grouping.cpp",
@@ -630,11 +626,14 @@ bing_faults <- c(
           c("        open_group_has_access = true;", "        ;"),
           bb(bot("Disallow: /a", "User-agent: Other", "Disallow: /b"), "/b")),
     fault("bing-bare-agent", "a bare `User-agent:` ends no list of names",
-          c("      if (record.value.empty()) {\n        continue;",
-            paste0("      if (record.value.empty()) {\n        ",
-                   "stacked_run_sealed = open_group.has_value();\n",
-                   "        continue;")),
+          c("        if (bare_agent_ends_star_group && directly_below_rule &&",
+            paste0("        stacked_run_sealed = open_group.has_value();\n",
+                   "        if (bare_agent_ends_star_group && directly_below_rule &&")),
           bing_between("User-agent:")),
+    fault("bing-bare-after-rule", "a bare User-agent can end a star group",
+          c("if (bare_agent_ends_star_group && directly_below_rule &&",
+            "if (false && directly_below_rule &&"),
+          bb(star("Disallow: /a", "User-agent:", "Disallow: /b"), "/b")),
     bing_seal("sitemap-ends-names", "class 1: `Sitemap` ends the list",
               c(paste0("push_back({record_index, std::nullopt});\n",
                        "      if (seals_stacked_run) {"),
@@ -665,10 +664,13 @@ bing_faults <- c(
               c(paste0("  return first == DirectiveName::unknown || first == ",
                        "DirectiveName::crawl_delay;"), "  return true;"),
               "Disallow x"),
+    # The scanner skips blank lines. A gap in the line numbers remains.
     bing_seal("blank-in-names", "a blank line doesn't end it",
-              c(bing_last_test[[1L]],
-                sprintf(bing_last_test[[2L]],
-                        "record.status == LexicalStatus::blank")), ""),
+              c("    ++result.classified_record_count;",
+                paste0("    ++result.classified_record_count;\n",
+                       "    if (record_index && record.source.line > 1 +\n",
+                       "        result.records[record_index - 1].source.line)\n",
+                       "      stacked_run_sealed = true;")), ""),
     bing_seal("no-name-in-names", "a line without a key doesn't end it",
               c(bing_last_test[[1L]],
                 sprintf(bing_last_test[[2L]],
@@ -821,10 +823,8 @@ bing_faults <- c(
           c("    if (byte == '$' && i + 1 == size) {", "    if (byte == '$') {"),
           bb(star("Disallow: /a$b"), "/a$b")),
     fault("bing-prefix", "a rule matches the start of the target",
-          c(paste0("  return MatchOutcome{MatchStatus::ok, true};\n}\n\n",
-                   "MatchOutcome match_ordinary"),
-            paste0("  return MatchOutcome{MatchStatus::ok, floating || pos == ",
-                   "target.size()};\n}\n\nMatchOutcome match_ordinary")),
+          c("return MatchOutcome{MatchStatus::ok, true};",
+            "return MatchOutcome{MatchStatus::ok, floating || pos == target.size()};"),
           bb(star("Disallow: /a"), "/ab")),
     fault("bing-rule-hex-case", "class 11: a rule's escape is upper-cased",
           c("  if (byte >= 'a' && byte <= 'f') {\n", "  if (false) {\n"),
@@ -836,6 +836,9 @@ bing_faults <- c(
           bb(star("Disallow: /A"), "/a"))
   ),
   bing("winner.cpp",
+    fault("bing-index", "an Allow of an index page also opens its folder",
+          c("if (!outcome.directory_matched)", "if (true)"),
+          bb(star("Disallow: /", "Allow: /index.html"), "/")),
     fault("bing-target-hex-case", "class 11: a target's escape stays as it is",
           bing_target(paste0(
             "  for (std::size_t i = 0; i + 2 < changed.size(); ++i) {\n",
@@ -849,24 +852,18 @@ bing_faults <- c(
             "      at != std::string::npos) changed.replace(at, 3, \"~\");\n"
           )), bb(star("Disallow: /~a"), "/%7Ea")),
     fault("bing-longest", "the longest rule wins",
-          c("if (rule.value.size() > winner->value.size())",
-            "if (rule.value.size() < winner->value.size())"),
+          c("length > winner_length", "length < winner_length"),
           bb(star("Disallow: /a", "Allow: /ab"), "/ab")),
     fault("bing-length-star", "class 10: `*` counts in a rule's length",
           bing_length("*"), bb(star("Allow: /ab", "Disallow: /ab*"), "/ab")),
     fault("bing-length-dollar", "class 10: `$` counts in a rule's length",
           bing_length("$"), bb(star("Allow: /ab", "Disallow: /ab$"), "/ab")),
     fault("bing-tie", "a tie allows",
-          c(paste0("      if (rule.type == RuleType::allow &&\n",
-                   "          winner->type == RuleType::disallow) {"),
-            paste0("      if (rule.type == RuleType::disallow &&\n",
-                   "          winner->type == RuleType::allow) {")),
+          c("length == winner_length && rule.type == RuleType::allow",
+            "length == winner_length && false"),
           bb(star("Disallow: /a", "Allow: /a"), "/a")),
     fault("bing-first-line", "of equal rules, the first is reported",
-          c(paste0("      if (rule.type == RuleType::allow &&\n",
-                   "          winner->type == RuleType::disallow) {"),
-            paste0("      if (rule.type == RuleType::allow ||\n",
-                   "          winner->type == RuleType::disallow) {")),
+          c("length > winner_length", "length >= winner_length"),
           bb(star("Disallow: /a*", "Disallow: /ab"), "/ab"))
   )
 )

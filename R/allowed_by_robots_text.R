@@ -62,9 +62,10 @@
 #' the parse callbacks: the type (`"allow"`/`"disallow"`) and the rule's value
 #' as Google's parser hands it to the matcher (non-ASCII bytes
 #' percent-escaped, existing `%xx` escapes upper-cased). R does not
-#' reconstruct a pre-escape form. An `Allow` whose value ends in
-#' `/index.html` (or `/index.htm`) also matches its folder: for the URL `/d/`
-#' the value is `/d/index.html`, although the pattern that matched is `/d/$`.
+#' reconstruct a pre-escape form. An `Allow` whose last segment starts with
+#' `index.htm` also matches its folder. For the URL `/d/` the value can be
+#' `/d/index.html` when the pattern that matched was `/d/$`. The `bing` reader
+#' of [robots_evaluate_text_v1()] does the same for Bingbot and AdIdxBot.
 #' Rows where no rule matched keep `matched_rule_value = NA` and a
 #' decision-derived
 #' `matched_rule_type` (`"none"` for `default_allow`, `"unknown"` for

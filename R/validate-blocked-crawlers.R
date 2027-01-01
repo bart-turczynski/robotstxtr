@@ -273,7 +273,8 @@ ai_training_paths <- function(doc, token, rules) {
 # as in most of these files. With several groups it gives a line of each, as the
 # first one alone can block that crawler (Cloudflare's text, #279). Then the
 # file that does the reverse, as a description, since a rule to add could reach
-# other crawlers of a group.
+# other crawlers of a group. A file with a line that can end a group for
+# Bingbot gets bing_bare_note in place of that description.
 ai_answers_blocked_message <- function(groups, company, block) {
   agents <- groups$agents
   openai <- company$vendor == "OpenAI"
@@ -307,9 +308,11 @@ ai_answers_blocked_message <- function(groups, company, block) {
             "link in ChatGPT search, but not as a source for answers.")
     },
     follows,
-    sprintf(paste("If you want it this way, nothing needs to change.",
-                  "For the reverse, `%s` would have its own group with",
-                  "`Disallow: /` as the only rule, and `%s` one that allows",
-                  "the pages you want it to open."), company$training, by)
+    "If you want it this way, nothing needs to change.",
+    if (isTRUE(groups$bing_bare)) bing_bare_note else sprintf(
+      paste("For the reverse, `%s` would have its own group with",
+            "`Disallow: /` as the only rule, and `%s` one that allows",
+            "the pages you want it to open."), company$training, by
+    )
   ), collapse = " ")
 }

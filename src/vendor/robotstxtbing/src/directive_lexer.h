@@ -31,8 +31,9 @@ enum class DirectiveName {
   unknown,
 };
 
-// The directive a misspelled field name stands for, and the profiles whose
-// tester readings obeyed it (spec 9.2.4; BING-rmlmuqxr). `directive` is `none`
+// The directive a field name stands for that is not one of the five canonical names,
+// such as a misspelling, or `Disallow /a` in `Disallow /a:/b`, and the profiles
+// whose tester readings obeyed it (spec 9.2.4; BING-rmlmuqxr). `directive` is `none`
 // and both flags are false for every other name.
 struct ObservedName {
   DirectiveName directive;
@@ -66,6 +67,10 @@ struct ClassifiedRecord {
 };
 
 ClassifiedRecord classify_directive(PhysicalLine line) noexcept;
+
+// Whether the line holds nothing before its first '#' but ASCII space and tab:
+// exactly the lines classify_directive() gives LexicalStatus::blank.
+bool is_blank_line(const PhysicalLine& line) noexcept;
 
 // The recognized-key table a `Name: value` line is classified by: an exact
 // ASCII case-folded match on the whole name, `unknown` otherwise. An observed

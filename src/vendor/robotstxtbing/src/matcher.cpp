@@ -1,19 +1,11 @@
 #include "matcher.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace robotstxtbing::detail {
-
-CompiledPattern compile_ordinary_pattern(std::string_view value) {
-  CompiledPattern pattern;
-  // Ordinary plain value: one literal primitive holding the value bytes verbatim.
-  // No decode, no normalization, no metacharacter recognition (that is U3).
-  pattern.primitives.push_back(
-      PatternPrimitive{PatternPrimitiveKind::literal, std::string(value)});
-  return pattern;
-}
 
 namespace {
 
@@ -33,15 +25,14 @@ constexpr char upper_hex(unsigned char byte) noexcept {
 }
 
 // Compare `literal` against the `count`-byte target window at `start`, charging
-// one work unit per byte compared (stopping at the first mismatch, exactly like
-// the ordinary path). Returns:
+// one work unit per byte compared (stopping at the first mismatch). Returns:
 //   +1  window matches literal in full,
 //    0  a byte mismatched,
 //   -1  the budget was exhausted mid-compare (caller must surface
 //       work_limit_exceeded).
 // The caller guarantees start + literal.size() <= target.size().
 int compare_window(std::string_view target, std::size_t start,
-                   const std::string& literal, WorkBudget& budget) noexcept {
+                   std::string_view literal, WorkBudget& budget) noexcept {
   for (std::size_t i = 0; i < literal.size(); ++i) {
     if (!budget.spend(1)) {
       return -1;
@@ -58,23 +49,27 @@ int compare_window(std::string_view target, std::size_t start,
 
 CompiledPattern compile_pattern(std::string_view value) {
   CompiledPattern pattern;
-  std::string literal;
+  std::string& literals = pattern.literals;
+  std::size_t literal_start = 0;
 
   auto flush_literal = [&]() {
-    if (!literal.empty()) {
-      pattern.primitives.push_back(
-          PatternPrimitive{PatternPrimitiveKind::literal, std::move(literal)});
-      literal.clear();
+    if (literals.size() > literal_start) {
+      pattern.primitives.push_back(PatternPrimitive{
+          PatternPrimitiveKind::literal,
+          static_cast<std::uint32_t>(literal_start),
+          static_cast<std::uint32_t>(literals.size() - literal_start)});
+      literal_start = literals.size();
     }
   };
 
   const std::size_t size = value.size();
+  literals.reserve(size);
   for (std::size_t i = 0; i < size; ++i) {
     const unsigned char byte = static_cast<unsigned char>(value[i]);
     if (byte == '*') {
       flush_literal();
       pattern.primitives.push_back(
-          PatternPrimitive{PatternPrimitiveKind::wildcard, std::string()});
+          PatternPrimitive{PatternPrimitiveKind::wildcard, 0, 0});
       continue;
     }
     if (byte == '$' && i + 1 == size) {
@@ -82,7 +77,7 @@ CompiledPattern compile_pattern(std::string_view value) {
       // else it is a literal byte handled by the fall-through below.
       flush_literal();
       pattern.primitives.push_back(
-          PatternPrimitive{PatternPrimitiveKind::end_anchor, std::string()});
+          PatternPrimitive{PatternPrimitiveKind::end_anchor, 0, 0});
       continue;
     }
     if (byte == '%' && i + 2 < size &&
@@ -93,23 +88,23 @@ CompiledPattern compile_pattern(std::string_view value) {
       // hex-case cells (upper-pattern and pattern-indifferent): an upper-cased
       // pattern triplet compared byte-wise to the verbatim target matches an
       // upper-hex target and not a lower-hex one, regardless of pattern case.
-      literal.push_back('%');
-      literal.push_back(upper_hex(static_cast<unsigned char>(value[i + 1])));
-      literal.push_back(upper_hex(static_cast<unsigned char>(value[i + 2])));
+      literals.push_back('%');
+      literals.push_back(upper_hex(static_cast<unsigned char>(value[i + 1])));
+      literals.push_back(upper_hex(static_cast<unsigned char>(value[i + 2])));
       i += 2;
       continue;
     }
     // Every other byte — including `?`, `#`, a non-terminal `$`, and a lone `%`
     // not followed by two hex digits — is a verbatim literal byte.
-    literal.push_back(static_cast<char>(byte));
+    literals.push_back(static_cast<char>(byte));
   }
   flush_literal();
   return pattern;
 }
 
 MatchOutcome match_pattern(const CompiledPattern& pattern,
-                           std::string_view target,
-                           WorkBudget& budget) noexcept {
+                           std::string_view target, WorkBudget& budget,
+                           std::size_t directory_bytes) noexcept {
   const auto& primitives = pattern.primitives;
   const std::size_t count = primitives.size();
   std::size_t pos = 0;
@@ -117,12 +112,16 @@ MatchOutcome match_pattern(const CompiledPattern& pattern,
   // A floating literal may match anywhere at or after `pos`; a non-floating one
   // must match exactly at `pos` (start-anchored / after a fixed segment).
   bool floating = false;
+  // A wildcard is one byte of the value and none of the literals.
+  std::size_t wildcards = 0;
+  bool directory_matched = false;
 
   for (std::size_t i = 0; i < count; ++i) {
     const PatternPrimitive& primitive = primitives[i];
 
     if (primitive.kind == PatternPrimitiveKind::wildcard) {
       floating = true;
+      ++wildcards;
       continue;
     }
 
@@ -133,28 +132,42 @@ MatchOutcome match_pattern(const CompiledPattern& pattern,
         pos = target.size();
         floating = false;
       } else if (pos != target.size()) {
-        return MatchOutcome{MatchStatus::ok, false};
+        return MatchOutcome{MatchStatus::ok, false, directory_matched};
       }
       continue;
     }
 
     // Literal primitive.
-    const std::string& literal = primitive.bytes;
+    const std::string_view literal = pattern.bytes(primitive);
     const bool anchor_follows =
         (i + 1 < count &&
          primitives[i + 1].kind == PatternPrimitiveKind::end_anchor);
 
+    const std::size_t start_in_value = primitive.offset + wildcards;
+    if (directory_bytes > start_in_value &&
+        directory_bytes <= start_in_value + literal.size()) {
+      // The directory ends in this literal, and at the end of the target: right
+      // here, or after a `*` as a suffix.
+      const std::string_view last =
+          literal.substr(0, directory_bytes - start_in_value);
+      const std::string_view rest = target.substr(pos);
+      directory_matched =
+          rest.size() >= last.size() &&
+          (floating || rest.size() == last.size()) &&
+          rest.substr(rest.size() - last.size()) == last;
+    }
+
     if (!floating) {
       // Must match exactly at `pos` (prefix semantics for this segment).
       if (pos + literal.size() > target.size()) {
-        return MatchOutcome{MatchStatus::ok, false};
+        return MatchOutcome{MatchStatus::ok, false, directory_matched};
       }
       const int cmp = compare_window(target, pos, literal, budget);
       if (cmp < 0) {
         return MatchOutcome{MatchStatus::work_limit_exceeded, false};
       }
       if (cmp == 0) {
-        return MatchOutcome{MatchStatus::ok, false};
+        return MatchOutcome{MatchStatus::ok, false, directory_matched};
       }
       pos += literal.size();
       continue;
@@ -165,7 +178,7 @@ MatchOutcome match_pattern(const CompiledPattern& pattern,
       // A `*<literal>$` tail: the literal must be a SUFFIX of the target at or
       // after `pos`. Leftmost is wrong for an end-anchored final segment.
       if (target.size() < pos + literal.size()) {
-        return MatchOutcome{MatchStatus::ok, false};
+        return MatchOutcome{MatchStatus::ok, false, directory_matched};
       }
       const std::size_t start = target.size() - literal.size();
       const int cmp = compare_window(target, start, literal, budget);
@@ -173,7 +186,7 @@ MatchOutcome match_pattern(const CompiledPattern& pattern,
         return MatchOutcome{MatchStatus::work_limit_exceeded, false};
       }
       if (cmp == 0) {
-        return MatchOutcome{MatchStatus::ok, false};
+        return MatchOutcome{MatchStatus::ok, false, directory_matched};
       }
       pos = target.size();
       floating = false;
@@ -206,45 +219,13 @@ MatchOutcome match_pattern(const CompiledPattern& pattern,
       }
     }
     if (!placed) {
-      return MatchOutcome{MatchStatus::ok, false};
+      return MatchOutcome{MatchStatus::ok, false, directory_matched};
     }
     floating = false;
   }
 
   // All primitives consumed. Prefix semantics unless a terminal anchor already
   // enforced full consumption above.
-  return MatchOutcome{MatchStatus::ok, true};
-}
-
-MatchOutcome match_ordinary(const CompiledPattern& pattern,
-                            std::string_view target,
-                            WorkBudget& budget) noexcept {
-  // Single forward pass over the target. Each primitive must match the target
-  // bytes starting where the previous primitive left off; the pattern matches
-  // when every primitive is consumed as a prefix. NONRECURSIVE, no backtracking.
-  std::size_t pos = 0;
-  for (const auto& primitive : pattern.primitives) {
-    // U2 emits only `literal`. A byte-wise compare of the literal against the
-    // target window at `pos`.
-    const std::string& bytes = primitive.bytes;
-    for (std::size_t i = 0; i < bytes.size(); ++i) {
-      if (pos >= target.size()) {
-        // The target ran out before the pattern was consumed: the target is a
-        // proper prefix of the value (implicit-suffix cell) => no match.
-        return MatchOutcome{MatchStatus::ok, false};
-      }
-      // Charge one unit for the byte comparison we are about to perform.
-      if (!budget.spend(1)) {
-        return MatchOutcome{MatchStatus::work_limit_exceeded, false};
-      }
-      if (static_cast<unsigned char>(target[pos]) !=
-          static_cast<unsigned char>(bytes[i])) {
-        return MatchOutcome{MatchStatus::ok, false};
-      }
-      ++pos;
-    }
-  }
-  // Every primitive matched: the pattern is a byte-wise prefix of the target.
   return MatchOutcome{MatchStatus::ok, true};
 }
 

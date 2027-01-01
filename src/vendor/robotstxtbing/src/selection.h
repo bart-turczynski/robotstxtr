@@ -87,22 +87,18 @@ struct CandidateGroup {
   std::vector<std::size_t> qualifying_agent_record_indices;
 };
 
-// The full selection: the candidate access records exactly as
-// select_candidate_access_records returns them, the deciding tier, and the
-// groups that contributed, in physical order (merged groups and groups with zero
-// access records included). `groups` is empty iff `tier` is `none`.
+// The full selection: the candidate rule set as record indices (into
+// `ir.records`) of the access records of the selected group(s), in document
+// order; the deciding tier; and the groups that contributed, in physical order
+// (merged groups and groups with zero access records included). `groups` is
+// empty iff `tier` is `none`.
 struct CandidateSelection {
   std::vector<std::size_t> records;
   CandidateTier tier;
   std::vector<CandidateGroup> groups;
 };
 
-CandidateSelection select_candidate_group(const GroupSelectionProfile& profile,
-                                          const AccessGroupingIr& ir);
-
-// The selected candidate rule set for a profile: record indices (into
-// `ir.records`) of the access records of the selected group(s), in document
-// order.
+// Selects for a profile.
 //
 // Algorithm (frozen §8, verbatim from the accepted selection expectations,
 // except the parenthesized `boundary_bytes` clause in (1): that is the
@@ -122,10 +118,8 @@ CandidateSelection select_candidate_group(const GroupSelectionProfile& profile,
 // An EMPTY selection means default-allow downstream; U1 returns the empty set and
 // does NOT decide default-allow (that is U4/U6). Orphan access records belong to
 // no group and are never selected here.
-//
-// Equal to select_candidate_group(profile, ir).records (BING-qbleilcu).
-std::vector<std::size_t> select_candidate_access_records(
-    const GroupSelectionProfile& profile, const AccessGroupingIr& ir);
+CandidateSelection select_candidate_group(const GroupSelectionProfile& profile,
+                                          const AccessGroupingIr& ir);
 
 }  // namespace robotstxtbing::detail
 

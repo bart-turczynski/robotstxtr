@@ -436,6 +436,9 @@ partial_allow_fixes <- function(doc, at, asks, of, hits, advise,
   rules <- doc$groups$rules
   n <- length(hits)
   out <- character(n)
+  if (isTRUE(doc$groups$bing_bare)) {
+    return(rep(paste0(" ", bing_bare_note), n))
+  }
   line <- rules$line[at[of]]
   blocked <- vapply(hits, `[[`, 0L, "blocked")
   value <- partial_allow_sent(rules$value[at[of]])
@@ -445,7 +448,9 @@ partial_allow_fixes <- function(doc, at, asks, of, hits, advise,
   }, NA)
   grows <- nchar("Allow: ") + nchar(value, "bytes") -
     lengths(doc$raw_lines[line])
-  fits <- advise & length(doc$bytes) + grows <= google_body_limit() &
+  index <- grepl("index.htm", value, fixed = TRUE)
+  out[index] <- paste0(" ", index_edit_note)
+  fits <- advise & !index & length(doc$bytes) + grows <= google_body_limit() &
     whole & nchar(value, "bytes") <= 60L &
     rules$group[at[of]] == rules$group[match(blocked, rules$line)] &
     partial_allow_standard(doc$raw_lines[blocked], "disallow")

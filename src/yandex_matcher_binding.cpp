@@ -42,11 +42,8 @@
 // selection the matcher reports: its profile and its tier (named, wildcard,
 // none), NA on every other row.
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
-#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -58,6 +55,7 @@
 #include "robotstxtyandex/policy.h"
 
 #include "binding_bytes.h"
+#include "binding_rows.h"
 
 namespace {
 
@@ -200,35 +198,15 @@ cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids,
   cpp11::writable::strings selection_profile(n_rows);
   cpp11::writable::strings selection_tier(n_rows);
 
-  std::vector<std::size_t> row_body(static_cast<std::size_t>(n_rows));
-  std::vector<SEXP> row_agent(static_cast<std::size_t>(n_rows));
-  for (R_xlen_t r = 0; r < n_rows; ++r) {
-    const int idx1 = ids[r];
-    if (idx1 < 1 || static_cast<R_xlen_t>(idx1) > n_bodies) {
-      cpp11::stop("body index out of range");
-    }
-    row_body[static_cast<std::size_t>(r)] = static_cast<std::size_t>(idx1 - 1);
-    row_agent[static_cast<std::size_t>(r)] = static_cast<SEXP>(agents[r]);
-  }
-  // The rows of one body and one crawler are taken together, so one matcher at
-  // a time serves them: a call with many crawlers never holds more. R keeps
-  // equal strings once, so the address of a name tells crawlers apart, and
-  // their order among each other doesn't matter: a column is filled by row.
-  std::vector<std::size_t> order(static_cast<std::size_t>(n_rows));
-  std::iota(order.begin(), order.end(), std::size_t{0});
-  std::stable_sort(order.begin(), order.end(),
-                   [&](std::size_t x, std::size_t y) {
-                     return row_body[x] != row_body[y]
-                                ? row_body[x] < row_body[y]
-                                : std::less<SEXP>()(row_agent[x], row_agent[y]);
-                   });
+  const robotstxtr_binding::BatchRows rows =
+      robotstxtr_binding::batch_rows(ids, agents, n_bodies);
   std::optional<robotstxtyandex::TokenMatcher> matcher;
   std::size_t matcher_row = 0;  // the row `matcher` was made for
 
-  for (const std::size_t row : order) {
+  for (const std::size_t row : rows.order) {
     cpp11::check_user_interrupt();  // a time limit or Ctrl-C (#137)
     const R_xlen_t r = static_cast<R_xlen_t>(row);
-    const std::size_t b = row_body[row];
+    const std::size_t b = rows.body[row];
     const std::string target = raw_sexp_to_bytes(targets[r]);
 
     // Per-body constants replicated onto every row that used this body.
@@ -237,8 +215,7 @@ cpp11::list robotstxtr_checked_batch_(cpp11::list bodies, cpp11::integers ids,
         body_truncated[b] ? cpp11::r_bool(TRUE) : cpp11::r_bool(FALSE);
     matcher_request_target_raw[r] = bytes_to_raws(target);
 
-    if (!matcher.has_value() || row_body[matcher_row] != b ||
-        row_agent[matcher_row] != row_agent[row]) {
+    if (!matcher.has_value() || !rows.same_matcher(matcher_row, row)) {
       matcher.reset();  // free the last one first
       matcher.emplace(parsed[b].policy.MatcherFor(std::string(agents[r])));
       matcher_row = row;

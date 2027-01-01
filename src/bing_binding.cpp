@@ -3,9 +3,9 @@
 //
 // This file is NOT part of the vendored upstream snapshot; it is the R package's
 // own glue and carries no Bing/Apache header. It binds the vendored
-// robotstxtbing public API (Policy::Parse + Policy::EvaluateToken +
+// robotstxtbing public API (Policy::Parse + Policy::PrepareToken +
 // contract_info) declared under vendor/robotstxtbing/include (reached via the
-// -Ivendor/... path in src/Makevars). EvaluateToken gives a recorded token
+// -Ivendor/... path in src/Makevars). PrepareToken gives a recorded token
 // (bingbot, adidxbot) exactly Policy::Evaluate's status and decision, and any
 // other in-grammar token the core's generic mode (ROBO-bqfdoimn, robotstxtbing
 // 0.2.0). It is engine-pure: it never calls the Google engine
@@ -29,8 +29,9 @@
 // core ceiling (ParseStatus != parsed) there is no Policy to evaluate and every
 // row on that body carries the parse status with no decision. Otherwise every row
 // selecting that body (via the 1-based body_index grouping) is evaluated against
-// the same Policy. Only OWNING R values are returned -- no external pointers, no
-// retained views.
+// the same Policy, and a crawler's rules in it are picked and compiled once for
+// all its rows (#149). Only OWNING R values are returned -- no external
+// pointers, no retained views.
 //
 // Result surface (spec sections 10 & 11): per row the routine returns the exact
 // native ParseStatus and EvaluationStatus, the crawl decision, the exact
@@ -40,8 +41,8 @@
 // value) and NULL (absent rule) are kept semantically distinct. The reason and
 // matcher_status mapping is a FACADE concern (BI5); this binding carries only the
 // faithful native fields and never converts an absent decision to allow/disallow.
-// It also carries the selection EvaluateToken reports on an evaluated row: its
-// profile and its tier (named, wildcard, none), NA on every other row.
+// It also carries the crawler's selection on an evaluated row: its profile and
+// its tier (named, wildcard, none), NA on every other row.
 
 #include <cstddef>
 #include <cstdint>
@@ -59,6 +60,7 @@
 #include "robotstxtbing/version.h"
 
 #include "binding_bytes.h"
+#include "binding_rows.h"
 
 namespace {
 
@@ -138,7 +140,7 @@ const char* selection_tier_name(robotstxtbing::SelectionTier tier) {
 
 // Evaluate a batch of (product_token, request-target) rows against a set of
 // distinct robots bodies using the robotstxtbing public API
-// (Policy::EvaluateToken), parsing each distinct body exactly once.
+// (Policy::PrepareToken), parsing each distinct body exactly once.
 //
 // The argument names here are short only to keep the generated cpp11 glue within
 // the project 80-column lint budget; the readable signature is the internal R
@@ -149,7 +151,7 @@ const char* selection_tier_name(robotstxtbing::SelectionTier tier) {
 //   ids      integer, one per row, 1-based index into `bodies` (row->body group).
 //   agents   character, one per row -- the product token to evaluate.
 //   targets  list of raw vectors, one per row -- the exact request-target bytes
-//            passed to EvaluateToken (byte-preserving).
+//            passed to TokenEvaluator::Evaluate (byte-preserving).
 //
 // Returns a named list of equal-length per-row columns plus a scalar
 // `n_parse_calls` (== number of distinct bodies parsed, an observable proof of
@@ -197,15 +199,15 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
   cpp11::writable::strings selection_profile(n_rows);
   cpp11::writable::strings selection_tier(n_rows);
 
-  for (R_xlen_t r = 0; r < n_rows; ++r) {
-    cpp11::check_user_interrupt();  // a time limit or Ctrl-C (#137)
-    const int idx1 = ids[r];
-    if (idx1 < 1 || static_cast<R_xlen_t>(idx1) > n_bodies) {
-      cpp11::stop("body index out of range");
-    }
-    const std::size_t b = static_cast<std::size_t>(idx1 - 1);
+  const robotstxtr_binding::BatchRows rows =
+      robotstxtr_binding::batch_rows(ids, agents, n_bodies);
+  std::optional<robotstxtbing::TokenEvaluator> evaluator;
+  std::size_t evaluator_row = 0;  // the row `evaluator` was prepared for
 
-    const std::string product_token(agents[r]);
+  for (const std::size_t row : rows.order) {
+    cpp11::check_user_interrupt();  // a time limit or Ctrl-C (#137)
+    const R_xlen_t r = static_cast<R_xlen_t>(row);
+    const std::size_t b = rows.body[row];
     const std::string target = raw_sexp_to_bytes(targets[r]);
 
     // Per-body / per-row constants. The Bing core never truncates a body (an
@@ -231,13 +233,20 @@ cpp11::list robotstxtr_bing_eval_batch_(cpp11::list bodies,
       continue;
     }
 
-    const robotstxtbing::TokenEvaluationResult result =
-        parsed[b].policy->EvaluateToken(std::string_view(product_token),
-                                        std::string_view(target));
+    if (!evaluator.has_value() || !rows.same_matcher(evaluator_row, row)) {
+      evaluator.reset();  // free the last one first
+      evaluator.emplace(
+          parsed[b].policy->PrepareToken(std::string(agents[r])));
+      evaluator_row = row;
+    }
+    const robotstxtbing::EvaluationResult result = evaluator->Evaluate(target);
     native_evaluation_status[r] = evaluation_status_name(result.status);
-    if (result.selection.has_value()) {
-      selection_profile[r] = selection_profile_name(result.selection->profile);
-      selection_tier[r] = selection_tier_name(result.selection->tier);
+    // The evaluator also has a selection when the target is invalid or over a
+    // limit.
+    if (result.status == robotstxtbing::EvaluationStatus::evaluated) {
+      const robotstxtbing::TokenSelection& selection = *evaluator->selection();
+      selection_profile[r] = selection_profile_name(selection.profile);
+      selection_tier[r] = selection_tier_name(selection.tier);
     }
 
     if (result.status != robotstxtbing::EvaluationStatus::evaluated) {
@@ -571,29 +580,26 @@ cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
   }
 
   // The groups each token's selection uses, by start line, as
-  // EvaluateToken reports them (never re-derived from `key`). Selection
-  // reads the token and the groups only, so the request target `/` stands
-  // in. NULL where the token is not evaluated (outside the grammar). A token
-  // another profile reads selects groups this inventory may not hold, so it
-  // is an error.
+  // PrepareToken reports them (never re-derived from `key`). NULL where the
+  // token is not evaluated (outside the grammar). A token another profile reads
+  // selects groups this inventory may not hold, so it is an error.
   const R_xlen_t n_tokens = tokens.size();
   cpp11::writable::list selected(n_tokens);
   for (R_xlen_t t = 0; t < n_tokens; ++t) {
     const std::string token(tokens[t]);
-    const robotstxtbing::TokenEvaluationResult result =
-        policy.EvaluateToken(std::string_view(token), std::string_view("/"));
-    if (!result.selection.has_value()) {
+    const robotstxtbing::TokenEvaluator evaluator = policy.PrepareToken(token);
+    const robotstxtbing::TokenSelection* selection = evaluator.selection();
+    if (selection == nullptr) {
       continue;
     }
-    if (result.selection->profile != profile) {
+    if (selection->profile != profile) {
       cpp11::stop("token `%s` has another reading of the body than the one "
                   "asked for", token.c_str());
     }
-    const R_xlen_t n_used =
-        static_cast<R_xlen_t>(result.selection->groups.size());
+    const R_xlen_t n_used = static_cast<R_xlen_t>(selection->groups.size());
     cpp11::writable::integers used(n_used);
     for (R_xlen_t u = 0; u < n_used; ++u) {
-      used[u] = as_int(result.selection->groups[u].start_line);
+      used[u] = as_int(selection->groups[u].start_line);
     }
     selected[t] = used;
   }
@@ -633,7 +639,7 @@ cpp11::writable::list inventory_of(const robotstxtbing::ParseResult& parsed,
 // `value_length`; `line`; `rule_status`), `other_lines` (`type` = the line's
 // kind, raw `name_raw` and `value_raw`, `line`), the parse `diagnostics`
 // (`line`, `code`, the DiagnosticCode names) and, per token in `tokens`, the
-// start lines of the groups EvaluateToken's selection uses (`selected`).
+// start lines of the groups its selection uses (`selected`).
 // A body over a parse limit has no Policy, so only `parse_status`. It changes
 // no evaluation: robotstxtr_bing_eval_batch_() is untouched.
 [[cpp11::register]]

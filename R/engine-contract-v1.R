@@ -3531,7 +3531,7 @@ google_group_token_v1 <- function(group, product_tokens, parents) {
 }
 
 # The selection tier the bing and yandex cores report from
-# `Policy::EvaluateToken` and `Policy::MatcherFor` (`named`, `wildcard`,
+# `Policy::PrepareToken` and `Policy::MatcherFor` (`named`, `wildcard`,
 # `none`; NA on a row the core did not evaluate) as `group_token`
 # (ROBO-bqfdoimn): the caller's token
 # where groups naming it decided, as google_group_token_v1() reads the own
@@ -3680,35 +3680,35 @@ yandex_matcher_revision_v1 <- function() {
   )
 }
 
-# The frozen identity of the vendored robotstxtbing 0.5.0 payload (BI-V2-PIN /
-# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v6-spec.md).
+# The frozen identity of the vendored robotstxtbing 0.6.0 payload (BI-V2-PIN /
+# BI-V2-IDENTITY, re-pinned by design/robotstxtbing-integration-v7-spec.md).
 # These eight fields single-source the Bing matcher revision and the separately
 # inspectable identity metadata published on the contract accessor. They MUST
 # byte-equal the corresponding inst/vendor/robotstxtbing/MANIFEST.dcf fields;
 # the seven contract_info() fields reconcile against the compiled ground truth
 # bing_native_contract_info(), and the composed MatcherRevision below
 # byte-equals the manifest's MatcherRevision. `payload_commit` is the
-# owner-approved pin: the annotated tag object for tag 0.5.0 (the value the
+# owner-approved pin: the annotated tag object for tag 0.6.0 (the value the
 # manifest's MatcherRevision embeds), not its target commit.
 bing_matcher_identity_v1 <- function() {
   list(
-    library_version = "0.5.0",
-    payload_commit = "14bcfdfa3306371481d3c5cf88047ce3bc85b4b8",
+    library_version = "0.6.0",
+    payload_commit = "6d3c40f11257231bc2e3048283d767226c22f7cb",
     contract_id = "robotstxtbing-v2",
-    contract_revision = "0.5.0",
-    parser_revision = "0.5.0",
-    bingbot_profile_revision = "bingbot-2026-12-26.1",
-    adidxbot_profile_revision = "adidxbot-2026-12-26.1",
+    contract_revision = "0.6.0",
+    parser_revision = "0.6.0",
+    bingbot_profile_revision = "bingbot-2027-01-01.1",
+    adidxbot_profile_revision = "adidxbot-2027-01-01.1",
     release_manifest_sha256 = paste0(
-      "c5e278e730fc9e16860deb36a23d84cc",
-      "5b4ec88e8c0a7765e859edd342033d07"
+      "c97a4c84a0d1ac39271adfdbd2b04fc8",
+      "3757f816b06a8406d7d3bc424fd3a4ff"
     )
   )
 }
 
 # Compose the frozen Bing identity into the serialized MatcherRevision string.
 # The format is fixed by design/robotstxtbing-integration-v2-spec.md SS14 (kept
-# by design/robotstxtbing-integration-v6-spec.md) and MUST byte-equal the
+# by design/robotstxtbing-integration-v7-spec.md) and MUST byte-equal the
 # MatcherRevision field in inst/vendor/robotstxtbing/MANIFEST.dcf.
 bing_matcher_revision_v1 <- function() {
   id <- bing_matcher_identity_v1()
@@ -5129,6 +5129,13 @@ NULL
 #' `catch_all` of `robots_engine_contract_v1()$readers$readers` says which
 #' readers take it.
 #'
+#' @section Index pages on Google and Bing:
+#' Google's matcher and the Bing matcher for Bingbot and AdIdxBot also
+#' try an `Allow` whose last segment starts with `index.htm` as the folder
+#' ending in `$`. For `/d/`, `Allow: /d/index.html` competes as `Allow: /d/$`
+#' (four bytes). If it wins, `matched_line` and `matched_rule_value` name the
+#' original rule. The value alone need not match the URL as a pattern.
+#'
 #' @section Limits of the Bing matcher:
 #' The `bing` backend gives no answer over the limits below, where the other
 #' three backends read the file. They are this package's, set to bound the
@@ -5144,7 +5151,9 @@ NULL
 #' * `record_limit_exceeded`: the file has more than 65,536 lines that Bing's
 #'   parser reads as a directive;
 #' * `rule_limit_exceeded`: the file has more than 16,384 `Allow` and
-#'   `Disallow` lines;
+#'   `Disallow` lines. Lines read as rules for either Bing crawler count
+#'   toward this limit for every token, including `AllowAITraining: /t/`
+#'   and `Disallow /a:/b`;
 #' * `request_target_limit_exceeded`: the URL's path and query have more than
 #'   65,536 bytes. Only that URL's row is affected; the other three take every
 #'   URL of the file.

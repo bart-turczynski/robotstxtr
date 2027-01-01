@@ -270,7 +270,8 @@ crawler list has the second or a later one (\code{GrokBot, Grok Bot}
 is one crawler). In a comment in parentheses or inside a URL, these
 characters separate nothing. The row then says only
 that one line holds one name, what Google's matcher reads, and what
-to write. The report can lack rows, from any check, that go by the
+to write (no advice where a bare \code{User-agent:} follows a
+\code{*} group). The report can lack rows, from any check, that go by the
 names on such a line: most checks would take the whole value for one
 crawler. Validate the file again once each name has a line of its
 own.
@@ -459,8 +460,9 @@ reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
-suggests naming a crawler or deleting empty User-agent lines when
-a reader leaves the rule outside a group because of an empty line.}
+can suggest naming a crawler or deleting empty User-agent lines.
+Where a bare \code{User-agent:} follows a \code{*} group, it suggests
+checking Bingbot's reading before editing the file.}
 \item{\code{allow_all_disallow} (info)}{
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the
@@ -767,7 +769,9 @@ they are \code{Claude-User} and \code{ClaudeBot}. The package has
 evidence for both roles only for these two companies. The message
 names the line that blocks, gives the line of each group that names the
 training crawler or says that no group in the file does, and
-describes how to reverse the two permissions. OpenAI says that
+describes how to reverse the two permissions (where a bare
+\code{User-agent:} follows a \code{*} group, it suggests checking
+Bingbot's reading instead). OpenAI says that
 robots.txt rules may not apply to ChatGPT-User.
 The test for a site-wide block follows \code{search_crawlers_blocked},
 with the same files left out. For Claude, \code{Allow: /robots.txt$}
@@ -955,11 +959,14 @@ no row and \code{rule_check_stopped} says so. Not reported for a body
 cut at \code{max_bytes}.}
 \item{\code{allow_index_opens_folder} (warning or info)}{
 An \code{Allow} of an index page (\code{Allow: /d/index.html}) also opens
-its folder \code{/d/} for Google's matcher, and the package's Yandex or
+its folder \code{/d/} for Google's matcher or the package's Bing
+matcher, and the package's Yandex or
 RFC 9309 matcher or Claude-User blocks that folder. A warning where the
 pattern is not the index page alone (\code{/d/index.html.bak},
-\code{/d/index.html?x=1}), as Google's matcher does this whatever
-follows \code{index.htm}; else info. The message names the readers on
+\code{/d/index.html?x=1}), as both try the folder whatever follows
+\code{index.htm}. Otherwise info. Bing is named only for the line its
+matcher reports and for a folder without a percent sign.
+The message names the readers on
 each side and, for a folder with a plain path in a file of at most
 160,000 bytes, the Allow that opens it for all of them. Not reported
 where the group has an Allow of the folder itself (\code{/d/},
@@ -1733,11 +1740,20 @@ as written here, \code{DisallowAITraining} and \code{Disaloww} as \code{Disallow
 \code{User-agents} as \code{User-agent}, and \code{Allow} followed by U+00BA as \code{Allow}. It
 also obeys a few lines with no colon: \code{Disallow} with one space, one tab or
 three spaces before a path led by \code{/}, \code{Disalow} or \code{Allow} with one space
-before such a path, and the line \verb{User-agent Other}. For any other crawler
-Bing's reading has none of them. They rest on Bing Webmaster Tools tester
-readings on two dates, not on crawler logs. Where such a line makes the two
-crawlers read a file otherwise, the rows about Bing read each in the groups
-it follows and name it.
+before such a path, and the line \verb{User-agent Other}. Where an access name
+is followed by a space or slash and then text with a colon, both crawlers
+take the value after the first colon. For example, \verb{Disallow /a:/b} blocks
+\verb{/b}. Only Bingbot reads \code{AllowAITraining} as \code{Allow}, in that case alone.
+Only Bingbot ends a group named solely by \code{*} at a bare \verb{User-agent:}
+directly after a rule with a value. Blank and comment lines between them
+do not count. A space or comment after the colon keeps the group open.
+Where a bare \verb{User-agent:} follows a \code{*} group, check Bingbot's reading
+before editing. The validator gives this reminder in place of advice to
+delete or replace lines.
+These readings follow tests in Bing Webmaster Tools and inferences from
+them. Other tokens use the ordinary field names. Where such a line makes
+the two crawlers read a file otherwise, the rows about Bing read each in
+the groups it follows and name it.
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
 pattern match the same paths with the same priority, and Allow wins the
@@ -2100,12 +2116,13 @@ with a \code{.} or \code{..} segment, or one no URL carries, is left out, as for
 
 \code{allow_index_opens_folder} reads an Allow whose last part starts with
 \code{index.htm}. Its folder is the value up to the last \code{/}, asked for as a path
-with each run of \code{*} written \code{x}. The row names Google's matcher where it
-opens the folder by this Allow for every name of the group it is asked for,
+with each run of \code{*} written \code{x}. The row names Google's matcher and the
+package's Bing matcher where each opens the folder by this Allow for
+every crawler of the group it is asked for (Bingbot or AdIdxBot on Bing),
 and the RFC 9309 matcher, asked for the same names but Google's own
 crawlers, and Yandex's where they block it for all of theirs. Claude-User is
 named where it follows the group, and ChatGPT-User only where the group
-names \code{OAI-SearchBot}. The row does not speak of Bing. It says what to add
+names \code{OAI-SearchBot}. The row says what to add
 to open the folder for every reader, \verb{Allow: /d/$}, only where the folder
 has at most 60 characters, each a letter, a digit, \code{-}, \verb{_}, \code{.} or \code{/}, and
 no part that starts with \code{index.htm}. The rule was tried first: with it,

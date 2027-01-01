@@ -146,17 +146,11 @@ std::optional<EvaluationStatus> request_target_refusal(
   return std::nullopt;
 }
 
-// Step 4, shared by Evaluate and EvaluateToken so the two cannot drift: take
-// the profile's candidate access records, drop the inert ones with U5, and run
-// the U4 winner against the request target under a fresh per-call work budget.
-// `selection` receives the selection that fed the winner.
-EvaluationResult decide_with_profile(const detail::AccessGroupingIr& ir,
-                                     const detail::GroupSelectionProfile& profile,
-                                     std::string_view request_target,
-                                     detail::CandidateSelection& selection) {
-  selection = detail::select_candidate_group(profile, ir);
-  const std::vector<detail::MatchableRule> rules =
-      detail::build_matchable_rules(ir, selection.records);
+// The winner among `rules`, compiled or not, against one request target, under a
+// fresh per-call work budget. The last step of every evaluation.
+template <typename Rule>
+EvaluationResult decide_with_rules(const std::vector<Rule>& rules,
+                                   std::string_view request_target) {
   detail::WorkBudget budget(kMaxMatcherWorkUnits);
   const detail::WinnerOutcome outcome =
       detail::decide_winner(rules, request_target, budget);
@@ -165,6 +159,21 @@ EvaluationResult decide_with_profile(const detail::AccessGroupingIr& ir,
                             std::nullopt};
   }
   return EvaluationResult{EvaluationStatus::evaluated, outcome.decision};
+}
+
+// The rules of `profile` in document order, shared by Evaluate, EvaluateToken and
+// PrepareToken so that they cannot drift: the profile's candidate access records
+// without the inert ones (U5). `selection` receives the selection they came from.
+std::vector<detail::MatchableRule> profile_rules(
+    const detail::AccessGroupingIr& ir, SelectionProfile profile,
+    std::string_view product_token, detail::CandidateSelection& selection) {
+  selection = detail::select_candidate_group(
+      group_selection_profile(profile, product_token), ir);
+  return detail::build_matchable_rules(
+      ir, selection.records,
+      profile == SelectionProfile::generic_token
+          ? detail::IndexAllow::as_written
+          : detail::IndexAllow::opens_directory);
 }
 
 SelectionTier public_tier(detail::CandidateTier tier) noexcept {
@@ -251,7 +260,7 @@ std::optional<OtherLineKind> other_line_kind(
   }
   switch (record.directive) {
     case detail::DirectiveName::user_agent:
-      // A nonempty one is a group's agent; an empty one starts no group.
+      // A nonempty one is a group's agent; an empty one belongs to no group.
       if (record.value.empty()) {
         return OtherLineKind::user_agent;
       }
@@ -349,13 +358,13 @@ Reading make_reading(detail::AccessGroupingIr ir) {
   return {std::move(ir), std::move(inventory)};
 }
 
-// The profile's own reading, or nothing when the body holds no misspelled name
-// the profile accepts (BING-rmlmuqxr).
+// The profile's own reading, or nothing when the body holds no line it can read
+// differently (BING-rmlmuqxr).
 std::optional<Reading> make_profile_reading(
     const detail::AccessGroupingIr& canonical,
-    bool detail::ObservedName::*accepted) {
+    const detail::ProfileReadingRules& rules) {
   std::optional<detail::AccessGroupingIr> ir =
-      detail::build_profile_ir(canonical, accepted);
+      detail::build_profile_ir(canonical, rules);
   if (!ir.has_value()) {
     return std::nullopt;
   }
@@ -383,8 +392,9 @@ std::optional<Reading> make_profile_reading(
 //
 // `canonical` knows the correctly spelled field names only; the metadata and
 // the generic token mode always use it. `bingbot` and `adidxbot` are present
-// only when the body holds a misspelled name that profile accepts (spec 9.2.4;
-// BING-rmlmuqxr), so any other body is grouped once.
+// only when the body holds a line that profile can read differently: an observed
+// name it accepts (spec 9.2.4; BING-rmlmuqxr) or, for Bingbot, a bare
+// `User-agent:` (spec 9.3 rule 3a). Any other body is grouped once.
 struct Policy::Impl {
   std::string body;
   Reading canonical;
@@ -444,8 +454,8 @@ ParseResult Policy::Parse(std::string_view body) {
   if (parsed.status == detail::ParserStatus::parsed) {
     impl->canonical = make_reading(std::move(*parsed.ir));
     const detail::AccessGroupingIr& ir = impl->canonical.ir;
-    impl->bingbot = make_profile_reading(ir, &detail::ObservedName::bingbot);
-    impl->adidxbot = make_profile_reading(ir, &detail::ObservedName::adidxbot);
+    impl->bingbot = make_profile_reading(ir, detail::kBingbotReadingRules);
+    impl->adidxbot = make_profile_reading(ir, detail::kAdidxbotReadingRules);
     impl->sitemaps = detail::extract_sitemaps(ir);
     impl->crawl_delays = detail::extract_crawl_delays(ir);
     result.policy = Policy(std::move(impl));
@@ -486,9 +496,9 @@ EvaluationResult Policy::Evaluate(std::string_view product_token,
   // reading are const and the budget is local, so concurrent Evaluate is
   // data-race free.
   detail::CandidateSelection selection;
-  return decide_with_profile(impl_->reading(*profile).ir,
-                             group_selection_profile(*profile, product_token),
-                             request_target, selection);
+  return decide_with_rules(profile_rules(impl_->reading(*profile).ir, *profile,
+                                         product_token, selection),
+                           request_target);
 }
 
 TokenEvaluationResult Policy::EvaluateToken(
@@ -518,15 +528,70 @@ TokenEvaluationResult Policy::EvaluateToken(
   // 4. The shared selection, inert drop and winner.
   const detail::AccessGroupingIr& ir = impl_->reading(profile).ir;
   detail::CandidateSelection selection;
-  const EvaluationResult evaluation = decide_with_profile(
-      ir, group_selection_profile(profile, product_token), request_target,
-      selection);
+  const EvaluationResult evaluation = decide_with_rules(
+      profile_rules(ir, profile, product_token, selection), request_target);
   if (evaluation.status != EvaluationStatus::evaluated) {
     return TokenEvaluationResult{evaluation.status, std::nullopt, std::nullopt};
   }
   return TokenEvaluationResult{
       evaluation.status, evaluation.decision,
       public_selection(ir, profile, selection)};
+}
+
+// Immutable, as Policy::Impl. The rules hold views into the body that `policy`,
+// the Policy::Impl they came from, owns. `selection` is absent iff the token is
+// outside RFC 9309's grammar.
+struct TokenEvaluator::Impl {
+  std::shared_ptr<const void> policy;
+  std::vector<detail::CompiledRule> rules;
+  std::optional<TokenSelection> selection;
+};
+
+TokenEvaluator::TokenEvaluator(std::shared_ptr<const Impl> impl) noexcept
+    : impl_(std::move(impl)) {}
+
+TokenEvaluator::TokenEvaluator(const TokenEvaluator&) noexcept = default;
+TokenEvaluator::TokenEvaluator(TokenEvaluator&& other) noexcept
+    : impl_(other.impl_) {}
+TokenEvaluator& TokenEvaluator::operator=(const TokenEvaluator&) noexcept =
+    default;
+TokenEvaluator& TokenEvaluator::operator=(TokenEvaluator&& other) noexcept {
+  impl_ = other.impl_;
+  return *this;
+}
+TokenEvaluator::~TokenEvaluator() = default;
+
+TokenEvaluator Policy::PrepareToken(std::string_view product_token) const {
+  auto prepared = std::make_shared<TokenEvaluator::Impl>();
+  if (is_rfc9309_product_token(product_token)) {
+    const SelectionProfile profile = supported_profile(product_token)
+                                         .value_or(SelectionProfile::generic_token);
+    const detail::AccessGroupingIr& ir = impl_->reading(profile).ir;
+    detail::CandidateSelection selection;
+    prepared->policy = impl_;
+    prepared->rules = detail::compile_rules(
+        profile_rules(ir, profile, product_token, selection));
+    prepared->selection = public_selection(ir, profile, selection);
+  }
+  return TokenEvaluator(std::move(prepared));
+}
+
+EvaluationResult TokenEvaluator::Evaluate(
+    std::string_view request_target) const {
+  // EvaluateToken's precedence (spec 13): the token, the target, the winner.
+  if (!impl_->selection.has_value()) {
+    return EvaluationResult{EvaluationStatus::unsupported_profile,
+                            std::nullopt};
+  }
+  if (const std::optional<EvaluationStatus> refusal =
+          request_target_refusal(request_target)) {
+    return EvaluationResult{*refusal, std::nullopt};
+  }
+  return decide_with_rules(impl_->rules, request_target);
+}
+
+const TokenSelection* TokenEvaluator::selection() const noexcept {
+  return impl_->selection.has_value() ? &*impl_->selection : nullptr;
 }
 
 const std::vector<SitemapEntry>& Policy::sitemaps() const noexcept {

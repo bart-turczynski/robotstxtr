@@ -6,9 +6,6 @@
 #
 # Google's index-page rule has its rows in tests/spec/compliance.jsonl (#206),
 # most with Yandex's answer.
-# Left out, because the answer is about to change or is not known: an index
-# page on Bing (#81), and a `User-agent:` line without a name after a rule on
-# Bing (#174).
 
 skip_on_cran()
 
@@ -310,6 +307,71 @@ test_that("Bing obeys the listed spellings, as listed, for its own crawlers", {
   }
   expect_identical(listed("adidxbot", "adidxbot"), "D")
   expect_identical(listed("*", "FooBot"), "A")
+})
+
+test_that("Bing reports the index Allow that opens the folder", {
+  # The folder counts as if it ended in $ (one byte). The reported value
+  # and line are the original Allow, including any suffix after index.htm.
+  for (token in c("bingbot", "adidxbot")) {
+    group <- paste0("User-agent: ", token, "|")
+    cases <- list(
+      c("/index.html", "/"), c("/index.htm", "/"), c("/d/index.html", "/d/"),
+      c("/somewhere/index.html", "/somewhere/"), c("/a/b/index.html", "/a/b/"),
+      c("/a?q=/index.html", "/a?q=/"), c("/index.html.bak", "/"),
+      c("/d/index.html*", "/d/"), c("/d/index.html?q=x", "/d/"),
+      c("/*/index.html", "/x/")
+    )
+    for (case in cases) {
+      body <- paste0(group, "Disallow: /|Allow: ", case[[1L]])
+      row <- mr_rows(body, case[[2L]], "bing", token)
+      expect_identical(mr_letter(row), "A", info = body)
+      expect_identical(row$matched_line, 3L)
+      expect_identical(row$matched_rule_value, case[[1L]])
+      expect_identical(row$matched_rule_value_raw[[1L]], charToRaw(case[[1L]]))
+    }
+    for (value in c("/d/Index.html", "/d/index.ht", "/d/index.html?q=/x")) {
+      body <- paste0(group, "Disallow: /|Allow: ", value)
+      expect_identical(mr_letter(mr_rows(body, "/d/", "bing", token)), "D")
+    }
+    body <- paste0(group, "Allow: /d/index.html|Disallow: /d/")
+    expect_identical(mr_letter(mr_rows(paste0(body, "$"), "/d/", "bing",
+                                       token)), "A")
+    expect_identical(mr_letter(mr_rows(paste0(body, "*$"), "/d/", "bing",
+                                       token)), "D")
+  }
+  body <- "User-agent: *|Disallow: /|Allow: /index.html"
+  expect_identical(mr_letter(mr_rows(body, "/", "bing", "FooBot")), "D")
+})
+
+test_that("Bingbot reads AllowAITraining and a bare User-agent after a rule", {
+  mr_check(
+    c("Disallow: /|AllowAITraining: /t/", "/t/", ".A.."),
+    c("Disallow: /a|User-agent:|Disallow: /b", "/b", ".A.."),
+    c("Disallow: /a||# comment|User-agent:|Disallow: /b", "/b", ".A.."),
+    c("Disallow: /a|Other: x|User-agent:|Disallow: /b", "/b", ".D.."),
+    c("Disallow: /a|User-agent: |Disallow: /b", "/b", ".D.."),
+    c("Disallow:|User-agent:|Disallow: /b", "/b", ".D.."),
+    star = TRUE
+  )
+  body <- "User-agent: bingbot|Disallow: /a|User-agent:|Disallow: /b"
+  expect_identical(mr_letter(mr_rows(body, "/b", "bing")), "D")
+})
+
+test_that("Bing reads the path after the first colon for its own crawlers", {
+  for (token in c("bingbot", "adidxbot", "FooBot")) {
+    group <- paste0("User-agent: ", token, "|")
+    for (key in c("Disallow /a:", "Disalow /a:", "Disallow/a:")) {
+      row <- mr_rows(paste0(group, key, "/b"), c("/a", "/b"), "bing", token)
+      own <- token != "FooBot"
+      expect_identical(mr_letter(row), c("A", if (own) "D" else "A"))
+      if (own) expect_identical(row$matched_rule_value[[2L]], "/b")
+    }
+    body <- paste0(group, "Disallow: /|Allow /a:/b")
+    expect_identical(mr_letter(mr_rows(body, "/b", "bing", token)),
+                     if (token == "FooBot") "D" else "A")
+  }
+  mr_check(c("Disallow /a:/b", "/b", ".D.."),
+           c("Disallow\t/a:/b", "/b", ".A.."), star = TRUE)
 })
 
 test_that("Bing: which names and groups are a crawler's own", {

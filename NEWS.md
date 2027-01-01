@@ -30,6 +30,8 @@
 
 * The v1 `bing` matcher reads misspelled keys such as `Dissallow`, rules without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
 
+* Like `google`, the v1 `bing` and `yandex` matchers end a line at a lone carriage return. Such files can now block a URL that 0.3.1 allowed.
+
 * The v1 `yandex` ruleset allows everything when a fetched file is over 512,000 bytes; the limit was 500,000.
 
 * The v1 `bing` matcher reads a file's first 512,000 bytes, up to the last complete line. Bing documents no limit; Bingbot was seen to stop between 500,100 and 512,000 (#238).
@@ -120,7 +122,15 @@
 
 * The `chatgpt` and `claude` readers read `%24` and `%2A` as Google does. In a first live test both fetchers turned them into `$` and `*`, so they can decide otherwise (#246).
 
-* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
+* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.6.0. Both take any crawler name.
+
+* For Bingbot and AdIdxBot, `Allow: /d/index.html` and `Allow: /d/index.htm` also open `/d/`.
+
+* Bingbot reads `AllowAITraining` as `Allow` in that spelling alone.
+
+* For Bingbot, a bare `User-agent:` directly after a rule with a value ends a group named only by `*`.
+
+* Bingbot and AdIdxBot read `Disallow /a:/b` as `Disallow: /b`. The same goes for `Allow`.
 
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 
@@ -176,7 +186,9 @@
 
 * `rule_regular_expression` warns when crawlers read part of an Allow or Disallow literally, such as `[0-9]` in `/[0-9]+/` (#282).
 
-* `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
+* `allow_index_opens_folder` names Bing only for the Allow that opens the folder and only for folders without a percent sign (#207).
+
+* When a bare `User-agent:` follows a `*` group, the validator suggests checking Bingbot's reading before editing the file.
 
 * `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
 

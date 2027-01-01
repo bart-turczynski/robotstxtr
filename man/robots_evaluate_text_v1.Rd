@@ -218,6 +218,15 @@ Code that must also run on a robotstxtr without the mode can test
 readers take it.
 }
 
+\section{Index pages on Google and Bing}{
+
+Google's matcher and the Bing matcher for Bingbot and AdIdxBot also
+try an \code{Allow} whose last segment starts with \code{index.htm} as the folder
+ending in \code{$}. For \verb{/d/}, \verb{Allow: /d/index.html} competes as \verb{Allow: /d/$}
+(four bytes). If it wins, \code{matched_line} and \code{matched_rule_value} name the
+original rule. The value alone need not match the URL as a pattern.
+}
+
 \section{Limits of the Bing matcher}{
 
 The \code{bing} backend gives no answer over the limits below, where the other
@@ -234,7 +243,9 @@ and one of these as its \code{reason}:
 \item \code{record_limit_exceeded}: the file has more than 65,536 lines that Bing's
 parser reads as a directive;
 \item \code{rule_limit_exceeded}: the file has more than 16,384 \code{Allow} and
-\code{Disallow} lines;
+\code{Disallow} lines. Lines read as rules for either Bing crawler count
+toward this limit for every token, including \verb{AllowAITraining: /t/}
+and \verb{Disallow /a:/b};
 \item \code{request_target_limit_exceeded}: the URL's path and query have more than
 65,536 bytes. Only that URL's row is affected; the other three take every
 URL of the file.

@@ -48,7 +48,7 @@ cloudflare_setting <- paste(
 # sentences on it (cloudflare_effect()), or NULL.
 cloudflare_group_message <- function(token, at, crawler, shown, n, splits,
                                      bing_apart, claude_user, tie, marked,
-                                     effect) {
+                                     effect, bare = FALSE) {
   text <- "text marked as Cloudflare's"
   merging <- c("Google", names(splits)[!splits])
   paste(c(
@@ -75,7 +75,8 @@ cloudflare_group_message <- function(token, at, crawler, shown, n, splits,
     if (!is.null(bing_apart)) {
       sprintf("On Bing, %s does not follow every one of them.", bing_apart)
     },
-    if (nzchar(tie)) tie else effect
+    if (nzchar(tie)) tie else effect,
+    if (isTRUE(bare)) bing_bare_note
   ), collapse = " ")
 }
 
@@ -88,7 +89,8 @@ cloudflare_effect <- function(doc) {
   agents <- doc$groups$agents
   by_group <- split(seq_len(nrow(rules)), rules$group)
   plain <- doc$folding$one_row && !doc$body_truncated && !doc$has_bom &&
-    !doc$groups$bing_unavailable && !any(agents$hidden | agents$cut) &&
+    !doc$groups$bing_unavailable && !doc$groups$bing_bare &&
+    !any(agents$hidden | agents$cut) &&
     !any(doc$nul_counts > 0L) && !any(lengths(doc$raw_lines) > 1024L) &&
     all(grepl("^([*]|[A-Za-z_-]+)$", agents$value, useBytes = TRUE)) &&
     all(same_rules_line_kind(doc$raw_lines[agents$line]) == "agent") &&
@@ -260,7 +262,8 @@ cloudflare_row <- function(doc) {
     },
     if (!is.null(folded)) {
       "Use `per_line = TRUE` for individual notes."
-    }
+    },
+    if (isTRUE(doc$groups$bing_bare)) bing_bare_note
   )
   data.frame(line = block[["first"]], directive = NA_character_,
              message = paste(message, collapse = " "))

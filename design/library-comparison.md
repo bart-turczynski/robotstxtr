@@ -517,22 +517,20 @@ up to and including that `/`, plus `$`, on the same line. So:
 - robotstxtr reports the original Allow, its line and its pattern as written
   (`matched_rule_value` `/d/index.htmXYZ`, never `/d/$`), on every Google
   entry point; so does the reference's `matching_line()`.
-- The local Bing (robotstxtbing 0.5.0) and Yandex (robotstxtyandex 0.6.0)
-  backends have no such rule: they disallow every fallback case on the
-  `Disallow` line. These are local-backend predictions, not vendor
-  observations. Both testers were asked `/` under `Disallow: /` and
-  `Allow: /index.html`. Yandex's prohibits it, as our backend does
-  (2026-07-12, 2026-12-27 and 2026-12-30), and so it does with `/index.htm`
-  (the last two dates). Bing's allows it on two dates (2026-12-17 and 2026-12-19).
-  In every form asked since (to 2026-12-31) it has the rule above, which our
-  backend does not have yet (#81). The cases, asked or not, are in
-  [tester-shape-coverage.md](tester-shape-coverage.md).
+- The Bing backend (robotstxtbing 0.6.0) applies the same folder rule to
+  Bingbot and AdIdxBot, including priority and the original Allow's value.
+  Its generic tokens and the Yandex backend have no such rule. With
+  `Disallow: /` and `Allow: /index.html`, Bing's tester allows `/`
+  (2026-12-17 and 2026-12-19). Yandex's prohibits it (2026-07-12, 2026-12-27
+  and 2026-12-30). [Tester coverage](tester-shape-coverage.md) separates
+  the forms asked from inferences.
 
 Fixtures and the reference's recorded answers: the `index` family of
 `dev/google-fidelity/fixtures/cases.R`. The suite holds the rule for Google and
 RFC 9309: `index-html-fallback` and the `index-fallback-*` cases in
 `tests/spec/compliance.jsonl`. Most of those cases hold Yandex's answer too, and
-`test-matcher-rules.R` holds the one its tester gave. No test holds Bing's (#81).
+`test-matcher-rules.R` holds the one its tester gave. It also checks both Bing profiles, the
+reported Allow and its rank against a competing Disallow.
 
 ### 23. Lines `go`'s tokenizer reads differently
 

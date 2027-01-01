@@ -140,8 +140,9 @@ user_agent_entry_tokens <- function(first, later) {
 # `token`, what Google's matcher reads from each. The advice is left out where
 # the file, of `size` bytes (Inf for a body cut at max_bytes), could pass a
 # reader's size limit with a line for each name, of all these lines together;
-# every word counts as a name.
-user_agent_list_messages <- function(values, token, size) {
+# every word counts as a name. In a file with a line that can end a group for
+# Bingbot (`bare`), bing_bare_note takes its place.
+user_agent_list_messages <- function(values, token, size, bare = FALSE) {
   words <- unlist(strsplit(values, "[ \t,;|/]+", useBytes = TRUE))
   fits <- lines_fit_size_limits(size, paste("User-agent:", words))
   lacks <- "This report can lack rows that go by the names on this line"
@@ -149,7 +150,9 @@ user_agent_list_messages <- function(values, token, size) {
     "One User-agent line holds one crawler's name, and this one lists several ",
     "names. Google's matcher reads ",
     ifelse(nzchar(token), sprintf("only `%s`", token), "no name"), " from it. ",
-    if (fits) {
+    if (isTRUE(bare)) {
+      paste0(lacks, ". ", bing_bare_note)
+    } else if (fits) {
       paste0("To name each crawler, write a User-agent line for each in place ",
              "of this one; that can change which rules a crawler gets. ",
              lacks, ", so validate the file again after the change.")

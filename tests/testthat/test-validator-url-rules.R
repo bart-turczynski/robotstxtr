@@ -242,7 +242,7 @@ test_that("a path written without its first slash is suggested as a guess", {
     vu_check(sprintf("User-agent: *\n%s: %s\n", type, value),
              "rule_missing_leading_slash", 2L)$message
   }
-  paths <- c("private/", "d/index.html", "review/*", "wp-login.php", "a/b?c=d",
+  paths <- c("private/", "review/*", "wp-login.php", "a/b?c=d",
              "index.php?id=", "old/page.html$", "queens.example.html",
              "_index.php", "index.php/news", "2026/12", "docs/1.2/intro.html",
              "api/2.0/users", "docs/1.2.html", "bottles/2")
@@ -253,6 +253,8 @@ test_that("a path written without its first slash is suggested as a guess", {
       ), fixed = TRUE)
     }
   }
+  expect_match(said("d/index.html"), "write that", fixed = TRUE)
+  expect_no_match(said("d/index.html", "Allow"), "write that", fixed = TRUE)
   # With the slash the rule applies, for every reader.
   for (value in c("private/", "d/index.html", "wp-login.php")) {
     for (reader in c("google", "bing", "yandex", "rfc9309")) {
