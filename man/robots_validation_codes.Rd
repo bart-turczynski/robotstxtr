@@ -2015,9 +2015,9 @@ merging with that crawler's name, and one its Yandex matcher ranks
 with \code{YandexAdditionalBot} (\code{YandexAdditionalBot/1}) with that, so a pair
 only Google's cut merge forms gets no row; \code{rule_slash_split} is
 reported only where the whole-value merge and Google's merge give the
-same decisions and deciding lines. A body cut at \code{max_bytes} gets
-\code{rule_slash_pair}, which a later line cannot undo, but not
-\code{rule_slash_split}, which a later Allow could change. Both checks read
+same decisions and, for an Allow, deciding lines. A body cut at
+\code{max_bytes} gets \code{rule_slash_pair}, which a later line cannot undo, but
+not \code{rule_slash_split}, which a later Allow could change. Both checks read
 their candidates in line order within a fixed amount of work, linear in
 the file's rules and candidates; when a check stops before the last one,
 one \code{rule_check_stopped} row says how many it found, checked and

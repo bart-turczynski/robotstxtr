@@ -1,0 +1,4 @@
+User-agent: *
+User-agent: other
+Allow: /%c3%a9/
+Disallow: /x/
