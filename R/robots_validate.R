@@ -12990,9 +12990,9 @@ slash_open_rows <- function(groups, at, cap = 5L,
 # (agent_rebuilt_queries_v1(), #251).
 claude_valueless_note <- function() {
   paste0(" Claude-User leaves out each parameter without a value before it ",
-         "checks a URL (observed 2026-12-31 and 2027-01-01). So it checks a URL ",
-         "whose query is only '?flag' as the URL without a query, and no rule ",
-         "tells the two apart for it.")
+         "checks a URL (observed 2026-12-31 and 2027-01-01). So it checks a ",
+         "URL whose query is only '?flag' as the URL without a query, and no ",
+         "rule tells the two apart for it.")
 }
 
 # The set of crawler classes (whole-value merge) of each of `group`, as a
