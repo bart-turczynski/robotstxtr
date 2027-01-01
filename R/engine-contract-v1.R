@@ -2587,76 +2587,68 @@ engine_policy_table_v1 <- function() {
 
 #' Inspect the versioned engine-aware robots contract
 #'
-#' Returns the stable identifiers, value sets, backend capability states,
-#' the matcher token/semantics capability boundary (`matcher_capability`,
-#' which for a `recorded_profiles` backend (`bing`, `yandex`; since schema
-#' revision `2026-12-07.1`, `bounded_profiles` before it) also publishes the
-#' recorded matcher-profile selectors in `supported_profiles`, every other
-#' in-grammar token getting the core's generic token mode as project
-#' behavior, and for `google` the
-#' crawler tokens whose group selection the `google` ruleset takes from
-#' Google's crawler documentation in `crawler_tokens`; for `google` and
-#' `rfc9309` since schema revision `2026-11-22.1`, and for every backend
-#' since `2026-11-28.3`, the token grammar the v1 facades screen in
-#' `product_token_grammar`, always `"rfc9309_identifier"`: one or more
-#' ASCII letters, `_` or `-`; and for `rfc9309` alone, since schema revision
-#' `2026-12-04.1`, `variant_points`, the register of the points where RFC 9309
-#' permits more than one reading, which `rfc9309_basis` is computed over),
-#' the separately inspectable vendored-matcher identity fields
-#' (`matcher_identity`, e.g. library/payload/profile/corpus/evidence/
-#' profile-source for the Yandex backend), status-policy table, and supported
-#' sibling-package ranges for the v1 engine-aware contract. It performs no fetch
-#' or matching. Since schema revision `2026-12-23.1`, `redirect_limits` lists
-#' how many redirects the engine of each ruleset, and each AI reader, is read to
-#' follow (`redirects_followed`, `NA` for no maximum) with its `provenance`
-#' and `source`. The value sets include `safety_levels` and, since schema
-#' revision `2026-11-21.2`, `url_normalizations`, the values
-#' [robots_evaluate_text_v1()] and [robots_evaluate_url_v1()] accept for
-#' `url_normalization`, default first, and since schema revision
-#' `2026-12-03.1` `url_steps`, the experimental step catalog those facades
-#' accept for `url_steps`, in the order the steps run. Since schema revision
-#' `2026-11-28.3`,
-#' `readers` (which replaces the `agent_presets` of `2026-11-28.1`)
-#' publishes the values those facades accept for `reader`
-#' (`design/reader-token-model.md` in the source repository,
-#' <https://gitlab.com/bart-turczynski/robotstxtr>):
-#' `readers`, one row per reader with its ruleset, backend, default and
-#' measured token, whether it takes `catch_all = TRUE`, URL steps, body
-#' limit and its source (`"google"`, `"bing"`,
-#' `"yandex"`, `"rfc9309"` or `"claude"`; the `"claude"` row's 500,000 bytes
-#' is a refusal limit over which the whole host is disallowed, and the
-#' `"chatgpt"` and `"gemini"` rows
-#' keep Google's 512,000-byte window; `"gemini"`'s `url_steps` is `""`, the
-#' URL as given) and the API surface its probes ran on;
-#' `group_selection`, one row per reader and recorded token, then one per
-#' reader for its unrecorded tokens, with the token whose group is used
-#' (`matcher_token`: `OAI-SearchBot` for ChatGPT-User, `Google-Extended`
-#' for GoogleAgent-URLContext), the parent token,
-#' the mode, its provenance and source, and the date of the record behind
-#' it (`measured`);
-#' `behaviors`, one row per `"chatgpt"`, `"claude"` or `"gemini"` behavior
-#' with whether
-#' the reader models it, its `evidence_tier` (for the measured token), the
-#' agent-view-research record it rests on (`source`; `"none"` where no
-#' record measures it) and the dates that record gives for live
-#' observations of that behavior (`measured`: every observed or inferred
-#' row has one; an unmeasured row has one only when it was seen in part,
-#' and is `NA` where the record dates no observation of it);
-#' `evidence_tiers`, the tier set: `observed` (seen in edge logs or across
-#' a probe matrix), `inferred` (deduced from verdicts) and `unmeasured`
-#' (not modeled, never guessed); and
-#' `group_selection_provenances`, the values of the results'
-#' `group_selection_provenance`: `documented`, `tester_observed`,
-#' `observed`, `assumed`, `application_choice`, `project_behavior` and,
-#' since schema revision `2026-11-29.1`, `inferred` (a measured token's row
-#' whose deciding case no probe covered; not the `evidence_tiers` value of
-#' that name, which labels a behavior deduced from verdicts). The
-#' `group_selection` table keeps
-#' each measured token's recorded tier: a result row's own tier follows the
-#' case that decided it.
+#' Lists the identifiers, the allowed values, what each matcher can do and what
+#' each ruleset does with a server's answer, for [robots_evaluate_text_v1()] and
+#' [robots_evaluate_url_v1()]. It fetches and matches nothing.
 #'
-#' @return A named list of contract metadata with class
-#'   `robots_engine_contract_v1`.
+#' @return A named list of class `robots_engine_contract_v1`:
+#' * `contract_id`, `schema_revision`: the contract and its revision, a date with
+#'   a number. A program that keeps results can store it with them: results of
+#'   another revision can have other columns, values or answers.
+#' * `policy_revisions`, `matcher_revisions`, `matcher_availability`: the
+#'   version of each ruleset and matcher, and whether this installation has it.
+#' * `matcher_capability`: for each matcher, which crawler names it takes
+#'   (`token_policy`, `note`) and the rule a name must follow
+#'   (`product_token_grammar`, always `"rfc9309_identifier"`: one or more ASCII
+#'   letters, `_` or `-`). Besides these:
+#'     * `supported_profiles`, for Yandex and Bing: the crawlers whose choice of
+#'       a group was observed. Any other name gets a generic rule.
+#'     * `crawler_tokens`, for Google: the crawlers whose choice of a group the
+#'       `google` ruleset takes from Google's documentation.
+#'     * `variant_points`, for RFC 9309: each point that the RFC leaves open or
+#'       only recommends (`id`, `clause`, `keyword`), the `readings` that differ
+#'       there, those of them that follow every SHOULD (`readings_in_r`), and
+#'       the one that the matcher takes (`p`).
+#' * `matcher_identity`: the library, source commit, profiles and test data
+#'   behind the Yandex and Bing matchers.
+#' * `robots_policy_rulesets`, `matcher_backends`, `safety_levels`,
+#'   `url_normalizations`, `url_steps`: the values that the arguments take. The
+#'   default of `url_normalization` comes first, and `url_steps` (experimental)
+#'   are in the order in which they run.
+#' * `readers`: what each value of `reader` stands for:
+#'     * `readers`: one row per reader, with its ruleset, matcher, default and
+#'       measured crawler name, URL steps, size limit and whose limit that is,
+#'       the service that was tested (`surface`), and whether it takes
+#'       `catch_all = TRUE`. Over the limit of `"claude"`, 500,000 bytes, every
+#'       URL of the host is disallowed; for the others the file is read up to
+#'       theirs or, under the `yandex` ruleset, a fetched one is ignored.
+#'     * `group_selection`: for each reader and crawler name, and for all other
+#'       names together, whose group is used (`matcher_token`, such as
+#'       `OAI-SearchBot` for ChatGPT-User), the parent name, how the group is
+#'       chosen, on what evidence, from which source and when that was seen.
+#'     * `behaviors`: for `"chatgpt"`, `"claude"` and `"gemini"`, what the real
+#'       fetcher was seen to do, whether the reader does it too (`modeled`), how
+#'       well it is known (`evidence_tier`), the `source`, the dates
+#'       (`measured`) and a `note`. A source that starts with
+#'       `agent-view-research:` is a file in our own notes on the tests, which
+#'       are not public.
+#'     * `evidence_tiers`: `observed` (seen in server logs or in many tests),
+#'       `inferred` (deduced from which pages were fetched) and `unmeasured`
+#'       (not modeled, never guessed).
+#'     * `group_selection_provenances`: the values that
+#'       `group_selection_provenance` takes in results. `inferred` means there
+#'       that no test covered the case that decided the row.
+#' * `policy_table`: what each ruleset does with each kind of answer from a
+#'   server, one row per `category` and `ruleset`, with what that rests on
+#'   (`policy_provenance`) and where it is written down (`policy_source`).
+#' * `redirect_limits`: how many redirects the engine of each ruleset, and each
+#'   AI reader, is taken to follow (`redirects_followed`, `NA` for no maximum), with its
+#'   `provenance` and `source`.
+#' * `sibling_versions`: the versions of related packages that this contract
+#'   works with.
+#'
+#' Sources that start with `design/` are files in the source repository,
+#' <https://gitlab.com/bart-turczynski/robotstxtr>.
 #' @examples
 #' # A plain offline accessor: it opens no socket and matches nothing.
 #' contract <- robots_engine_contract_v1()
@@ -2734,22 +2726,15 @@ robots_engine_contract_v1 <- function() {
   )
 }
 
-#' Inspect the engine-aware/v2 robots contract (Bing activation)
+#' Inspect the engine-aware robots contract, version 2
 #'
-#' Returns the v2 facade metadata introduced by the atomic Bing matcher
-#' activation. It has the same shape as [robots_engine_contract_v1()] but
-#' publishes the v2 contract id (`robotstxtr.engine-aware/v2`), the v2
-#' schema revision, the full eight-member v2 matcher-status set
-#' (`matcher_status_set`), and the separately inspectable vendored-matcher
-#' identity fields for both the Yandex and Bing backends
-#' (`matcher_identity$bing`, with library/payload/contract/parser/profile/
-#' manifest components). It reads the same shared matcher registry as the v1
-#' accessor, so the Bing backend reports `available` here and there alike. The
-#' v1 accessor keeps its own `contract_id`; both report the same
-#' `schema_revision`. It does no fetch or matching.
+#' Has everything in [robots_engine_contract_v1()], at the same
+#' `schema_revision`, under a `contract_id` of its own, and adds
+#' `matcher_status_set`. It fetches and matches nothing.
 #'
-#' @return A named list of contract metadata with class
-#'   `robots_engine_contract_v2`.
+#' @return A named list of class `robots_engine_contract_v2`, with the parts
+#'   that [robots_engine_contract_v1()] describes and `matcher_status_set`, the
+#'   eight values that `matcher_status` can take in results.
 #' @examples
 #' v2 <- robots_engine_contract_v2()
 #' v1 <- robots_engine_contract_v1()

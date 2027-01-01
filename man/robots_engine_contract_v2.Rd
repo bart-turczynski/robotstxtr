@@ -2,26 +2,19 @@
 % Please edit documentation in R/engine-contract-v1.R
 \name{robots_engine_contract_v2}
 \alias{robots_engine_contract_v2}
-\title{Inspect the engine-aware/v2 robots contract (Bing activation)}
+\title{Inspect the engine-aware robots contract, version 2}
 \usage{
 robots_engine_contract_v2()
 }
 \value{
-A named list of contract metadata with class
-\code{robots_engine_contract_v2}.
+A named list of class \code{robots_engine_contract_v2}, with the parts
+that \code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}} describes and \code{matcher_status_set}, the
+eight values that \code{matcher_status} can take in results.
 }
 \description{
-Returns the v2 facade metadata introduced by the atomic Bing matcher
-activation. It has the same shape as \code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}} but
-publishes the v2 contract id (\code{robotstxtr.engine-aware/v2}), the v2
-schema revision, the full eight-member v2 matcher-status set
-(\code{matcher_status_set}), and the separately inspectable vendored-matcher
-identity fields for both the Yandex and Bing backends
-(\code{matcher_identity$bing}, with library/payload/contract/parser/profile/
-manifest components). It reads the same shared matcher registry as the v1
-accessor, so the Bing backend reports \code{available} here and there alike. The
-v1 accessor keeps its own \code{contract_id}; both report the same
-\code{schema_revision}. It does no fetch or matching.
+Has everything in \code{\link[=robots_engine_contract_v1]{robots_engine_contract_v1()}}, at the same
+\code{schema_revision}, under a \code{contract_id} of its own, and adds
+\code{matcher_status_set}. It fetches and matches nothing.
 }
 \examples{
 v2 <- robots_engine_contract_v2()
