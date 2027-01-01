@@ -903,9 +903,12 @@ NULL
 #'     open \code{/robots.txt/}. Google's matcher must let the training
 #'     crawler fetch the home page and two sample paths at different depths
 #'     both in the original file and without path-specific Allows.
-#'     No finding if the training crawler's name has a suffix or its
-#'     User-agent line exceeds 16,663 bytes. For Anthropic there is also no
-#'     finding if the body is not valid UTF-8, if a group naming
+#'     No finding if a User-agent line that names one of the two crawlers, or
+#'     \code{OAI-SearchBot}, holds more than the name, as in
+#'     \code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler reads
+#'     such a line is unknown. Where \code{Claude-User} follows
+#'     \code{User-agent: *}, that line counts too. For Anthropic there is also
+#'     no finding if the body is not valid UTF-8, if a group naming
 #'     \code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
 #'     or if a Crawl-delay separates the User-agent line ClaudeBot follows
 #'     from a later name in the same group. One row per
@@ -2136,9 +2139,9 @@ NULL
 #' with `YandexAdditionalBot` (`YandexAdditionalBot/1`) with that, so a pair
 #' only Google's cut merge forms gets no row; `rule_slash_split` is
 #' reported only where the whole-value merge and Google's merge give the
-#' same decisions and deciding lines. A body cut at `max_bytes` gets
-#' `rule_slash_pair`, which a later line cannot undo, but not
-#' `rule_slash_split`, which a later Allow could change. Both checks read
+#' same decisions and, for an Allow, deciding lines. A body cut at
+#' `max_bytes` gets `rule_slash_pair`, which a later line cannot undo, but
+#' not `rule_slash_split`, which a later Allow could change. Both checks read
 #' their candidates in line order within a fixed amount of work, linear in
 #' the file's rules and candidates; when a check stops before the last one,
 #' one `rule_check_stopped` row says how many it found, checked and
@@ -12291,10 +12294,10 @@ slash_crawler_note <- function(agents, group,
 # decisions, which are Google's matcher's (witness_pair_readings(), with
 # `P` the short path and `P/` the long one the candidate decides). A row is
 # reported only where every class the group names, merged on the whole
-# User-agent value and on Google's token, gives the same decisions and the
-# same deciding lines; the two merges coincide when no value is cut, and
-# then one reading is made. A cut body is not checked: a later Allow could
-# change a decision. The readings share `budget` (slash_budget()): each
+# User-agent value and on Google's token, gives the same decisions and, for an
+# Allow, the same deciding lines; the two merges coincide when no value is
+# cut, and then one reading is made. A cut body is not checked: a later Allow
+# could change a decision. The readings share `budget` (slash_budget()): each
 # reads candidates in line order while its (candidate, class) rows and
 # witness body lines fit what is left, and a candidate past it gets no row.
 # Returns slash_rows() with a `directive` column; when the budget cut
@@ -12333,7 +12336,9 @@ slash_split_literal <- function(groups, written, budget, claude_user, own,
   value <- rules$value[at]
   read <- witness_pair_readings(groups, at, slash_partner(value), value,
                                 "long", written, budget)
-  found <- which(!is.na(read$line))
+  # Crawlers that share a Disallow can have `P` allowed by other rules, or by
+  # none: the row names no line for that. One for an Allow does (#284).
+  found <- which(ifelse(rules$type[at] == "allow", !is.na(read$line), read$ok))
   # The rows have words of their own for Claude-User (slash_claude_user()).
   held <- own_step(own, groups, at, found, read$checked, {
     slash_split_claims(rules, at[found], read$line[found])
@@ -14983,9 +14988,10 @@ render_resource_diagnostics <- function(groups, written = NULL,
 }
 
 # Google reads a raw letter and its escapes alike. In a group naming only
-# Yandex crawlers, put the escaped line first: Yandex can confirm only that
-# spelling. Both lines have the same witness and removal reading. In a
-# mixed group another crawler can have a row of its own for the raw line.
+# Yandex's and Bing's crawlers, put the escaped line first: their matchers can
+# confirm only that spelling (#284). Both lines have the same witness and
+# removal reading. In a mixed group another crawler can have a row of its own
+# for the raw line.
 # Move the result only within the checked part, without another reading.
 render_resource_spelling <- function(groups, at, pair, checked, written, own) {
   rules <- groups$rules
@@ -14995,8 +15001,9 @@ render_resource_spelling <- function(groups, at, pair, checked, written, own) {
     return(pair)
   }
   agents <- groups$agents
-  yandex <- !agents$global & crawler_reader(agents$key) == "yandex"
-  eligible <- setdiff(agents$group[yandex], agents$group[!yandex])
+  native <- !agents$global &
+    crawler_reader(agents$key) %in% c("yandex", "bing")
+  eligible <- setdiff(agents$group[native], agents$group[!native])
   non_ascii <- grepl("[^\x01-\x7f]", written[at], useBytes = TRUE)
   raw <- hit[rules$group[at[hit]] %in% eligible & non_ascii[hit]]
   if (length(raw) == 0L) {

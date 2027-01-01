@@ -369,6 +369,44 @@ test_that("the line limit cannot turn a version into a training name", {
                            paste0(pad, name, "/1.0"), "Allow: /"), character())
 })
 
+test_that("no row where extra text stands beside the answer crawler's name", {
+  # Google's matcher gives the group to the name in front (#288). The row that
+  # says so adds that the crawler's own reading is unknown.
+  url <- "https://example.test/a"
+  for (name in c("Claude-User", "OAI-SearchBot")) {
+    app <- if (name == "Claude-User") "Claude" else "ChatGPT"
+    expect_identical(ac_apps(paste("User-agent:", name), "Disallow: /"), app)
+    for (more in c("/1.0", " (x)", "*", " GPTBot", ", GPTBot", "/")) {
+      lines <- c(paste0("User-agent: ", name, more), "Disallow: /")
+      google <- robots_evaluate_text_v1(bc_body(lines), url, name, "google",
+                                        "google")$results
+      expect_identical(google$matched_line, 2L, info = lines[[1L]])
+      expect_identical(ac_apps(lines), character(), info = lines[[1L]])
+      expect_identical(nrow(bc_rows(lines, code = "user_agent_cut")), 1L,
+                       info = lines[[1L]])
+      # Beside a line that holds the name alone, too.
+      expect_identical(ac_apps(lines, "", paste("User-agent:", name),
+                               "Disallow: /"), character(), info = lines[[1L]])
+    }
+    # The other company keeps its row, also on the same rule.
+    other <- setdiff(c("Claude-User", "OAI-SearchBot"), name)
+    expect_identical(
+      ac_apps(paste0("User-agent: ", name, "/1.0"), paste("User-agent:", other),
+              "Disallow: /"),
+      setdiff(c("Claude", "ChatGPT"), app)
+    )
+    pad <- strrep(" ", google_body_line_bytes)
+    expect_identical(ac_apps(paste0("User-agent: ", name, pad, "/1.0"),
+                             "Disallow: /"), character())
+  }
+  # Google's matcher reads `* x` as `*`, and the package's others don't.
+  train <- c("User-agent: ClaudeBot", "Allow: /")
+  expect_identical(ac_apps("User-agent: * x", "Disallow: /", train),
+                   character())
+  expect_identical(ac_apps("User-agent: Claude-User", "Disallow: /",
+                           "User-agent: * x", "Disallow: /", train), "Claude")
+})
+
 test_that("a ClaudeBot Allow across a Crawl-delay is uncertain", {
   lines <- c("User-agent: Claude-User", "Disallow: /", "User-agent: ClaudeBot",
              "Disallow: /")

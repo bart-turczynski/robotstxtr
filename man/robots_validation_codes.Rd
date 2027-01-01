@@ -782,9 +782,12 @@ also prevents a finding because Claude drops a final slash and can
 open \code{/robots.txt/}. Google's matcher must let the training
 crawler fetch the home page and two sample paths at different depths
 both in the original file and without path-specific Allows.
-No finding if the training crawler's name has a suffix or its
-User-agent line exceeds 16,663 bytes. For Anthropic there is also no
-finding if the body is not valid UTF-8, if a group naming
+No finding if a User-agent line that names one of the two crawlers, or
+\code{OAI-SearchBot}, holds more than the name, as in
+\code{OAI-SearchBot/1.0}, or exceeds 16,663 bytes. How the crawler reads
+such a line is unknown. Where \code{Claude-User} follows
+\code{User-agent: *}, that line counts too. For Anthropic there is also
+no finding if the body is not valid UTF-8, if a group naming
 \code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
 or if a Crawl-delay separates the User-agent line ClaudeBot follows
 from a later name in the same group. One row per
@@ -2017,9 +2020,9 @@ merging with that crawler's name, and one its Yandex matcher ranks
 with \code{YandexAdditionalBot} (\code{YandexAdditionalBot/1}) with that, so a pair
 only Google's cut merge forms gets no row; \code{rule_slash_split} is
 reported only where the whole-value merge and Google's merge give the
-same decisions and deciding lines. A body cut at \code{max_bytes} gets
-\code{rule_slash_pair}, which a later line cannot undo, but not
-\code{rule_slash_split}, which a later Allow could change. Both checks read
+same decisions and, for an Allow, deciding lines. A body cut at
+\code{max_bytes} gets \code{rule_slash_pair}, which a later line cannot undo, but
+not \code{rule_slash_split}, which a later Allow could change. Both checks read
 their candidates in line order within a fixed amount of work, linear in
 the file's rules and candidates; when a check stops before the last one,
 one \code{rule_check_stopped} row says how many it found, checked and
