@@ -45,6 +45,10 @@ conservative policy, through the `ssrfr` guard against server-side
 request forgery, construct fetch origins with `rurl`, and return richly
 typed, vectorized decisions with per-rule match metadata.
 
+robotstxtr is an independent project. It is not affiliated with,
+endorsed by or sponsored by Google, Microsoft, Yandex, OpenAI, Anthropic
+or any other company whose crawlers or software it names.
+
 ## Installation
 
 Install the released version from CRAN:
