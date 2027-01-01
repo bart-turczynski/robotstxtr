@@ -517,13 +517,15 @@ up to and including that `/`, plus `$`, on the same line. So:
 - robotstxtr reports the original Allow, its line and its pattern as written
   (`matched_rule_value` `/d/index.htmXYZ`, never `/d/$`), on every Google
   entry point; so does the reference's `matching_line()`.
-- The local Bing (robotstxtbing 0.4.0) and Yandex (robotstxtyandex 0.6.0)
+- The local Bing (robotstxtbing 0.5.0) and Yandex (robotstxtyandex 0.6.0)
   backends have no such rule: they disallow every fallback case on the
   `Disallow` line. These are local-backend predictions, not vendor
-  observations. The testers were asked one case, `/` under `Disallow: /` and
+  observations. Both testers were asked `/` under `Disallow: /` and
   `Allow: /index.html`. Yandex's prohibits it, as our backend does
-  (2026-07-12). Bing's allows it on two dates (2026-12-17 and 2026-12-19),
-  which our backend does not (#81). The other cases, asked or not, are in
+  (2026-07-12, 2026-12-27 and 2026-12-30), and so it does with `/index.htm`
+  (the last two dates). Bing's allows it on two dates (2026-12-17 and 2026-12-19).
+  In every form asked since (to 2026-12-31) it has the rule above, which our
+  backend does not have yet (#81). The cases, asked or not, are in
   [tester-shape-coverage.md](tester-shape-coverage.md).
 
 Fixtures and the reference's recorded answers: the `index` family of
