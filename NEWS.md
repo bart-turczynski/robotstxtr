@@ -10,7 +10,7 @@
 
 * `httr2::with_mocked_responses()` no longer reaches the package, which asks the real network instead. Test against a local web server and open its address with `fetch_allow_ranges`.
 
-* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` refuse a product token with anything but letters, `_` and `-`, so also `"*"`, `"360Spider"` and `"Googlebot/2.1"`: `NA`, `input_invalid` (RFC 9309 §2.2.1).
+* `robots_evaluate_text_v1()` and `robots_evaluate_url_v1()` refuse a product token with anything but letters, `_` and `-`, so also `"*"`, `"360Spider"` and `"Googlebot/2.1"`: `NA`, `input_invalid`, where 0.3.1 could give a decision (RFC 9309 §2.2.1).
 
 * The v1 functions remove `/./` and `/../` and a user name from a URL before matching, so answers can change. `url_normalization = "none"` keeps the URL as given (RFC 3986 §5.2.4).
 
@@ -120,7 +120,7 @@
 
 * `as_legacy_robots_decisions_v1()` also takes a result that robotstxtr 0.3.1 saved (#146).
 
-* `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name and an error for any other; `token_policy` is `recorded_profiles` for `bing` and `yandex`.
+* `robots_resolve_matcher_profile_v1()` returns a row for every valid crawler name. Any other, such as `"*"`, is an error for `bing` and `yandex` only. `token_policy` is `recorded_profiles` for `bing` and `yandex`.
 
 * The contract's schema revision is `2026-12-31.3`; it was `2026-08-25.1`.
 
