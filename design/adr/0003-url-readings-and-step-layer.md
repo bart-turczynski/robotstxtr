@@ -562,12 +562,15 @@ seen to (same page).
   what Claude-User's wrote.
 - **Schema revision** `2027-01-01.2`.
 
-Amendment (2027-01-01, #273): the catalog gains `decode_query_unreserved`, after
-`decode_path_unreserved`, and `gemini` its first default steps:
-`uppercase_escapes`, `decode_path_unreserved` and this one
+Amendment (2027-01-02, #273): the catalog gains `decode_path_dot`, before
+`decode_path_unreserved`, and `decode_query_unreserved`, after it, and `gemini`
+its first default steps: `uppercase_escapes` and these three
 ([reserved-escapes.md](../reserved-escapes.md#what-gemini-does)).
 
-- **A step of its own.** `decode_path_unreserved` leaves a query alone, which
-  the other two agents write anew by rules of their own. To widen it would
-  change their lists.
+- **Steps of their own.** `decode_path_unreserved` leaves a query alone, which
+  the other two agents write anew by rules of their own, and a dot, which they
+  were not asked about. To widen it would change their lists.
+- **A dot segment stays an escape** (`/%2e%2e/`): Gemini was not asked about it,
+  so the reader takes no folder step and its note names it. The dot runs before the letters and
+  digits, as one of those can complete an escape (`%2%65`).
 - **Schema revision** `2027-01-01.3`.

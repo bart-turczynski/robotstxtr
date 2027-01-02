@@ -10,14 +10,15 @@ engine_contract_id_v1 <- function() {
   "robotstxtr.engine-aware/v1"
 }
 
-# 2027-01-01.3: the `gemini` reader writes an escaped letter, digit, `-`, `_` or
-# `~` in a URL as the plain character and the hex digits of every other escape
-# in upper case before it compares, as Gemini was seen to (#273,
+# 2027-01-01.3: the `gemini` reader writes an escaped letter, digit, `-`, `.`,
+# `_` or `~` in a URL as the plain character and the hex digits of every other
+# escape in upper case before it compares, as Gemini was seen to (#273,
 # design/reserved-escapes.md), so decisions move on a URL with such an escape.
-# One name is new in `url_steps`: `decode_query_unreserved`, which no other
-# reader has. `readers$behaviors` gains its row, `decode_path_unreserved` and
-# `dot_escapes` for `gemini`, whose `uppercase_escapes` is modeled now. No
-# column is new and no other reader changed.
+# Two names are new in `url_steps`, `decode_path_dot` and
+# `decode_query_unreserved`, which no other reader has. `readers$behaviors`
+# gains their rows and `decode_path_unreserved` for `gemini`, whose
+# `uppercase_escapes` is modeled now. No column is new and no other reader
+# changed.
 # And robotstxtbing 0.6.0 (profiles bingbot-2027-01-01.1 and
 # adidxbot-2027-01-01.1, #203): the bing matcher and profile revisions moved, no
 # policy revision did. Both facades publish the steps and the profile revision,
@@ -773,6 +774,7 @@ agent_preset_url_steps_v1 <- function(preset) {
     ),
     gemini = c(
       "uppercase_escapes",
+      "decode_path_dot",
       "decode_path_unreserved",
       "decode_query_unreserved"
     )
@@ -1527,10 +1529,13 @@ agent_preset_behaviors_build_v1 <- function() {
           ))
         )
       },
-      unmeasured(preset, "dot_escapes", "none", paste0(
-        "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded",
-        if (identical(preset, "gemini")) ", and none in a query is"
-      )),
+      # Gemini's has `decode_path_dot` instead.
+      if (!identical(preset, "gemini")) {
+        unmeasured(
+          preset, "dot_escapes", "none",
+          "a `%2E` that makes no dot segment (`/a%2Ehtml`) is not decoded"
+        )
+      },
       unmeasured(preset, "userinfo", "none", as_given("userinfo in the URL")),
       if (identical(preset, "gemini")) {
         unmeasured(preset, "status_policy", "none", paste(
@@ -1926,7 +1931,16 @@ agent_preset_behaviors_build_v1 <- function() {
       paste(
         "`%2c` was compared as `%2C`, in a path and in a query (refused by a",
         "rule with `%2C`), and requested so. Every other escape that is not",
-        "decoded, `%2e` and `%c3%a9` included: inferred"
+        "decoded, `%c3%a9` included: inferred"
+      )
+    ),
+    row(
+      "gemini", "decode_path_dot", TRUE, "observed", gemini_url,
+      "2027-01-02", paste(
+        "`/p/page%2ehtml` was requested as `/p/page.html` and refused by a",
+        "rule with the plain dot (asked twice), and `/ok/page%2ehtml`, which",
+        "no rule stops, was opened. For `%2E` inferred. A dot segment",
+        "(`/a/%2e%2e/b`) was not asked and keeps its escapes"
       )
     ),
     row(
@@ -1947,7 +1961,7 @@ agent_preset_behaviors_build_v1 <- function() {
       paste(
         "`?x=%31` was refused by a rule with `?x=1` (asked twice), and",
         "`?x=%32` was not, though both were requested as given. For a letter,",
-        "`-`, `_` and `~` inferred"
+        "`-`, `.`, `_` and `~` inferred"
       )
     ),
     unmeasured(
@@ -5238,42 +5252,44 @@ NULL
 #' from those cases (`readers$behaviors`, `group_binding`).
 #'
 #' Before it compares a URL with a rule, `"gemini"` writes an escaped letter,
-#' digit, `-`, `_` or `~` in the path or the query as the plain character, and
-#' the hex digits of every other escape in upper case. Nothing else changes: it
-#' decodes no other escape and leaves a query's parameters as they are. So
-#' `Disallow: /page` stops `/p%61ge`, and `Disallow: /a:b` doesn't stop
-#' `/a%3Ab`. Not measured:
+#' digit, `-`, `.`, `_` or `~` in the path or the query as the plain character,
+#' and the hex digits of every other escape in upper case. Nothing else changes:
+#' it decodes no other escape and leaves a query's parameters as they are. So
+#' `Disallow: /page.html` stops `/p%61ge.html` and `/page%2ehtml`, and
+#' `Disallow: /a:b` doesn't stop `/a%3Ab`. The dot was seen on one date only,
+#' 2 January 2027. Not measured:
 #'
 #' * The decoding of some characters. The check was seen for letters and `-` in
-#'   a path and for a digit in a query. For the others, such as `%31` in a path
-#'   or `%61` in a query, it is inferred.
-#' * The upper case of any escape but `%2c`, such as `%2e` or `%c3%a9`. It is
+#'   a path, for `%2e` in a path and for a digit in a query. For the others,
+#'   such as `%31` or `%2E` in a path or `%61` or `%2e` in a query, it is
 #'   inferred.
-#' * An escaped dot: `/a%2Ehtml` stays so, and `Disallow: /a.html` doesn't stop
-#'   it.
+#' * The upper case of any escape but `%2c`, such as `%3a` or `%c3%a9`. It is
+#'   inferred.
+#' * An escaped dot that makes a folder step, as in `/a/%2e%2e/b`. It stays an
+#'   escape, and the step is not taken.
 #' * A letter outside ASCII in the path: a raw one and an escaped one both stay.
 #' * A `/` at the end of a path: it stays.
-#' * An escaped letter, digit, `-`, `_` or `~` in a rule. The rule stays as it
-#'   is, so `Disallow: /p%61ge` stops neither `/page` nor `/p%61ge`.
+#' * An escaped letter, digit, `-`, `.`, `_` or `~` in a rule. The rule stays as
+#'   it is, so `Disallow: /p%61ge` stops neither `/page` nor `/p%61ge`.
 #'
 #' `url_preprocessing_note` names an escape whose upper case is inferred, an
-#' escaped dot, a raw letter outside ASCII, a `/` at the end of the path and a
-#' `/` in the query. A `"gemini"` row is not compared
-#' for disagreement (`not compared under the gemini reader`); it reads
-#' Google's 512,000-byte window, labeled as Google's, and only the google
-#' 2xx status cells. Another token under it is read with its own group,
-#' else `*` (`application_choice`), and the same URL steps, which is an
-#' assumption. The fetcher requests the page before
-#' refusing it, and its verdict
-#' comes from a stored copy or a later check (inferred: no robots.txt read
-#' came near the asks). In one test, a new Disallow took effect between about
-#' 2 minutes and 41 hours after the change. None of this is modeled.
+#' escaped dot whose decoding is, one that makes a folder step, a raw letter
+#' outside ASCII, a `/` at the end of the path and a `/` in the query. A
+#' `"gemini"` row is not compared for disagreement
+#' (`not compared under the gemini reader`); it reads Google's 512,000-byte
+#' window, labeled as Google's, and only the google 2xx status cells. Another
+#' token under it is read with its own group, else `*` (`application_choice`),
+#' and the same URL steps, which is an assumption. The fetcher requests the page
+#' before refusing it, and its verdict comes from a stored copy or a later check
+#' (inferred: no robots.txt read came near the asks). In one test, a new
+#' Disallow took effect between about 2 minutes and 41 hours after the change.
+#' None of this is modeled.
 #'
 #' @section How AI agents write a URL, and how we know:
 #' * ChatGPT-User, Claude-User and Gemini's GoogleAgent-URLContext: seen in live
 #'   tests through each vendor's API, on two dates each, from 31 December 2026
-#'   to 2 January 2027. The section before this one says what each reader does,
-#'   and what was not measured.
+#'   to 2 January 2027 (Gemini's escaped dot on one). The section before this
+#'   one says what each reader does, and what was not measured.
 #' * ClaudeBot, GPTBot and OAI-SearchBot: not known. Our server logs have too
 #'   few such requests. Under `"claude"` or `"chatgpt"` they get the URL steps
 #'   of Claude-User or ChatGPT-User, which is an assumption.
@@ -5540,16 +5556,19 @@ NULL
 #' whatever order they are given in, and a name given twice runs once:
 #' `whatwg_serialize` (the `"whatwg"` reading), `remove_dot_segments` (the
 #' `"rfc3986"` reading), `escape_high_bytes`, `uppercase_escapes`,
-#' `decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
-#' `decode_query_unreserved` (below), `encode_path_plus` (this one and the three
-#' for a path as under `reader = "chatgpt"`),
+#' `decode_path_escapes`, `decode_path_semicolon`, `decode_path_dot` (below),
+#' `decode_path_unreserved`, `decode_query_unreserved` (below),
+#' `encode_path_plus` (this one and the other three for a path as under
+#' `reader = "chatgpt"`),
 #' `strip_trailing_slash` and `encode_query_slash` (these two as under
 #' `reader = "claude"`), `rebuild_query_claude` and `rebuild_query_chatgpt`.
 #' The last two write a query anew from its parameters, as `reader = "claude"`
 #' and `reader = "chatgpt"` do; a query with a part that was not measured stays
 #' as it is, and the answer is marked as approximate.
-#' `decode_query_unreserved` writes an escaped letter, digit, `-`, `_` or `~` in
-#' the query as the plain character, as `reader = "gemini"` does.
+#' `decode_path_dot` writes an escaped dot in the path as a dot, unless it makes
+#' a folder step (`/%2e%2e/`), and `decode_query_unreserved` an escaped letter,
+#' digit, `-`, `.`, `_` or `~` in the query as the plain character, both as
+#' `reader = "gemini"` does.
 #' The second check of `"claude"` is no step: it runs with
 #' the reader's own list only. An unknown name raises
 #' `robotstxtr_invalid_url_steps`, and `url_steps` beside

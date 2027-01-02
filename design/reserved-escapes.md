@@ -374,9 +374,9 @@ Added 2027-01-01 (#273). Gemini's `GoogleAgent-URLContext`, through the Gemini A
 (`gemini-3.5-flash-lite`), on the same three test hosts: 1 January 2027, 09:32 to 09:37 UTC, 77 URLs in
 78 calls. 60 of the answers are about a page that exists, 58 of them on two of the hosts and two controls
 on the third; the other pages show the request alone.
-The same questions on 2 January 2027 gave the same answers.
+The same questions on 2 January 2027 gave the same answers. Two more on that date were about the dot.
 
-Before it compares a URL with a rule, Gemini writes an escaped letter, digit, `-`, `_` or `~` as the plain
+Before it compares a URL with a rule, Gemini writes an escaped letter, digit, `-`, `.`, `_` or `~` as the plain
 character, and the hex digits of other escapes in upper case. Then it compares as Google's matcher does.
 This gives all 60 answers; the URL as given gives 53. The seven:
 
@@ -390,6 +390,10 @@ This gives all 60 answers; the URL as given gives 53. The seven:
 | `/b/comma-%2Cx.html` | `/b/comma-%2cx.html` | refused |
 | `/b/comma?x=a%2Cb` | `/b/comma?x=a%2cb` | refused |
 
+**The dot, 2 January 2027 only.** `/p/page%2ehtml` was requested as `/p/page.html`, which exists, and
+refused under `Disallow: /p/page.html`, twice (OBSERVED). `/ok/page%2ehtml`, which no rule stops, was requested
+as `/ok/page.html` and opened.
+
 It does none of what the section above describes for a query or for `$ * : , ;`: an escape and its plain
 character stay apart, in a path (asked for `; : , +`) and in a query (asked for `; : , $ + *`), and it
 doesn't sort a query or drop a bare name: `Disallow: /p/q?x=1` stops `/p/q?x=1&a=1` and not
@@ -400,15 +404,18 @@ two answers on a repeated name would also fit a check that keeps the first value
 refused by the rule with `?x=1`. A `'` and an `é` in a query were sent as `%27` and `%C3%A9`; no rule
 showed what is compared, so the reader leaves both as given.
 
-**What the reader does with it:** `uppercase_escapes`, `decode_path_unreserved` and
-`decode_query_unreserved`. The last is new in the catalog and no other reader has it.
+**What the reader does with it:** `uppercase_escapes`, `decode_path_dot`, `decode_path_unreserved` and
+`decode_query_unreserved`. The second and the last are new in the catalog and no other reader has them.
 
 **What is not known**
 
 - The upper case of any escape but `%2c`: INFERRED. The note of a row says so.
 - The check for an escaped digit, `_` or `~` in a path, and for anything but a digit in a query: INFERRED.
-- An escaped dot (`/a%2Ehtml`), in a path or a query: not asked, not decoded, with a note.
-- A rule that holds an escaped letter, digit, `-`, `_` or `~`: not asked. The rule stays as it is, as
+- An escaped dot written `%2E`, or in a query: not asked, decoded as `%2e` in a path is, INFERRED. The note of
+  a row says so.
+- A dot segment written with an escape (`/a/%2e%2e/b`): not asked. It stays an escape, the reader takes no
+  folder step, and the note names it.
+- A rule that holds an escaped letter, digit, `-`, `.`, `_` or `~`: not asked. The rule stays as it is, as
   Google's matcher reads it. So `Disallow: /p%61ge` stops neither `/page` nor, since this step, `/p%61ge`.
 - A letter outside ASCII in a path: the one question got no fetch. A raw one stays raw, an escaped one
   escaped.

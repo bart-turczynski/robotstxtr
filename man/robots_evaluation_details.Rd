@@ -576,37 +576,39 @@ tests, which are not public); the rule itself is inferred
 from those cases (\code{readers$behaviors}, \code{group_binding}).
 
 Before it compares a URL with a rule, \code{"gemini"} writes an escaped letter,
-digit, \code{-}, \verb{_} or \code{~} in the path or the query as the plain character, and
-the hex digits of every other escape in upper case. Nothing else changes: it
-decodes no other escape and leaves a query's parameters as they are. So
-\verb{Disallow: /page} stops \verb{/p\%61ge}, and \verb{Disallow: /a:b} doesn't stop
-\verb{/a\%3Ab}. Not measured:
+digit, \code{-}, \code{.}, \verb{_} or \code{~} in the path or the query as the plain character,
+and the hex digits of every other escape in upper case. Nothing else changes:
+it decodes no other escape and leaves a query's parameters as they are. So
+\verb{Disallow: /page.html} stops \verb{/p\%61ge.html} and \verb{/page\%2ehtml}, and
+\verb{Disallow: /a:b} doesn't stop \verb{/a\%3Ab}. The dot was seen on one date only,
+2 January 2027. Not measured:
 \itemize{
 \item The decoding of some characters. The check was seen for letters and \code{-} in
-a path and for a digit in a query. For the others, such as \verb{\%31} in a path
-or \verb{\%61} in a query, it is inferred.
-\item The upper case of any escape but \verb{\%2c}, such as \verb{\%2e} or \verb{\%c3\%a9}. It is
+a path, for \verb{\%2e} in a path and for a digit in a query. For the others,
+such as \verb{\%31} or \verb{\%2E} in a path or \verb{\%61} or \verb{\%2e} in a query, it is
 inferred.
-\item An escaped dot: \verb{/a\%2Ehtml} stays so, and \verb{Disallow: /a.html} doesn't stop
-it.
+\item The upper case of any escape but \verb{\%2c}, such as \verb{\%3a} or \verb{\%c3\%a9}. It is
+inferred.
+\item An escaped dot that makes a folder step, as in \verb{/a/\%2e\%2e/b}. It stays an
+escape, and the step is not taken.
 \item A letter outside ASCII in the path: a raw one and an escaped one both stay.
 \item A \code{/} at the end of a path: it stays.
-\item An escaped letter, digit, \code{-}, \verb{_} or \code{~} in a rule. The rule stays as it
-is, so \verb{Disallow: /p\%61ge} stops neither \verb{/page} nor \verb{/p\%61ge}.
+\item An escaped letter, digit, \code{-}, \code{.}, \verb{_} or \code{~} in a rule. The rule stays as
+it is, so \verb{Disallow: /p\%61ge} stops neither \verb{/page} nor \verb{/p\%61ge}.
 }
 
 \code{url_preprocessing_note} names an escape whose upper case is inferred, an
-escaped dot, a raw letter outside ASCII, a \code{/} at the end of the path and a
-\code{/} in the query. A \code{"gemini"} row is not compared
-for disagreement (\verb{not compared under the gemini reader}); it reads
-Google's 512,000-byte window, labeled as Google's, and only the google
-2xx status cells. Another token under it is read with its own group,
-else \code{*} (\code{application_choice}), and the same URL steps, which is an
-assumption. The fetcher requests the page before
-refusing it, and its verdict
-comes from a stored copy or a later check (inferred: no robots.txt read
-came near the asks). In one test, a new Disallow took effect between about
-2 minutes and 41 hours after the change. None of this is modeled.
+escaped dot whose decoding is, one that makes a folder step, a raw letter
+outside ASCII, a \code{/} at the end of the path and a \code{/} in the query. A
+\code{"gemini"} row is not compared for disagreement
+(\verb{not compared under the gemini reader}); it reads Google's 512,000-byte
+window, labeled as Google's, and only the google 2xx status cells. Another
+token under it is read with its own group, else \code{*} (\code{application_choice}),
+and the same URL steps, which is an assumption. The fetcher requests the page
+before refusing it, and its verdict comes from a stored copy or a later check
+(inferred: no robots.txt read came near the asks). In one test, a new
+Disallow took effect between about 2 minutes and 41 hours after the change.
+None of this is modeled.
 
 [ ]: R:\%20
 [\code{or}]: R:\%60\%20or\%20\%60
@@ -618,8 +620,8 @@ came near the asks). In one test, a new Disallow took effect between about
 \itemize{
 \item ChatGPT-User, Claude-User and Gemini's GoogleAgent-URLContext: seen in live
 tests through each vendor's API, on two dates each, from 31 December 2026
-to 2 January 2027. The section before this one says what each reader does,
-and what was not measured.
+to 2 January 2027 (Gemini's escaped dot on one). The section before this
+one says what each reader does, and what was not measured.
 \item ClaudeBot, GPTBot and OAI-SearchBot: not known. Our server logs have too
 few such requests. Under \code{"claude"} or \code{"chatgpt"} they get the URL steps
 of Claude-User or ChatGPT-User, which is an assumption.

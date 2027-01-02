@@ -3218,12 +3218,13 @@ html_agent_lines <- function(view, reader) {
 # way in the path of every URL, and not in the rule: `/%41` under `chatgpt`,
 # which reads that URL as `/A` (#277). Only what stands before the first `*` or
 # `?` is sure to be in the path. `gemini` does the same in a query (#273), so a
-# `?` doesn't end what is looked at there. Of an Allow of an index page only the
-# folder counts, which Google's matcher tries too (HandleAllow() in
-# src/robots.cc). A value that starts with `/;` can match a `;` before the host,
-# where no step changes a URL. A reader that also checks the URL as written
-# misses none. A URL with a stray `%`, such as `/%%341`, doesn't count: it isn't
-# valid, and can still hold `%41` once it is decoded.
+# `?` doesn't end what is looked at there. A `$` at the end is an anchor, and
+# `/a/%2E$` the dot segment that `gemini` leaves as it is. Of an Allow of an
+# index page only the folder counts, which Google's matcher tries too
+# (HandleAllow() in src/robots.cc). A value that starts with `/;` can match a
+# `;` before the host, where no step changes a URL. A reader that also checks
+# the URL as written misses none. A URL with a stray `%`, such as `/%%341`,
+# doesn't count: it isn't valid, and can still hold `%41` once it is decoded.
 html_agent_misses <- function(rules, reader) {
   steps <- agent_preset_url_steps_v1(reader)
   steps <- steps[startsWith(steps, "decode_") | steps == "encode_path_plus"]
@@ -3236,7 +3237,8 @@ html_agent_misses <- function(rules, reader) {
   path[allow] <- sub("(?s)/index[.]htm[^/]*\\z", "/", path[allow],
                      perl = TRUE, useBytes = TRUE)
   end <- if ("decode_query_unreserved" %in% steps) "[*]" else "[*?]"
-  path <- sub(paste0("(?s)", end, ".*"), "", path, perl = TRUE, useBytes = TRUE)
+  path <- sub(paste0("(?s)(", end, ".*|[$]\\z)"), "", path, perl = TRUE,
+              useBytes = TRUE)
   at <- grep("^(?!/;).*[%+]", path, perl = TRUE, useBytes = TRUE)
   url <- paste0("http://x", path[at])
   missed[at] <- vapply(url, function(one) {

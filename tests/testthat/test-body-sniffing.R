@@ -610,7 +610,7 @@ test_that("a reader is not named for a rule it can match to no URL", {
   expect_identical(seen[[1L]], character())
   expect_false(any(c("bing", "yandex") %in% seen[[3L]]))
   expect_false("yandex" %in% seen[[4L]])
-  # Gemini decodes these in a URL, and no dot and no `%25` (#273).
+  # Gemini decodes these in a URL, and no dot segment and no `%25` (#273).
   has_gemini <- vapply(seen, function(named) "gemini" %in% named, NA)
   expect_identical(which(!has_gemini), c(1L, 2L, 6L, 8L))
   expect_false("yandex" %in% seen[[6L]])
@@ -653,7 +653,9 @@ test_that("an AI reader is not named for a rule its URL steps miss (#277)", {
     c("/%C3%A9", "/%C3%A9", "/%c3%a9"),
     c("/a%2Fb", "/a%2Fb", "/a%2fb"),
     c("/a%2Bb", "/a%2Bb", "/a+b"),
-    c("/a%2Eb", "/a%2Eb"),
+    c("/a%2Eb", "/a%2Eb", "/a.b"),
+    c("/a/%2E", "/a/%2E/b", "/a/%2Eb"),
+    c("/a/%2E$", "/a/%2E"),
     c("/a$", "/a"),
     # Claude drops a parameter without a value (#251).
     c("/q?a+b", "/q?a+b", "/q?a+b=", "/q?a+b=1")

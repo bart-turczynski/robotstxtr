@@ -42,9 +42,9 @@ us_custom_clients <- paste0(
 us_catalog <- c(
   "whatwg_serialize", "remove_dot_segments", "escape_high_bytes",
   "uppercase_escapes", "decode_path_escapes", "decode_path_semicolon",
-  "decode_path_unreserved", "decode_query_unreserved", "encode_path_plus",
-  "strip_trailing_slash", "encode_query_slash", "rebuild_query_claude",
-  "rebuild_query_chatgpt"
+  "decode_path_dot", "decode_path_unreserved", "decode_query_unreserved",
+  "encode_path_plus", "strip_trailing_slash", "encode_query_slash",
+  "rebuild_query_claude", "rebuild_query_chatgpt"
 )
 
 # A refused origin is decided before any request, so the URL facade runs

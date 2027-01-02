@@ -180,11 +180,11 @@ does. A query with a part that was not measured stays as it was, and
 `query_parts_not_asked`. No column, type or order changed, and no other reader's answers.
 
 Schema revision `2027-01-01.3` (#273) changes answers of `reader = "gemini"` on a URL with
-an escaped letter, digit, `-`, `_` or `~`, which it reads as the plain character, or with a
+an escaped letter, digit, `-`, `.`, `_` or `~`, which it reads as the plain character, or with a
 lower-case hex digit in another escape, which it reads in upper case (`reserved-escapes.md`,
-"What Gemini does"). `url_steps` gains `decode_query_unreserved`, and `readers$behaviors` a
-row for it, and `decode_path_unreserved` and `dot_escapes` for `gemini`. No column, type or
-order changed, and no other reader's answers.
+"What Gemini does"). `url_steps` gains `decode_path_dot` and `decode_query_unreserved`, and
+`readers$behaviors` a row for each, and `decode_path_unreserved` for `gemini`. No column, type
+or order changed, and no other reader's answers.
 
 The same revision (#203) publishes a new matcher revision of the Bing
 library, robotstxtbing 0.6.0, and new profile revisions for Bingbot and AdIdxBot. No
@@ -573,8 +573,8 @@ tool for learning how crawlers read URLs, not a measured reader surface. The
 contract publishes the catalog as `url_steps`, in the order the steps always
 run, whatever order the caller gives: `whatwg_serialize`,
 `remove_dot_segments`, `escape_high_bytes`, `uppercase_escapes`,
-`decode_path_escapes`, `decode_path_semicolon`, `decode_path_unreserved`,
-`decode_query_unreserved`, `encode_path_plus`, `strip_trailing_slash`,
+`decode_path_escapes`, `decode_path_semicolon`, `decode_path_dot`,
+`decode_path_unreserved`, `decode_query_unreserved`, `encode_path_plus`, `strip_trailing_slash`,
 `encode_query_slash`, `rebuild_query_claude`, `rebuild_query_chatgpt`. The two reading steps are the
 `"whatwg"` and `"rfc3986"` readings above, with their notes; those from `uppercase_escapes` on are the steps of the `claude`,
 `chatgpt` and `gemini` readers (`readers$url_steps` says which has which). A name given twice runs once,
@@ -798,7 +798,7 @@ the Google crawler modes: neither reader has a parent token.
 | --- | --- | --- | --- | --- |
 | `chatgpt` | `ChatGPT-User` | `OAI-SearchBot` | `exact_only` | uppercase `%HH`, escapes in the path to plain characters, `+` there to `%2B`, query rebuilt |
 | `claude` | `Claude-User` | `Claude-User` | own group, else `*` | uppercase `%HH`, escapes in the path to plain characters, strip a trailing `/`, query `/` to `%2F`, query rebuilt; then a second check with the path's escapes as written |
-| `gemini` | `GoogleAgent-URLContext` | `Google-Extended` | `exact_else_wildcard` | uppercase `%HH`, escaped letters, digits, `-`, `_` and `~` in the path and the query to plain characters |
+| `gemini` | `GoogleAgent-URLContext` | `Google-Extended` | `exact_else_wildcard` | uppercase `%HH`, escaped letters, digits, `-`, `.`, `_` and `~` in the path (no dot segment) and the query to plain characters |
 
 - **Gemini's user fetcher** (ROBO-vawdllds; schema `2026-12-07.1`, joined
   with no new id). `gemini` is GoogleAgent-URLContext behind the Gemini API
@@ -817,7 +817,8 @@ the Google crawler modes: neither reader has a parent token.
   (`behaviors` `group_binding`, `inferred`); each result row carries its
   deciding case's tier. Its URL steps are of 2027-01-01 and 2027-01-02 (#273,
   `reserved-escapes.md`), and `url_preprocessing_note` also names an escape
-  whose upper case is inferred (any but `%2c`), an escaped dot, a trailing
+  whose upper case is inferred (any but `%2c`), an escaped dot whose decoding is
+  inferred (any but `%2e` in a path) or that makes a dot segment, a trailing
   `/` on a path other than `/` and a `/` in the query; its size cell is Google's window,
   labeled as Google's; its status cells are the presets' (below). Another
   token under it carries no N5 note (reader-token-model.md 4.3). It requests

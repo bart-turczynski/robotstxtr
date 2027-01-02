@@ -39,9 +39,10 @@
 #              `+` in the path as `%2B`, and rebuild the query by its own
 #              rules.
 #   "gemini"   uppercase the hex digits of every valid `%HH`, and write the
-#              escapes of a letter, a digit, `-`, `_` or `~`, in the path and
-#              in the query, as the plain character (#273). The note also
-#              names a trailing `/` on a non-root path and a `/` in the query.
+#              escapes of a letter, a digit, `-`, `.`, `_` or `~`, in the path
+#              and in the query, as the plain character, but no dot segment of
+#              the path (#273). The note also names a trailing `/` on a non-root
+#              path and a `/` in the query.
 #
 # Unlike "rfc3986", these encode and case-fold bytes; unlike "whatwg", they
 # never go through rurl, whose normalized form also decodes `%2E` (ADR 0002).
@@ -1553,7 +1554,8 @@ agent_path_escapes_v1 <- function() {
 
 # Those of a letter, a digit, `-`, `_` or `~`. Both agents, and Gemini's, wrote
 # each kind as the plain character (`%7E %41 %7A %31 %2D %5F`). `%2E` is not
-# here: it was not asked outside a dot segment.
+# here: of the first two it was not asked outside a dot segment. Gemini's has
+# agent_decode_path_dot_v1().
 agent_unreserved_escapes_v1 <- function() {
   c(0x2DL, 0x30L:0x39L, 0x41L:0x5AL, 0x5FL, 0x61L:0x7AL, 0x7EL)
 }
@@ -1612,12 +1614,31 @@ agent_decode_path_unreserved_v1 <- function(bytes) {
   agent_decode_path_v1(bytes, agent_unreserved_escapes_v1())
 }
 
-# The same in the query, which Gemini's check was seen to read so for a digit
-# (#273).
+# The same in the query, a dot included, which Gemini's check was seen to read
+# so for a digit (#273).
 agent_decode_query_unreserved_v1 <- function(bytes) {
   agent_decode_path_v1(
-    bytes, agent_unreserved_escapes_v1(), agent_query_span_v1
+    bytes, c(agent_unreserved_escapes_v1(), 0x2EL), agent_query_span_v1
   )
+}
+
+# An escaped dot in the path as a dot, as Gemini was seen to read it (#273). A
+# dot segment (`%2e`, `.%2E`, ...) was not asked and stays as it is.
+agent_decode_path_dot_v1 <- function(bytes) {
+  agent_decode_path_v1(bytes, 0x2EL, agent_plain_segment_span_v1)
+}
+
+# The positions of agent_path_span_v1() but those of its dot segments.
+agent_plain_segment_span_v1 <- function(bytes) {
+  span <- agent_path_span_v1(bytes)
+  at <- gregexpr(
+    "(?:^|(?<=/))(?:[.]|%2[eE]){1,2}(?=/|\\z)", rawToChar(bytes[span]),
+    perl = TRUE, useBytes = TRUE
+  )[[1L]]
+  if (at[[1L]] < 0L) {
+    return(span)
+  }
+  span[-unlist(Map(seq, at, length.out = attr(at, "match.length")))]
 }
 
 # Each `+` in the path as `%2B`, as ChatGPT-User asks for it (#246).
@@ -1990,16 +2011,12 @@ agent_unmeasured_v1 <- function(bytes, preset) {
     # AGEN-nweunrii), so it is not named here.
     found[["trailing / on a non-root path"]] <- trailing
   }
-  found[["escaped . outside a dot segment"]] <- any(
+  # Gemini's reader decodes this one (agent_inferred_v1()).
+  found[["escaped . outside a dot segment"]] <- preset != "gemini" && any(
     grepl("%2E", segments, ignore.case = TRUE, useBytes = TRUE) &
       !grepl("^([.]|%2E){1,2}$", segments, ignore.case = TRUE,
              useBytes = TRUE)
   )
-  if (identical(preset, "gemini")) {
-    # It doesn't rebuild a query, so no note of that step names one there.
-    found[["escaped . in the query"]] <-
-      grepl("%2[eE]", rawToChar(target$query), useBytes = TRUE)
-  }
   names(found)[found]
 }
 
@@ -2047,7 +2064,7 @@ agent_matcher_url_v1 <- function(url, preset, steps, query = NULL) {
   left <- agent_left_as_given_v1(
     url_bytes_v1(given), preset, identical(query, "open")
   )
-  inferred <- agent_case_inferred_v1(url_bytes_v1(url)$bytes, preset)
+  inferred <- agent_inferred_v1(url_bytes_v1(url)$bytes, preset)
   note <- function(changed, ...) {
     parts <- c(changed, rebuilt, ..., inferred, left)
     if (length(parts) == 0L) NA_character_ else paste(parts, collapse = "; ")
@@ -2075,18 +2092,34 @@ agent_matcher_url_v1 <- function(url, preset, steps, query = NULL) {
 
 # What a note says of a URL with an escape in the path or the query that
 # Gemini's reader puts in upper case though its check was asked about `%2c`
-# alone (#273). One that is decoded, such as `%6f`, is none.
-agent_case_inferred_v1 <- function(bytes, preset) {
+# alone, or reads as a dot though it was asked about `%2e` in a path alone
+# (#273). One that is decoded, such as `%6f`, is none of the first.
+agent_inferred_v1 <- function(bytes, preset) {
   if (!identical(preset, "gemini")) {
     return(NULL)
   }
   target <- url_target_parts_v1(bytes)
-  if (grepl(
-    "%(?!2[cd]|[46][a-f]|5[af]|7[ae])(?:[a-f][0-9A-Fa-f]|[0-9A-F][a-f])",
-    rawToChar(c(target$path, target$query)), perl = TRUE, useBytes = TRUE
-  )) {
-    "for gemini only %2c was measured: upper case of other escapes is inferred"
+  path <- target$path
+  # The path without the escaped dots that are read as one.
+  rest <- url_target_parts_v1(agent_decode_path_dot_v1(bytes))$path
+  count <- function(pattern, x) {
+    at <- gregexpr(pattern, rawToChar(x), perl = TRUE, useBytes = TRUE)[[1L]]
+    sum(at > 0L)
   }
+  c(
+    if (count(
+      "%(?!2[cde]|[46][a-f]|5[af]|7[ae])(?:[a-f][0-9A-Fa-f]|[0-9A-F][a-f])",
+      c(path, target$query)
+    ) > 0L || count("%2e", rest) > 0L) {
+      paste("for gemini only %2c was measured: upper case of other escapes",
+            "is inferred")
+    },
+    if (count("%2[eE]", target$query) > 0L ||
+          count("%2E", path) > count("%2E", rest)) {
+      paste("for gemini an escaped . was measured only as %2e in a path: %2E,",
+            "or one in a query, read as . is inferred")
+    }
+  )
 }
 
 # The clauses of a note on the inputs of a URL (`input`, url_bytes_v1()) that a
@@ -2192,7 +2225,11 @@ url_steps_catalog_v1 <- function() {
       apply = agent_decode_path_semicolon_v1,
       label = "escaped ; in the path written plain"
     ),
-    # After the other two: a digit that it writes can complete an escape
+    decode_path_dot = list(
+      apply = agent_decode_path_dot_v1,
+      label = "escaped . in the path written plain"
+    ),
+    # After the other three: a digit that it writes can complete an escape
     # (`%%33B`), which must not be read again.
     decode_path_unreserved = list(
       apply = agent_decode_path_unreserved_v1,
@@ -2200,7 +2237,7 @@ url_steps_catalog_v1 <- function() {
     ),
     decode_query_unreserved = list(
       apply = agent_decode_query_unreserved_v1,
-      label = "escaped letter, digit, -, _ or ~ in the query written plain"
+      label = "escaped letter, digit, -, ., _ or ~ in the query written plain"
     ),
     encode_path_plus = list(
       apply = agent_encode_path_plus_v1, label = "+ in the path encoded as %2B"

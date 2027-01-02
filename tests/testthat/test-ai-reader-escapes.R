@@ -227,10 +227,13 @@ test_that("the evidence table has a row for each step, dated and sourced", {
     expect_false(anyNA(at), info = reader)
     expect_true(all(own$modeled[at]), info = reader)
     expect_false(anyNA(own$measured[at]), info = reader)
-    left <- own[own$behavior %in% c("query_parts_not_asked", "dot_escapes"), ]
-    expect_setequal(left$evidence_tier, "unmeasured")
-    expect_false(any(left$modeled))
   }
+  left <- rows[rows$behavior %in% c("query_parts_not_asked", "dot_escapes"), ]
+  expect_setequal(left$evidence_tier, "unmeasured")
+  expect_false(any(left$modeled))
+  # Gemini's fetcher decodes a dot (`decode_path_dot`).
+  expect_identical(rows$reader[rows$behavior == "dot_escapes"],
+                   c("chatgpt", "claude"))
   expect_identical(rows$reader[rows$behavior == "escapes_as_written"],
                    "claude")
   # Gemini's fetcher rebuilds no query.
