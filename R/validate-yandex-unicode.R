@@ -6,7 +6,8 @@
 # Reads the line as the backend's lexer does: it ends at the first `#`, only
 # spaces and tabs are trimmed, and neither a NUL nor Google's line buffer
 # cuts it. `first_line`: a leading byte-order mark is skipped there only.
-yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
+yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE,
+                                           bare = FALSE) {
   high <- as.raw(0x80)
   if (!any(line_bytes >= high)) {
     return(NULL)
@@ -31,12 +32,14 @@ yandex_unicode_rule_diagnostic <- function(line_bytes, first_line = FALSE) {
     return(NULL)
   }
   chars <- raw_character_listing(value, offset)
+  note <- rule_edit_note(bare, directive, rawToChar(value[value != as.raw(0)]))
   list(
     directive = directive,
     message = paste0(
       "The package's Yandex backend matches this rule to no URL because its ",
       "value contains raw ", chars$listed, ".",
-      yandex_raw_rule_repair(value, chars$escape), " In Yandex's ",
+      if (is.null(note)) yandex_raw_rule_repair(value, chars$escape) else
+        paste0(" ", note), " In Yandex's ",
       "robots.txt analyzer, Disallow rules holding raw Cyrillic letters ",
       "(seven tested), U+00E9, U+0301 or U+1F600 matched nothing and their ",
       "upper-case escapes matched, on two dates each; other characters, ",

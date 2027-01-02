@@ -21,11 +21,11 @@ wildcard_advice_readers <- c("google", "bing", "yandex")
 # `line_bytes`, as for lines_fit_size_limits() and repeated_rule_bytes().
 wildcard_advice_known <- function(rules, groups, global, star, views, sure,
                                   most, size = 0L, line_bytes = integer()) {
-  sure <- sure && !is.null(views)
+  sure <- sure && !is.null(views) && !isTRUE(groups$bing_bare)
   agents <- groups$agents
   list(
     rules = rules, groups = groups, global = global, star = star, sure = sure,
-    most = most, size = size,
+    most = most, size = size, views = views,
     repeated = replace(numeric(max(0L, rules$line)), rules$line,
                        repeated_rule_bytes(rules, line_bytes)),
     rule_group = replace(integer(max(0L, rules$line)), rules$line,
@@ -55,23 +55,32 @@ wildcard_question <- function(members, n, rows, id = rows(), drop = integer(),
 # remove; and `keep`, whether an empty `Allow:` has to take their place. The
 # group must name no other crawler, and every reader must have its User-agent
 # lines in one group as Google does, or the change would reach others too. No
-# answer repeats a rule where the file could pass a reader's size limit with
-# the lines of all answers added (lines_fit_size_limits(), #229).
+# answer repeats a rule where the file could pass a reader's size limit, or
+# Bing's limit of rules, with the lines of all answers added
+# (lines_fit_size_limits(), #229; rules_fit_bing_limit(), #285).
 wildcard_advice <- function(questions, known) {
   out <- vector("list", length(questions))
   at <- if (known$sure) {
     which(vapply(questions, wildcard_advice_alone, NA, known))
   }
+  if (length(at) == 0L) return(out)
   key <- vapply(questions[at], wildcard_question_key, "", known)
   trials <- wildcard_trials(questions[at[!duplicated(key)]], known)
   found <- wildcard_tried(trials, known)[match(key, unique(key))]
+  # Copying or dropping an index Allow can change access to its directory,
+  # which the trial paths need not include.
+  folder <- index_allow_folders(known$rules)
+  index <- line_flags(known$rules$line[!is.na(folder)])
   for (i in which(lengths(found) > 0L)) {
-    out[[at[[i]]]] <- wildcard_advice_lines(questions[[at[[i]]]], found[[i]],
-                                            known)
+    fix <- wildcard_advice_lines(questions[[at[[i]]]], found[[i]], known)
+    if (!any(index[c(fix$allows, fix$drop)], na.rm = TRUE)) {
+      out[[at[[i]]]] <- fix
+    }
   }
   added <- lapply(out, function(fix) c(fix$disallows, fix$allows))
   if (!lines_fit_size_limits(known$size,
-                             bytes = known$repeated[unlist(added)])) {
+                             bytes = known$repeated[unlist(added)]) ||
+        !rules_fit_bing_limit(known$views, sum(lengths(added)))) {
     out[lengths(added) > 0L] <- list(NULL)
   }
   out
@@ -95,7 +104,7 @@ wildcard_advice_alone <- function(question, known) {
   here <- unlist(known$agents_of[unique(touched)])
   agents <- known$groups$agents
   names <- vapply(members, `[[`, "", "crawler")
-  all(known$alike[here]) &&
+  !any(touched %in% known$groups$marked) && all(known$alike[here]) &&
     all(agents$global[here] | agents$key[here] %in% names) &&
     all(vapply(members, function(x) is.null(x$obeyed), NA))
 }

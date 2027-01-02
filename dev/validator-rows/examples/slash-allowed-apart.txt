@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /x/$
+Disallow:
+
+User-agent: otherbot
+User-agent: YandexImages
+Disallow: /x/
+
+User-agent: YandexAdditionalBot
+User-agent: yandeximages
+Disallow: /
+Disallow: /y
+Allow: /x

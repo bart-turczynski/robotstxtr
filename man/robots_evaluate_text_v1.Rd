@@ -218,6 +218,15 @@ Code that must also run on a robotstxtr without the mode can test
 readers take it.
 }
 
+\section{Index pages on Google and Bing}{
+
+Google's matcher and the Bing matcher for Bingbot and AdIdxBot also
+try an \code{Allow} whose last segment starts with \code{index.htm} as the folder
+ending in \code{$}. For \verb{/d/}, \verb{Allow: /d/index.html} competes as \verb{Allow: /d/$}
+(four bytes). If it wins, \code{matched_line} and \code{matched_rule_value} name the
+original rule. The value alone need not match the URL as a pattern.
+}
+
 \section{Limits of the Bing matcher}{
 
 The \code{bing} backend gives no answer over the limits below, where the other
@@ -234,7 +243,9 @@ and one of these as its \code{reason}:
 \item \code{record_limit_exceeded}: the file has more than 65,536 lines that Bing's
 parser reads as a directive;
 \item \code{rule_limit_exceeded}: the file has more than 16,384 \code{Allow} and
-\code{Disallow} lines;
+\code{Disallow} lines. Lines read as rules for either Bing crawler count
+toward this limit for every token, including \verb{AllowAITraining: /t/}
+and \verb{Disallow /a:/b};
 \item \code{request_target_limit_exceeded}: the URL's path and query have more than
 65,536 bytes. Only that URL's row is affected; the other three take every
 URL of the file.
@@ -261,13 +272,19 @@ one, with steps named from one catalog, published in catalog order as
 whatever order they are given in, and a name given twice runs once:
 \code{whatwg_serialize} (the \code{"whatwg"} reading), \code{remove_dot_segments} (the
 \code{"rfc3986"} reading), \code{escape_high_bytes}, \code{uppercase_escapes},
-\code{decode_path_escapes}, \code{decode_path_semicolon}, \code{decode_path_unreserved} and
-\code{encode_path_plus} (these four as under \code{reader = "chatgpt"}),
+\code{decode_path_escapes}, \code{decode_path_semicolon}, \code{decode_path_dot} (below),
+\code{decode_path_unreserved}, \code{decode_query_unreserved} (below),
+\code{encode_path_plus} (this one and the other three for a path as under
+\code{reader = "chatgpt"}),
 \code{strip_trailing_slash} and \code{encode_query_slash} (these two as under
 \code{reader = "claude"}), \code{rebuild_query_claude} and \code{rebuild_query_chatgpt}.
-These two write a query anew from its parameters, as \code{reader = "claude"} and
-\code{reader = "chatgpt"} do; a query with a part that was not measured stays as
-it is, and the answer is marked as approximate.
+The last two write a query anew from its parameters, as \code{reader = "claude"}
+and \code{reader = "chatgpt"} do; a query with a part that was not measured stays
+as it is, and the answer is marked as approximate.
+\code{decode_path_dot} writes an escaped dot in the path as a dot, unless it makes
+a folder step (\verb{/\%2e\%2e/}), and \code{decode_query_unreserved} an escaped letter,
+digit, \code{-}, \code{.}, \verb{_} or \code{~} in the query as the plain character, both as
+\code{reader = "gemini"} does.
 The second check of \code{"claude"} is no step: it runs with
 the reader's own list only. An unknown name raises
 \code{robotstxtr_invalid_url_steps}, and \code{url_steps} beside
@@ -291,8 +308,8 @@ or use this step or \code{url_normalization = "whatwg"}.
 
 Without \code{url_steps}, or with the reader's own list (\code{remove_dot_segments}
 for the call without a reader and the engine readers, the reader's
-\code{url_steps} entry for \code{"chatgpt"}, \code{"claude"} and \code{"gemini"}, whose list
-is empty), nothing changes. Any
+\code{url_steps} entry for \code{"chatgpt"}, \code{"claude"} and \code{"gemini"}), nothing
+changes. Any
 other list adds, after each non-empty row's \code{url_preprocessing_note}, the
 notice \verb{custom url_steps recipe, not a measured reader surface: } and the
 steps (or \verb{none, the URL as given}); under an agent reader it

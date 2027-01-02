@@ -20,7 +20,9 @@ document. Defaults to \code{"supplied"}.}
 \item{per_line}{\code{FALSE} (default) gives one summary row for a code with
 more than ten rows of one severity in a document, and leaves out the
 lines of an HTML page that set no rule for any reader; \code{TRUE} gives every
-row. See "Many rows of one code" and "HTML bodies" in
+row. For Cloudflare's text, \code{TRUE} also gives the Content-Signal warning
+its own row, which can change \code{validation_status}.
+See "Many rows of one code" and "HTML bodies" in
 \code{\link[=robots_validate_text]{robots_validate_text()}}.}
 
 \item{extra_crawlers}{\code{NULL} (default), or a character vector of crawler
@@ -141,15 +143,16 @@ where they are not all the same. Several findings can
 be about one line, as where crawlers stacked on one group each lose other
 \code{*} rules; the message then gives both numbers. Ten rows or fewer stay
 as they are. A code with two severities, such as \code{user_agent_cut}, is
-counted for each apart, so \code{validation_status} is the same either way,
-except on an HTML body (see "HTML bodies" below). A row with no \code{line} is
-never summarized.
+counted separately for each. Summarizing these rows preserves
+\code{validation_status}, except on an HTML body (see "HTML bodies" below). A row
+with no \code{line} is never summarized.
 
 \code{per_line = TRUE} gives every row. Use it to count the rows of a code or
 to read each finding's own message. \code{diagnostic_count}, \code{warning_count} and
 \code{error_count} in \code{documents} count the rows returned, so they are smaller
 where a summary row is given; the other columns do not change, but for
-\code{validation_status} on an HTML body. The limit of
+\code{validation_status} on an HTML body and on a file with Cloudflare's text
+(\code{cloudflare_managed_text} in \link{robots_validation_codes}). The limit of
 100 rows on the Unicode advisories (see \link{robots_validation_codes}) holds with
 \code{per_line = TRUE} too, and the summary row counts the lines past it.
 }
@@ -167,10 +170,13 @@ line, \code{utf16_or_utf32_encoding}, \code{body_truncated} and the \code{acquis
 User-agent line that can name a crawler, an Allow or Disallow line in such
 a line's group, a Sitemap line or, for Bing, a \code{Crawl-delay} line in such a
 group or, for Yandex, a \code{Clean-param} line, and the reader accepts its
-value. A reader is left out where the package knows its rule matches no URL,
-such as \code{Disallow: private}, for Bing and Yandex one holding a raw accented
-letter, for Bing one holding bytes no UTF-8 URL can hold or, for the RFC
-9309 matcher, one with text after a \code{$}. Yandex alone is named for an empty
+value. A reader is left out where the package knows its rule matches no
+valid URL, such as \code{Disallow: private}, for Bing and Yandex one holding a raw
+accented letter, for Bing one holding bytes no UTF-8 URL can hold, for
+ChatGPT and Gemini one that needs an escape in the URL's path (for Gemini
+also in its query) that they read as a plain character, such as \verb{/\%41}, for
+ChatGPT also one that needs a plain \code{+} in the path or, for the RFC 9309
+matcher, one with text after a \code{$}. Yandex alone is named for an empty
 \code{Disallow}, which it reads as allowing every URL. Every other line sets no
 rule for any reader (blank and comment lines not counted) and is only
 counted, though such a line can still keep two User-agent groups apart. The

@@ -127,6 +127,7 @@ locale_legs:
 # test-validator-advisories.R holds the regression test for the one real bug
 # only a C run has caught (ac6686c); undoing that fix turns this run red.
 gate_locale_tests:
+  - tests/testthat/test-ai-reader-gemini.R
   - tests/testthat/test-ai-reader-shapes.R
   - tests/testthat/test-ai-vendor-report.R
   - tests/testthat/test-allowed_by_robots_text.R
@@ -156,14 +157,19 @@ gate_locale_tests:
   - tests/testthat/test-url-preprocessing-api.R
   - tests/testthat/test-user-agent-cut.R
   - tests/testthat/test-validator-advisories.R
+  - tests/testthat/test-validator-bing-bare-agent.R
+  - tests/testthat/test-validator-bing-notes.R
+  - tests/testthat/test-validator-blocked-crawlers.R
   - tests/testthat/test-validator-bulk-rows.R
   - tests/testthat/test-validator-lexical-rules.R
   - tests/testthat/test-validator-message-paths.R
+  - tests/testthat/test-validator-missing-rows.R
   - tests/testthat/test-validator-own-readers.R
   - tests/testthat/test-validator-plain-rules.R
   - tests/testthat/test-validator-prefix-state.R
   - tests/testthat/test-validator-several-names.R
   - tests/testthat/test-validator-text-claims.R
+  - tests/testthat/test-validator-whole-site.R
   - tests/testthat/test-yandex-unicode-warning.R
 
 # The positive locale assertion the former `check` and `full-check` jobs ran

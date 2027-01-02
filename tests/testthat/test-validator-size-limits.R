@@ -289,6 +289,93 @@ test_that("the other rows that say to add lines count them too (#229)", {
   }
 })
 
+test_that("no rule to add where it takes the file past Bing's limit (#285)", {
+  # `tail`, after filler rules of another group that bring the file to `rules`
+  # Allow and Disallow lines. That group blocks the whole site, so that no row
+  # says to add a rule to it.
+  filled <- function(rules, tail) {
+    own <- length(gregexpr("(Dis)?allow:", tail, ignore.case = TRUE)[[1L]])
+    paste0("User-agent: filler\nDisallow: /\n",
+           paste0("Disallow: /f", seq_len(rules - own - 1L), "/\n",
+                  collapse = ""),
+           "\n", tail)
+  }
+  # `added`: by how many rules the rows' advice makes the file longer. `gone`
+  # and `kept`: what the rows say at most that many below the limit, and
+  # always. `code`: theirs, where the name is another.
+  cases <- list(
+    bing_rule_raw_non_ascii = list(
+      tail = "User-agent: *\nDisallow: /\u043f\nAllow: /\u017c\n", added = 2L,
+      gone = "Add the escaped form", kept = "byte for byte"
+    ),
+    wildcard_disallows_not_inherited = list(
+      tail = paste0("User-agent: *\nDisallow: /a\nDisallow: /b\n\n",
+                    "User-agent: foo\nDisallow: /c\n"),
+      added = 2L, gone = "was meant to add to `User-agent: *`, repeat",
+      kept = "do not apply to it"
+    ),
+    allow_reopens_wildcard_disallow = list(
+      tail = paste0("User-agent: *\nDisallow: /p/secret\n\n",
+                    "User-agent: foo\nDisallow: /\nAllow: /p/\n"),
+      added = 1L, gone = "was meant to stay blocked for it, repeat",
+      kept = "so Allows there reopen this path"
+    ),
+    named_group_not_obeyed = list(
+      tail = paste0("User-agent: *\nDisallow: /d\n\n",
+                    "User-agent: ChatGPT-User\nDisallow: /e\n\n",
+                    "User-agent: ChatGPT-User\nUser-agent: foo\n",
+                    "Disallow: /g\n"),
+      added = 2L, gone = "name `OAI-SearchBot` in this group",
+      kept = "naming `OAI-SearchBot`"
+    ),
+    rule_end_anchor_query = list(
+      tail = "User-agent: *\nDisallow: /a$\nDisallow: /b$\n", added = 2L,
+      gone = "add 'Disallow: /a?'", kept = "blocks '/a' but not '/a?x=1'"
+    ),
+    rule_inner_whitespace = list(
+      tail = "User-agent: *\nDisallow: /a/, /b/\n", added = 1L,
+      gone = "Write one line for each path", kept = "This one lists several"
+    ),
+    # A list that may be split in two ways gets no lines written out.
+    unclear_list = list(
+      code = "rule_inner_whitespace",
+      tail = "User-agent: *\nDisallow: /a|b /c\n", added = 1L,
+      gone = "Write one line for each path", kept = "This one lists several"
+    )
+  )
+  # The matcher reads the limit and no rule more.
+  limit <- bing_rule_limit
+  decide <- function(body) {
+    suppressWarnings(robots_evaluate_text_v1(
+      body, "https://example.com/a", "bingbot", reader = "bing"
+    ))$results$url_decision
+  }
+  full <- filled(limit, "User-agent: bingbot\nDisallow: /a$\n")
+  expect_identical(decide(full), "disallow")
+  expect_false(identical(decide(paste0(full, "Disallow: /a?\n")), "disallow"))
+  # The rows count against that limit, so a lower one shows the same sooner.
+  local_mocked_bindings(bing_rule_limit = 60L)
+  for (name in names(cases)) {
+    case <- cases[[name]]
+    code <- if (is.null(case$code)) name else case$code
+    said <- function(rules) {
+      rows <- robots_validate_text(filled(rules, case$tail),
+                                   per_line = TRUE)$diagnostics
+      rows <- rows[is.na(rows$line) | rows$line > rules - 10L, ]
+      rows$message[rows$code == code]
+    }
+    most <- 60L - case$added
+    advised <- said(most)
+    expect_gt(length(advised), 0L)
+    expect_match(advised, case$kept, fixed = TRUE)
+    expect_true(any(grepl(case$gone, advised, fixed = TRUE)), label = name)
+    bare <- said(most + 1L)
+    expect_length(bare, length(advised))
+    expect_match(bare, case$kept, fixed = TRUE)
+    expect_false(any(grepl(case$gone, bare, fixed = TRUE)), label = name)
+  }
+})
+
 test_that("a repeated rule counts as long as it is copied or shown (#229)", {
   rules <- data.frame(type = c("disallow", "allow", "disallow"),
                       value = c("/a\001b\tc", "/%C3%A9", "/d"),

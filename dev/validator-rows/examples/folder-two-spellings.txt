@@ -1,0 +1,3 @@
+User-agent: bingbot
+Disallow: /é/*.css
+Disallow: /%C3%A9/*.css

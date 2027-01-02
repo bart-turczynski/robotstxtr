@@ -31,6 +31,9 @@ enum class AccessDecision { allow, disallow };
 enum class DecisionSource { rule, default_allow };
 enum class RuleType { allow, disallow };
 
+// The line that decided, its value as written. An `Allow` for an index page also
+// opens its directory (spec 10, amendment of 2026-12-31): for `/d/` the value here
+// can be `/d/index.html`, which does not match `/d/` when read as a pattern.
 struct RuleMatch {
   RuleType type;
   std::string value;

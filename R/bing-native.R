@@ -16,7 +16,7 @@
 #
 # Returns the native per-row result columns unchanged (see the TU header for the
 # full surface), plus the scalar `n_parse_calls`, and `group_token`, the
-# selection tier `Policy::EvaluateToken` reports read as the group that
+# selection tier `Policy::PrepareToken` reports read as the group that
 # decided (selection_group_token_v1(), ROBO-bqfdoimn).
 # `matcher_input_bytes` counts the bytes inside the window and
 # `matcher_body_truncated` says that the body goes past it.
@@ -57,9 +57,8 @@ bing_body_window <- function(body) {
 # "bingbot" and "adidxbot", in any ASCII case, obey some misspelled field names
 # and a few lines with no colon (its spec, 9.2.4, seen on two dates in Bing
 # Webmaster Tools' tester, not in crawler logs); every other token is
-# "canonical". Since robotstxtbing 0.4.0 the two obey the same lines; they stay
-# apart here because each selects its own groups and a later release may part
-# them again.
+# "canonical". Bingbot alone reads AllowAITraining as Allow and can end a
+# star group at a bare User-agent after a rule with a value.
 bing_token_reading <- function(product_tokens) {
   token <- ascii_lower(as.character(product_tokens))
   token[!token %in% c("bingbot", "adidxbot")] <- "canonical"
@@ -74,7 +73,7 @@ bing_crawler_labels <- c(bingbot = "Bingbot", adidxbot = "AdIdxBot")
 # Policy::inventory(SelectionProfile) (ROBO-clmquwuo, ROBO-tteivedo): per body
 # a list with `parse_status` and, when the body parsed, `groups`, `rules`,
 # `other_lines`, `diagnostics` and `selected`, the start lines of the groups
-# Policy::EvaluateToken selects for each of `product_tokens` (NULL for a token
+# Policy::PrepareToken selects for each of `product_tokens` (NULL for a token
 # it does not evaluate). All of them are of one `reading`
 # (bing_token_reading()): the tokens' own, or, with no token, Bingbot's.
 # Tokens of another reading than that one are an error: their `selected` would

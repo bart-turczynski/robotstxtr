@@ -67,15 +67,16 @@ validation_unsupported <- c(
 #' be about one line, as where crawlers stacked on one group each lose other
 #' `*` rules; the message then gives both numbers. Ten rows or fewer stay
 #' as they are. A code with two severities, such as `user_agent_cut`, is
-#' counted for each apart, so `validation_status` is the same either way,
-#' except on an HTML body (see "HTML bodies" below). A row with no `line` is
-#' never summarized.
+#' counted separately for each. Summarizing these rows preserves
+#' `validation_status`, except on an HTML body (see "HTML bodies" below). A row
+#' with no `line` is never summarized.
 #'
 #' `per_line = TRUE` gives every row. Use it to count the rows of a code or
 #' to read each finding's own message. `diagnostic_count`, `warning_count` and
 #' `error_count` in `documents` count the rows returned, so they are smaller
 #' where a summary row is given; the other columns do not change, but for
-#' `validation_status` on an HTML body. The limit of
+#' `validation_status` on an HTML body and on a file with Cloudflare's text
+#' (`cloudflare_managed_text` in [robots_validation_codes]). The limit of
 #' 100 rows on the Unicode advisories (see [robots_validation_codes]) holds with
 #' `per_line = TRUE` too, and the summary row counts the lines past it.
 #'
@@ -91,10 +92,13 @@ validation_unsupported <- c(
 #' User-agent line that can name a crawler, an Allow or Disallow line in such
 #' a line's group, a Sitemap line or, for Bing, a `Crawl-delay` line in such a
 #' group or, for Yandex, a `Clean-param` line, and the reader accepts its
-#' value. A reader is left out where the package knows its rule matches no URL,
-#' such as `Disallow: private`, for Bing and Yandex one holding a raw accented
-#' letter, for Bing one holding bytes no UTF-8 URL can hold or, for the RFC
-#' 9309 matcher, one with text after a `$`. Yandex alone is named for an empty
+#' value. A reader is left out where the package knows its rule matches no
+#' valid URL, such as `Disallow: private`, for Bing and Yandex one holding a raw
+#' accented letter, for Bing one holding bytes no UTF-8 URL can hold, for
+#' ChatGPT and Gemini one that needs an escape in the URL's path (for Gemini
+#' also in its query) that they read as a plain character, such as `/%41`, for
+#' ChatGPT also one that needs a plain `+` in the path or, for the RFC 9309
+#' matcher, one with text after a `$`. Yandex alone is named for an empty
 #' `Disallow`, which it reads as allowing every URL. Every other line sets no
 #' rule for any reader (blank and comment lines not counted) and is only
 #' counted, though such a line can still keep two User-agent groups apart. The
@@ -285,7 +289,9 @@ NULL
 #'     anywhere in the file, and \code{Crawl-delay} with a number of seconds,
 #'     in a group that names a crawler whose operator says it follows it
 #'     (\code{Bingbot}, \code{AhrefsBot} and others, which the message names)
-#'     or one on which this package has no record. Also info: \code{Host},
+#'     or one on which this package has no record. Bingbot counts only in a
+#'     group that Bing's matcher selects for it, and only with a whole number
+#'     from 1 to 20. Also info: \code{Host},
 #'     which only Yandex read, until 2018. None of them blocks a URL.}
 #'   \item{\code{content_signal_directive} (warning)}{
 #'     A \code{Content-Signal} line, from an expired Internet-Draft that no
@@ -390,7 +396,8 @@ NULL
 #'     is one crawler). In a comment in parentheses or inside a URL, these
 #'     characters separate nothing. The row then says only
 #'     that one line holds one name, what Google's matcher reads, and what
-#'     to write. The report can lack rows, from any check, that go by the
+#'     to write (no advice where a bare \code{User-agent:} follows a
+#'     \code{*} group). The report can lack rows, from any check, that go by the
 #'     names on such a line, or that count crawlers, also those of another
 #'     group: most checks would take the whole value for one crawler. Validate
 #'     the file again once each name has a line of its own.
@@ -579,8 +586,9 @@ NULL
 #'     a NUL, vertical tab or form feed), which puts it in no group (tied to
 #'     the empty line only where a crawler named there would take the rule),
 #'     which reads no rule on the line, and which does not read the file. It
-#'     suggests naming a crawler or deleting empty User-agent lines when
-#'     a reader leaves the rule outside a group because of an empty line.}
+#'     can suggest naming a crawler or deleting empty User-agent lines.
+#'     Where a bare \code{User-agent:} follows a \code{*} group, it suggests
+#'     checking Bingbot's reading before editing the file.}
 #'   \item{\code{allow_all_disallow} (info)}{
 #'     An empty Disallow value, the allow-all idiom: the line adds no
 #'     restriction. In a group that names a crawler and not \code{*}, the
@@ -618,7 +626,7 @@ NULL
 #'     A pattern holds a space, tab, vertical tab or form feed; crawlers
 #'     request URLs with it percent-encoded, so the rule never matches. Of a
 #'     rule that lists paths (\code{/a/, /b/}), the row says to write one line
-#'     for each.}
+#'     for each, if the file has room for them.}
 #'   \item{\code{rule_dot_segment} (warning)}{
 #'     A pattern holds a \code{.} or \code{..} path segment, after a
 #'     \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
@@ -696,7 +704,10 @@ NULL
 #'     same rule with the escape in upper case, as Shopify's default writes
 #'     \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 #'     so the line repeats that rule and a URL written with the lower-case
-#'     escape matches neither; the package's Yandex matcher compares the
+#'     escape matches neither. The message says so of Google alone where one of
+#'     Bing's crawlers does not read both lines as the same rule, for instance
+#'     because one writes a character raw and the other as an escape.
+#'     The package's Yandex matcher compares the
 #'     pattern as written but upper-cases the URL's escapes, so there the line
 #'     matches no URL. The message names the twin's line, and the line
 #'     gets no \code{duplicate_rule} row. Not reported for a line holding a
@@ -811,6 +822,23 @@ NULL
 #'     User-agent line. Not reported for a body cut at \code{max_bytes}. On a
 #'     body that is not valid UTF-8, which Claude-User reads with each invalid
 #'     sequence as U+FFFD, none of these three codes names Claude-User.}
+#'   \item{\code{search_crawlers_blocked} (info)}{
+#'     The file lets Googlebot, Bingbot or YandexBot crawl no page of the
+#'     site: a Disallow of every path, such as \code{Disallow: /}, applies to
+#'     it, and no Allow opens a page. Each of the three is judged by its own
+#'     reader: by a group that names it, else by \code{User-agent: *}. The
+#'     message names those shut out, with the line that does it, says when
+#'     that is right (a test site) and when not, and, for Google and Yandex,
+#'     that their documentation says a blocked page can still be listed in
+#'     search results. An Allow of \code{/robots.txt$} does not count, as it
+#'     opens no page, nor does one that starts with neither \code{/} nor
+#'     \code{*}, as it matches nothing. Nor, for Googlebot and Bingbot, does
+#'     \code{Allow: /} or \code{Allow: *} beside a longer Disallow of every
+#'     path, such as \code{/*}, as their matchers take the longest rule.
+#'     With any other Allow there is no row for that crawler, nor, for
+#'     YandexBot, with an empty \code{Disallow:}. One per file, on the first
+#'     such line. Not reported for a body cut at \code{max_bytes}, for a
+#'     file over 500,000 bytes or for one with a NUL byte outside comments.}
 #'   \item{\code{named_group_not_obeyed} (warning or info)}{
 #'     A group names a crawler token whose reader obeys another group: a
 #'     group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
@@ -834,11 +862,13 @@ NULL
 #'     The \code{User-agent: *} groups hold a non-empty Disallow and no group
 #'     names \code{OAI-SearchBot}, so they do not stop ChatGPT's page
 #'     fetches (\code{ChatGPT-User}), which follow only such a group. A
-#'     warning when a \code{*} group has \code{Disallow: /}, info when it
-#'     restricts only some paths. Labeled inferred when the file names a
-#'     crawler other than \code{ChatGPT-User}, \code{GPTBot},
-#'     \code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no live test
-#'     covered. With \code{Disallow: /}, the row also names which of
+#'     warning when a \code{*} group has a Disallow of every path, such as
+#'     \code{Disallow: /}, longer in bytes than every Allow in the
+#'     \code{*} groups. Otherwise the row is info. Labeled inferred
+#'     when the file names a crawler other than \code{ChatGPT-User},
+#'     \code{GPTBot}, \code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no
+#'     live test covered. With such a block of the whole site, the row also
+#'     names which of
 #'     \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
 #'     \code{Mediapartners-Google}, \code{AdIdxBot} and
 #'     \code{YandexAdditionalBot} the file does not name, as each obeys only a
@@ -861,6 +891,37 @@ NULL
 #'     add a name. A User-agent line that ends past Google's 512,000 bytes is
 #'     not counted. One per vendor, on the first line naming one of its
 #'     crawlers. Not reported for a body cut at \code{max_bytes}.}
+#'   \item{\code{ai_answers_blocked_training_open} (info)}{
+#'     The file blocks the crawler that opens pages to answer users'
+#'     questions but lets the same company's training crawler fetch pages.
+#'     For OpenAI these are \code{ChatGPT-User}, which followed only groups
+#'     naming \code{OAI-SearchBot} in tests, and \code{GPTBot}. For Anthropic
+#'     they are \code{Claude-User} and \code{ClaudeBot}. The package has
+#'     evidence for both roles only for these two companies. The message
+#'     names the line that blocks, gives the lines of the groups that name the
+#'     training crawler (at most five, then a count) or says that no group in
+#'     the file does, and describes how to reverse the two permissions (where
+#'     a bare \code{User-agent:} follows a \code{*} group, it suggests
+#'     checking Bingbot's reading instead). OpenAI says that
+#'     robots.txt rules may not apply to ChatGPT-User.
+#'     The test for a site-wide block follows \code{search_crawlers_blocked},
+#'     with the same files left out. For Claude, \code{Allow: /robots.txt$}
+#'     also prevents a finding because Claude drops a final slash and can
+#'     open \code{/robots.txt/}. Google's matcher must let the training
+#'     crawler fetch the home page and two sample paths at different depths
+#'     both in the original file and without path-specific Allows.
+#'     The validator checks each company separately. It skips a company
+#'     if a User-agent line for its training crawler or the name its fetcher
+#'     follows (\code{OAI-SearchBot} for OpenAI, \code{Claude-User} for
+#'     Anthropic) holds more than the name, as in \code{OAI-SearchBot/1.0},
+#'     or exceeds 16,663 bytes. How the crawler reads such a line is unknown.
+#'     Where \code{Claude-User} follows
+#'     \code{User-agent: *}, that line counts too. For Anthropic there is also
+#'     no finding if the body is not valid UTF-8, if a group naming
+#'     \code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
+#'     or if a Crawl-delay separates the User-agent line ClaudeBot follows
+#'     from a later name in the same group. One row per
+#'     blocking line, including when both companies share it.}
 #'   \item{\code{query_slash_encoded} (warning)}{
 #'     A Disallow whose query, the pattern text after its first written
 #'     \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
@@ -919,7 +980,11 @@ NULL
 #'     the later group's first line naming it; the message lists the earlier
 #'     lines. A warning where one of the groups has an Allow and another a
 #'     Disallow with the same pattern, and the Disallow still binds another
-#'     crawler: the Allow wins, and the message says for whom. A name on
+#'     crawler: the Allow wins, and the message says for whom. Where one of
+#'     the groups stands in text marked as Cloudflare's (between its lines
+#'     \code{# BEGIN Cloudflare Managed content} and
+#'     \code{# END Cloudflare Managed Content}), the message says so
+#'     first, then what the groups do together. A name on
 #'     line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 #'     read that line as User-agent.}
 #'   \item{\code{user_agent_duplicate_in_group} (info)}{
@@ -936,24 +1001,48 @@ NULL
 #'     which Claude-User reads with each invalid sequence as U+FFFD and so may
 #'     read a line fewer, neither this code nor
 #'     \code{user_agent_repeated_group} reports a line naming Claude-User.}
+#'   \item{\code{cloudflare_managed_text} (info)}{
+#'     One row for text marked as Cloudflare's, from the line
+#'     \code{# BEGIN Cloudflare Managed content} to
+#'     \code{# END Cloudflare Managed Content}. By default this row replaces
+#'     \code{content_signal_directive}, \code{user_agent_groups_same_rules} and
+#'     \code{agent_family_partial} for those lines. It includes the warning
+#'     about Content-Signal. If that was the only warning and there were no
+#'     errors, the file now counts as \code{"valid"}. Use \code{per_line = TRUE}
+#'     to get the individual rows too. Rows about effects and the site's own
+#'     rules stay in the report.
+#'     The markers must occur once each, in order, within a file of at most
+#'     512,000 bytes. The validator recognizes the format of Cloudflare's
+#'     example and groups under its policy headings. A \code{User-agent: *}
+#'     group may have a Content-Signal line and must have \code{Allow: /}.
+#'     Named groups must have \code{Disallow: /}. Other rules, unrecognized
+#'     lines or extra comments leave the individual rows in place.}
 #'   \item{\code{user_agent_groups_same_rules} (info)}{
 #'     Separate groups written in plain User-agent, Allow and Disallow lines
 #'     give their crawlers the same rules, as written, so their User-agent
 #'     lines could be stacked in one group (RFC 9309 section 2.2.1).
 #'     Optional cleanup. Anchored on the first group's first line; the
-#'     message names the other groups and the stacked group. Not reported
+#'     message names the other groups and the stacked group, or says that one
+#'     of them is in text marked as Cloudflare's. Not reported
 #'     for a body cut at \code{max_bytes}.}
 #'   \item{\code{empty_disallow_with_full_block} (warning)}{
-#'     The rules one crawler follows hold an empty \code{Disallow:} and
-#'     \code{Disallow: /}: Google and Bing block every path that no Allow
-#'     opens, Yandex allows the paths no longer Disallow matches. Not
-#'     reported beside an Allow of every path, such as \code{Allow: /}.
+#'     The rules one crawler follows hold an empty \code{Disallow:} and a
+#'     Disallow of every path, such as \code{Disallow: /}. Google blocks
+#'     every path that no Allow opens. The message names Bing as blocking
+#'     every path only if its reader gives each crawler in the message a
+#'     Disallow of every path and no nonempty Allow. Yandex allows the paths
+#'     that no longer Disallow matches. No warning beside an Allow of every
+#'     path, such as \code{Allow: /}.
 #'     Anchored on the full-block line. Not reported for a body cut at
 #'     \code{max_bytes}.}
 #'   \item{\code{disallow_tied_by_allow} (warning)}{
-#'     A Disallow never takes effect: an Allow with the identical pattern
-#'     applies to the same crawlers and wins the tie. Anchored on the
-#'     Disallow line; the message names the Allow line. Not reported for a
+#'     An Allow with the same pattern as a Disallow applies to the same
+#'     crawlers and wins the tie. The row on the Disallow line names the
+#'     Allow line. Where a bare \code{User-agent:} follows a \code{*} group,
+#'     the message names only the tie. Removing the Disallow can change
+#'     which rules Bingbot follows.
+#'     Where one of the two stands in text marked as Cloudflare's, as for
+#'     \code{user_agent_repeated_group}, the message says so. Not reported for a
 #'     line with an \code{accepted_directive_prefix_canceled} or
 #'     \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 #'     work, shared with \code{duplicate_rule}, patterns get no row and
@@ -1013,11 +1102,14 @@ NULL
 #'     cut at \code{max_bytes}.}
 #'   \item{\code{allow_index_opens_folder} (warning or info)}{
 #'     An \code{Allow} of an index page (\code{Allow: /d/index.html}) also opens
-#'     its folder \code{/d/} for Google's matcher, and the package's Yandex or
+#'     its folder \code{/d/} for Google's matcher or the package's Bing
+#'     matcher, and the package's Yandex or
 #'     RFC 9309 matcher or Claude-User blocks that folder. A warning where the
 #'     pattern is not the index page alone (\code{/d/index.html.bak},
-#'     \code{/d/index.html?x=1}), as Google's matcher does this whatever
-#'     follows \code{index.htm}; else info. The message names the readers on
+#'     \code{/d/index.html?x=1}), as both try the folder whatever follows
+#'     \code{index.htm}. Otherwise info. Bing is named only for the line its
+#'     matcher reports and for a folder without a percent sign.
+#'     The message names the readers on
 #'     each side and, for a folder with a plain path in a file of at most
 #'     160,000 bytes, the Allow that opens it for all of them. Not reported
 #'     where the group has an Allow of the folder itself (\code{/d/},
@@ -1054,6 +1146,11 @@ NULL
 #'     \code{rel=canonical} consolidates rather than excludes. One row per
 #'     file, on the first such line, listing five lines at most, then a
 #'     count. A heuristic on the pattern text.}
+#'   \item{\code{rule_regular_expression} (warning)}{
+#'     An Allow or Disallow reads like a regular expression, such as
+#'     \code{/[0-9]+/}. Crawlers take \code{[0-9]} literally, so the rule
+#'     may miss the URLs you meant to block or allow. Only \code{*} and a
+#'     final \code{$} are special in robots.txt.}
 #'   \item{\code{rule_star_led_pattern} (info)}{
 #'     An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 #'     outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -1271,7 +1368,9 @@ NULL
 #'     \code{allow_reopens_wildcard_disallow},
 #'     \code{named_group_not_obeyed}, \code{user_agent_product_name},
 #'     \code{bing_rule_raw_non_ascii} or \code{rule_end_anchor_query} row says
-#'     to add lines that could take the file past that size. One per file. Not
+#'     to add lines that could take the file past that size, or past the 16,384
+#'     Allow and Disallow lines that the package's Bing matcher reads. One per
+#'     file. Not
 #'     reported for an HTML body in the default view, whose rows name the
 #'     readers of each line.}
 #'   \item{\code{body_truncated} (warning)}{
@@ -1439,19 +1538,19 @@ NULL
 #' as RFC 9309 section 2.2.1 says. Each `*` Allow or Disallow is compared
 #' with the named crawler's rules by type and value, except that a `*` Allow
 #' matching every path is not listed, because the named group's own rules are
-#' what the crawler follows. Such an Allow is `/` with any `*`s after it, or a
-#' run of `*`s with an optional `/` before and an optional final `$` (`/`,
-#' `/*`, `*`, `/*$`, `*$`; `/$` is not one). A trailing `*` is ignored (`/x`
-#' equals `/x*`, and `*` and `/*` equal `/`), `$` is not, and empty values are
-#' left out. The message lists the missing `*` rules, ten at most. A crawler
-#' whose rules are all explicit allow-all (an empty `Disallow:` or an
-#' every-path `Allow`, as above) is not reported; an empty `Allow:` is ignored,
-#' and a crawler whose groups have no other rule is reported. A crawler whose
-#' merged groups disallow `/` (a `Disallow` of `/`, `/*`, `*`, `**` or `/**`,
-#' not one ending in `$`) and hold no non-empty `Allow` is in a full block:
-#' the `*` Disallows it lacks add nothing, so only its lost `*` Allow rules are
-#' listed, as rules that may be meant as exceptions. An empty `Allow:` does not
-#' cancel a full block.
+#' what the crawler follows. Such an Allow is one `/`, with any `*`s before and
+#' after it, or a run of `*`s alone, and may end in a `$` after a `*` (`/`,
+#' `/*`, `*`, `*/`, `*/*`, `/*$`, `*$`; `/$` is not one). A trailing `*` is
+#' ignored (`/x` equals `/x*`, and `*` and `/*` equal `/`), `$` is not, and
+#' empty values are left out. The message lists the missing `*` rules, ten at
+#' most. A crawler whose rules are all explicit allow-all (an empty `Disallow:`
+#' or an every-path `Allow`, as above) is not reported; an empty `Allow:` is
+#' ignored, and a crawler whose groups have no other rule is reported. A crawler
+#' whose merged groups disallow every path (a `Disallow` of `/`, `/*`, `*`,
+#' `*/*`, `/*$` and the like, not `/$`) and hold no non-empty `Allow` is in a
+#' full block: the `*` Disallows it lacks add nothing, so only its lost `*`
+#' Allow rules are listed, as rules that may be meant as exceptions. An empty
+#' `Allow:` does not cancel a full block.
 #'
 #' The package's Bing matcher can give Bingbot or AdIdxBot a `*` rule that one
 #' of these three rows names, such as one below a misspelled `UserAgent: *`
@@ -1684,13 +1783,14 @@ NULL
 #'
 #' For `user_agent_repeated_group` and `empty_disallow_with_full_block`, every
 #' engine merges the groups that name one crawler (`design/engine-profiles.md`
-#' section 5e), each as it reads their lines: in a file with a line that only
-#' Bing's own crawlers obey, the message says where Bingbot or AdIdxBot
-#' does not follow every one of the groups, or is not blocked. Where Bing or
-#' Yandex, as it parses the file, does not give the crawler the rules of those
-#' groups, or the full block and the empty `Disallow:`, the message leaves that
-#' engine out and gives no advice. An `empty_disallow_with_full_block` message
-#' gives none either where a matcher groups the file's User-agent lines
+#' section 5e), each as it reads their lines. In a file with a line that only
+#' Bing's own crawlers obey, `user_agent_repeated_group` says where Bingbot
+#' or AdIdxBot does not follow every one of the groups. Where Bing or Yandex
+#' does not give a crawler the rules of those groups, the message leaves that
+#' engine out and gives no advice. The `empty_disallow_with_full_block` row
+#' leaves out Bing where it gives a crawler a nonempty Allow or no full block,
+#' and Yandex where it gives a crawler no empty `Disallow:`. It gives no advice
+#' in either case or where a matcher groups the file's User-agent lines
 #' otherwise than Google's. The advice on a full block and an empty
 #' `Disallow:` says what to write in place of a line and never to delete it, as
 #' the User-agent lines of a group left without a rule join the next group (RFC
@@ -1708,8 +1808,8 @@ NULL
 #' every crawler of the `Disallow`'s group, `disallow_tied_by_allow` says it
 #' instead. The `empty_disallow_with_full_block` warning fires
 #' within one group too, where the engines split the same way, and beside an
-#' Allow of some paths, which Google and Bing then leave open. An every-path
-#' Allow beside `Disallow: /` is no split (every engine allows) and draws
+#' Allow of some paths. An every-path Allow beside `Disallow: /` is no split
+#' (every engine allows) and draws
 #' neither. A `user_agent_repeated_group` row never counts a User-agent on
 #' line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read
 #' that line as User-agent (2026-11-13), so moving its group's rules would
@@ -1792,11 +1892,20 @@ NULL
 #' `User-agents` as `User-agent`, and `Allow` followed by U+00BA as `Allow`. It
 #' also obeys a few lines with no colon: `Disallow` with one space, one tab or
 #' three spaces before a path led by `/`, `Disalow` or `Allow` with one space
-#' before such a path, and the line `User-agent Other`. For any other crawler
-#' Bing's reading has none of them. They rest on Bing Webmaster Tools tester
-#' readings on two dates, not on crawler logs. Where such a line makes the two
-#' crawlers read a file otherwise, the rows about Bing read each in the groups
-#' it follows and name it.
+#' before such a path, and the line `User-agent Other`. Where an access name
+#' is followed by a space or slash and then text with a colon, both crawlers
+#' take the value after the first colon. For example, `Disallow /a:/b` blocks
+#' `/b`. Only Bingbot reads `AllowAITraining` as `Allow`, in that case alone.
+#' Only Bingbot ends a group named solely by `*` at a bare `User-agent:`
+#' directly after a rule with a value. Blank and comment lines between them
+#' do not count. A space or comment after the colon keeps the group open.
+#' Where a bare `User-agent:` follows a `*` group, check Bingbot's reading
+#' before editing. The validator gives this reminder in place of advice to
+#' delete or replace lines.
+#' These readings follow tests in Bing Webmaster Tools and inferences from
+#' them. Other tokens use the ordinary field names. Where such a line makes
+#' the two crawlers read a file otherwise, the rows about Bing read each in
+#' the groups it follows and name it.
 #'
 #' For `disallow_tied_by_allow`, an Allow and a Disallow with the same
 #' pattern match the same paths with the same priority, and Allow wins the
@@ -2029,6 +2138,26 @@ NULL
 #' the bytes read: a line past the cut that would tie a Disallow, such as
 #' an identical Allow, is not seen.
 #'
+#' `rule_regular_expression` checks Allow and Disallow lines in groups that
+#' name a crawler. It looks for an escaped dot, a range in brackets such as
+#' `[0-9]` or `[a-z]`, or a choice such as `(a|b)` in the path. A dot before a
+#' star alone is not enough. In `/name.*` and `/search/.*`, the dot can be
+#' literal. The check skips ordinary query parameters such as `filter[price]=`.
+#'
+#' It checks patterns of up to 500 printable ASCII bytes that start with `/`
+#' or `*`. It reports a rule only if the package's Google, Bing, Yandex and
+#' RFC 9309 matchers all miss a path that fits the apparent intent. The
+#' warning explains which text crawlers read literally. Changing the pattern
+#' can change which URLs crawlers may fetch.
+#'
+#' The following checks skip lines with these shapes to avoid giving advice
+#' that assumes an ordinary pattern. They are `rule_end_anchor_query`,
+#' `allow_end_anchor_query`, `rule_slash_split`, `allow_opens_for_some`,
+#' `query_slash_encoded`, `rule_query_parameter_position` and
+#' `rule_query_parameter_valueless`. A rule that gets `rule_cut_by_nul` gets
+#' no regular expression warning. For a body cut at `max_bytes`, the check
+#' covers the lines read.
+#'
 #' `rule_slash_pair` and `rule_slash_split` read only literal patterns: led
 #' by `/`, of printable ASCII other than space, with no `*`, `$`, `?` or
 #' `%`, and no `.` or `..` segment anywhere, the end included (`/a/.`),
@@ -2048,9 +2177,9 @@ NULL
 #' with `YandexAdditionalBot` (`YandexAdditionalBot/1`) with that, so a pair
 #' only Google's cut merge forms gets no row; `rule_slash_split` is
 #' reported only where the whole-value merge and Google's merge give the
-#' same decisions and deciding lines. A body cut at `max_bytes` gets
-#' `rule_slash_pair`, which a later line cannot undo, but not
-#' `rule_slash_split`, which a later Allow could change. Both checks read
+#' same decisions and, for an Allow, deciding lines. A body cut at
+#' `max_bytes` gets `rule_slash_pair`, which a later line cannot undo, but
+#' not `rule_slash_split`, which a later Allow could change. Both checks read
 #' their candidates in line order within a fixed amount of work, linear in
 #' the file's rules and candidates; when a check stops before the last one,
 #' one `rule_check_stopped` row says how many it found, checked and
@@ -2157,12 +2286,13 @@ NULL
 #'
 #' `allow_index_opens_folder` reads an Allow whose last part starts with
 #' `index.htm`. Its folder is the value up to the last `/`, asked for as a path
-#' with each run of `*` written `x`. The row names Google's matcher where it
-#' opens the folder by this Allow for every name of the group it is asked for,
+#' with each run of `*` written `x`. The row names Google's matcher and the
+#' package's Bing matcher where each opens the folder by this Allow for
+#' every crawler of the group it is asked for (Bingbot or AdIdxBot on Bing),
 #' and the RFC 9309 matcher, asked for the same names but Google's own
 #' crawlers, and Yandex's where they block it for all of theirs. Claude-User is
 #' named where it follows the group, and ChatGPT-User only where the group
-#' names `OAI-SearchBot`. The row does not speak of Bing. It says what to add
+#' names `OAI-SearchBot`. The row says what to add
 #' to open the folder for every reader, `Allow: /d/$`, only where the folder
 #' has at most 60 characters, each a letter, a digit, `-`, `_`, `.` or `/`, and
 #' no part that starts with `index.htm`. The rule was tried first: with it,
@@ -2380,7 +2510,9 @@ NULL
 #' @param per_line `FALSE` (default) gives one summary row for a code with
 #'   more than ten rows of one severity in a document, and leaves out the
 #'   lines of an HTML page that set no rule for any reader; `TRUE` gives every
-#'   row. See "Many rows of one code" and "HTML bodies" in
+#'   row. For Cloudflare's text, `TRUE` also gives the Content-Signal warning
+#'   its own row, which can change `validation_status`.
+#'   See "Many rows of one code" and "HTML bodies" in
 #'   [robots_validate_text()].
 #' @param extra_crawlers `NULL` (default), or a character vector of crawler
 #'   names to add to the package's list for the `user_agent_near_miss` check:
@@ -3063,8 +3195,9 @@ html_google_view <- function(bytes, groups, sitemaps = integer()) {
 # The lines of `view` (html_google_view()) that bind the agent reader
 # `reader`, as its matcher selects them: the groups naming the token it
 # answers to, else, unless it ignores them, the `*` groups. Its lines are the
-# User-agent lines that select those groups, and their rules. No Sitemap line:
-# no probe saw an agent use one.
+# User-agent lines that select those groups, and their rules, less those that
+# no valid URL of it can match (html_agent_misses()). No Sitemap line: no probe
+# saw an agent use one.
 html_agent_lines <- function(view, reader) {
   table <- engine_reader_group_selection_v1()
   row <- table[table$reader == reader & table$robots_product_token %in%
@@ -3076,8 +3209,42 @@ html_agent_lines <- function(view, reader) {
   }
   rules <- view$rules[view$rules$group %in% agents$group[binds], ,
                       drop = FALSE]
+  rules <- rules[!html_agent_misses(rules, reader), , drop = FALSE]
   html_line_kinds(c(agents$line[binds], rules$line),
                   c(rep("user-agent", sum(binds)), rules$type))
+}
+
+# Whether the agent `reader` writes some character of each of `rules` in another
+# way in the path of every URL, and not in the rule: `/%41` under `chatgpt`,
+# which reads that URL as `/A` (#277). Only what stands before the first `*` or
+# `?` is sure to be in the path. `gemini` does the same in a query (#273), so a
+# `?` doesn't end what is looked at there. A `$` at the end is an anchor, and
+# `/a/%2E$` the dot segment that `gemini` leaves as it is. Of an Allow of an
+# index page only the folder counts, which Google's matcher tries too
+# (HandleAllow() in src/robots.cc). A value that starts with `/;` can match a
+# `;` before the host, where no step changes a URL. A reader that also checks
+# the URL as written misses none. A URL with a stray `%`, such as `/%%341`,
+# doesn't count: it isn't valid, and can still hold `%41` once it is decoded.
+html_agent_misses <- function(rules, reader) {
+  steps <- agent_preset_url_steps_v1(reader)
+  steps <- steps[startsWith(steps, "decode_") | steps == "encode_path_plus"]
+  missed <- rep(FALSE, nrow(rules))
+  if (length(steps) == 0L || agent_checks_written_v1(reader)) {
+    return(missed)
+  }
+  path <- rules$value
+  allow <- rules$type == "allow"
+  path[allow] <- sub("(?s)/index[.]htm[^/]*\\z", "/", path[allow],
+                     perl = TRUE, useBytes = TRUE)
+  end <- if ("decode_query_unreserved" %in% steps) "[*]" else "[*?]"
+  path <- sub(paste0("(?s)(", end, ".*|[$]\\z)"), "", path, perl = TRUE,
+              useBytes = TRUE)
+  at <- grep("^(?!/;).*[%+]", path, perl = TRUE, useBytes = TRUE)
+  url <- paste0("http://x", path[at])
+  missed[at] <- vapply(url, function(one) {
+    length(url_byte_steps_v1(one, steps)$changed) > 0L
+  }, NA)
+  missed
 }
 
 # The lines of Bing's own parse inventory that it uses, from `views`
@@ -3164,37 +3331,17 @@ html_bing_crawler_lines <- function(native) {
                   c(rep("user-agent", sum(live)), rules$type[used]))
 }
 
-# The rule lines each of Bing's crawlers follows (`views`, engine_views()), or
-# NULL where neither reads the file apart (bing_crawler_inventories()), as
-# html_bing_crawler_lines() gives them: `own`, by
-# its own reading, and `exact`, as if it read the file as any other token. A
-# User-agent line only it obeys can take a rule from a crawler, so a line in
-# `exact` may be missing from `own`. `dropped`: the rule lines it reads in no
-# group it selects.
+# For each of Bing's crawlers, the rule lines it reads in no group it
+# selects (`dropped`), or NULL where neither reads the file apart
+# (bing_crawler_inventories()).
 bing_crawler_follows <- function(views) {
   crawlers <- bing_crawler_inventories(views)
   if (is.null(crawlers)) {
     return(NULL)
   }
-  canonical <- views("bing")$native
-  agents <- canonical$groups$group_agents
-  # The groups holding a value that `test` accepts, by their start lines.
-  holding <- function(test) {
-    canonical$groups$line[vapply(agents, function(values) {
-      any(vapply(values, test, NA))
-    }, NA)]
-  }
   lapply(crawlers, function(own) {
-    held <- holding(function(value) bing_agent_reading(value) == own$reading)
-    if (length(held) == 0L && own$reading == "bingbot") {
-      held <- holding(function(value) identical(value, charToRaw("*")))
-    }
-    exact <- c(canonical[c("groups", "rules")],
-               list(selected = list(held), reading = own$reading))
     selected <- own$groups$group_id[own$groups$line %in% own$selected[[1L]]]
-    list(own = html_bing_crawler_lines(own),
-         exact = html_bing_crawler_lines(exact),
-         dropped = own$rules$line[!own$rules$group_id %in% selected])
+    list(dropped = own$rules$line[!own$rules$group_id %in% selected])
   })
 }
 
@@ -3396,7 +3543,7 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   # The stages on the bytes `body`, in the order they add rows
   # (R/validation-stages.R).
   read <- function(body) {
-    doc <- validation_document(body, bytes, body_truncated, budget)
+    doc <- validation_document(body, bytes, body_truncated, budget, per_line)
     log <- validation_log(doc$raw_lines)
     report_bytes(doc, log)
     known <- validation_known_findings(doc)
@@ -3428,6 +3575,9 @@ validate_document_bytes <- function(bytes, source_id, source_type,
   if (nrow(lists) > 0L) {
     renamed <- read(user_agent_lists_renamed(doc, lists$line))
     rows <- rows_without_lists(rows, renamed$rows, lists)
+  }
+  if (doc$groups$bing_bare) {
+    rows <- bare_agent_cautions(rows, lists$line)
   }
   if (!per_line) {
     rows <- trim_validation_rows(rows, whole$html, directives)
@@ -3919,9 +4069,8 @@ rsl_license_scope <- function(at, first, names, has_global, local_groups) {
 # - `bing`: how the package's Bing matcher reads each line for a token other
 #   than Bing's own crawlers (bing_inventory_kinds()); NULL, with
 #   `bing_unavailable` TRUE, where Bing's parser refuses the body at a limit.
-# - `bing_crawlers`: the same for Bingbot and AdIdxBot, where a line's kind
-#   differs for one of them (a misspelled field name, or a line with no
-#   colon); else NULL.
+# - `bing_crawlers`: the same for Bingbot and AdIdxBot, where the kind or group
+#   of a line differs for one of them, else NULL.
 # - `yandex_malformed`: the lines Yandex reads as malformed, and which of them
 #   it skips (yandex_malformed_lines()).
 # - `n_lines`: the number of `raw_lines`.
@@ -3954,12 +4103,17 @@ add_native_kinds <- function(groups, raw_lines, views) {
   kinds <- lapply(c(bing = "bing", bingbot = "bingbot", adidxbot = "adidxbot"),
                   function(reader) views(reader)$kinds)
   own <- kinds[c("bingbot", "adidxbot")]
-  if (all(vapply(own, identical, NA, kinds$bing))) {
+  # A bare User-agent can leave Bingbot's following rules in no group
+  # even when every line has the same kind for all three readings.
+  if (all(vapply(own, identical, NA, kinds$bing)) &&
+        identical(views("bingbot")$native$rules$group_id,
+                  views("bing")$native$rules$group_id)) {
     own <- NULL
   }
   # list() keeps a NULL as an element, so `$bing` never partially matches.
   c(groups, list(bing = kinds$bing, bing_crawlers = own,
                  bing_unavailable = is.null(kinds$bing),
+                 bing_bare = length(views("bingbot")$bare$line) > 0L,
                  yandex_malformed = yandex_malformed_lines(
                    views("yandex")$native, raw_lines
                  ),
@@ -4027,11 +4181,12 @@ validation_google_tokens <- function() {
 # sentence, and is a warning where its `warn` holds (ROBO-frmysrfv). A line
 # that lists several names gets a warning of its own
 # (user_agent_list_messages(), #267), for which `size` is the file's size, or
-# Inf where that is unknown.
+# Inf where that is unknown, and `bare` is its groups' `bing_bare`.
 user_agent_cut_rows <- function(agents, has_global, global_groups,
                                 over_window = FALSE,
                                 global_read = has_global,
-                                whole_value = NULL, size = 0L) {
+                                whole_value = NULL, size = 0L,
+                                bare = FALSE) {
   all_agents <- agents
   agents <- agents[agents$noted & !agents$hidden, , drop = FALSE]
   if (nrow(agents) == 0L) {
@@ -4229,7 +4384,8 @@ user_agent_cut_rows <- function(agents, has_global, global_groups,
   several <- user_agent_lists_names(agents$value)
   if (any(several)) {
     message[several] <- trimws(paste(
-      user_agent_list_messages(agents$value[several], token[several], size),
+      user_agent_list_messages(agents$value[several], token[several], size,
+                               bare),
       lookalike[several]
     ), "right")
   }
@@ -5933,10 +6089,12 @@ ai_reader_tokens <- function() {
 # Each is a pass over the lines and rules, so linear in both. A cut body is
 # skipped by the caller: a line past the cut could name the missing token.
 # named_group_not_obeyed says to add no line where the file, of `size` bytes and
-# lines of `line_bytes`, could pass a reader's size limit with them
-# (chatgpt_advice_fits(), #229).
+# lines of `line_bytes`, could pass a reader's size limit, or Bing's limit of
+# rules, with them (chatgpt_advice_fits(), #229, #285). `folded`: the lines
+# whose family rows another row stands for (cloudflare_folding()).
 ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
-                                        line_bytes = integer()) {
+                                        line_bytes = integer(),
+                                        folded = NULL) {
   all_agents <- groups$agents
   agents <- all_agents[nzchar(all_agents$key) & !all_agents$misnamed, ,
                        drop = FALSE]
@@ -5948,15 +6106,16 @@ ai_reader_group_diagnostics <- function(groups, views, literal, size = 0L,
            agents, search_groups, all_agents$group[all_agents$global],
            same_group_rules(groups$rules, user_groups, search_groups),
            function(n) {
-             chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
-                                 line_bytes)
+             !any(user_groups %in% groups$marked) &&
+               chatgpt_advice_fits(n, groups, length(search_groups) == 0L, size,
+                                   line_bytes, views)
            }
          )),
     list(wildcard_group_row(groups, agents, views,
                             length(search_groups) > 0L)),
     agent_family_partial_rows(agents, function(tokens) {
       literal(tokens)[match(agents$line, all_agents$line)]
-    })
+    }, folded)
   )
   found <- do.call(rbind, found)
   found[order(found$line), , drop = FALSE]
@@ -6060,10 +6219,10 @@ same_group_rules <- function(rules, a, b) {
       return(sort(unique(paste(own$type, own$value)), method = "radix"))
     }
     value <- sub("[*]+$", "", own$value, useBytes = TRUE)
-    value[!nzchar(value)] <- "/"
     # A `$` that a `*` follows is no end anchor.
     anchored <- endsWith(value, "$")
     value[anchored] <- own$value[anchored]
+    value[whole_site_value(own$value)] <- "/"
     value <- unique(value)
     sort(value[!within_a_prefix(value)], method = "radix")
   }
@@ -6088,14 +6247,16 @@ within_a_prefix <- function(values) {
 
 # Whether each of `n` ChatGPT-User groups can take a line that names
 # OAI-SearchBot and, where no group names it yet (`leaves_star`), every
-# `User-agent: *` rule (lines_fit_size_limits()).
-chatgpt_advice_fits <- function(n, groups, leaves_star, size, line_bytes) {
+# `User-agent: *` rule (lines_fit_size_limits(), rules_fit_bing_limit()).
+chatgpt_advice_fits <- function(n, groups, leaves_star, size, line_bytes,
+                                views) {
   star <- groups$groups$group[groups$groups$global]
   rules <- groups$rules[leaves_star & groups$rules$group %in% star, ]
   each <- c(nchar("User-agent: OAI-SearchBot"),
             repeated_rule_bytes(rules, line_bytes))
   # The groups' lines counted as one, with the line ends between them.
-  lines_fit_size_limits(size, bytes = n * sum(each + 2) - 2)
+  lines_fit_size_limits(size, bytes = n * sum(each + 2) - 2) &&
+    rules_fit_bing_limit(views, n * nrow(rules))
 }
 
 # The crawlers besides ChatGPT-User that never follow `User-agent: *`:
@@ -6133,7 +6294,11 @@ wildcard_group_row <- function(groups, agents, views, search) {
                            rules$group %in% global]
   restrict <- which(rules$type == "disallow" & !rules$empty &
                       rules$group %in% global & !rules$value %in% allowed)
-  full <- restrict[rules$key[restrict] == "disallow /"]
+  full <- restrict[whole_site_value(rules$value[restrict])]
+  # A tie or a longer Allow can open even one path. Name a block only
+  # where the Disallow outranks every Allow of the merged groups.
+  open <- max(0L, nchar(allowed, "bytes"))
+  full <- full[nchar(rules$value[full], "bytes") > open]
   message <- c(
     if (length(restrict) > 0L && !search) chatgpt_wildcard_sentences(agents),
     if (length(full) > 0L) {
@@ -6194,8 +6359,9 @@ wildcard_ignorers_sentence <- function(named, line) {
 # group naming it does not bind (#157). `agents` are the User-agent
 # lines Google reads a name from, and `literal`, given names, says which of
 # them each line names (google_agent_literal()). A name left out that a line
-# holds with more text (`GPTBot/1.0`) is listed with that line.
-agent_family_partial_rows <- function(agents, literal) {
+# holds with more text (`GPTBot/1.0`) is listed with that line. A vendor whose
+# names stand on `folded` lines only gets no row (#281).
+agent_family_partial_rows <- function(agents, literal, folded = NULL) {
   if (nrow(agents) == 0L) {
     return(NULL)
   }
@@ -6217,7 +6383,8 @@ agent_family_partial_rows <- function(agents, literal) {
   lapply(unique(names$vendor[named]), function(vendor) {
     family <- names$vendor == vendor
     left <- which(family & !named & wanted)
-    if (length(left) == 0L) {
+    if (length(left) == 0L ||
+          cloudflare_folds(folded, agents$line[agents$key %in% key[family]])) {
       return(NULL)
     }
     ai_reader_group_row(
@@ -6731,16 +6898,39 @@ bing_star_is_bingbot <- function(agents, bing_crawlers) {
          bing_crawlers$bingbot[agents$line] == "agent")
 }
 
-# The end of a row that says what Google does with a line, in a file holding a
-# line that only Bing's own crawlers read (`bing_crawlers` of
-# validation_groups()), for its misspelled field name or missing colon. What
+# The end of a row that says what Google does with a line, in a file that
+# Bingbot or AdIdxBot reads in its own way (`bing_crawlers` of
+# validation_groups()): a rule or group that other Bing tokens do not have. What
 # such a file does on Bing without the line depends on the lines around it, so
 # the row gives no advice (ROBO-tteivedo).
 bing_names_note <- paste(
-  "The package's Bing matcher reads a line of this file as a rule or",
-  "User-agent line for Bingbot and AdIdxBot only, for its field name or",
-  "missing colon, so check what those two do before you change this line."
+  "The package's Bing matcher does not read this file alike for all of",
+  "Bing's crawlers, so check what Bingbot and AdIdxBot do before you change",
+  "this line."
 )
+
+# In a file with a bare User-agent after a star group, even several edits
+# together can affect Bingbot's grouping. Give one caution throughout.
+bing_bare_note <- paste(
+  "An empty User-agent line can end a * group for Bingbot, so check what",
+  "Bingbot reads before editing this file."
+)
+
+# Changes of name, too, can change which rules Bingbot follows. Give these
+# findings without a suggested edit to a User-agent line or a group. The
+# lines `lists` have such a text already (user_agent_list_messages()).
+bare_agent_cautions <- function(rows, lists = integer()) {
+  facts <- c(
+    user_agent_cut = "Readers can take different names from this line.",
+    user_agent_near_miss = "This name resembles another crawler's name.",
+    user_agent_product_name = "This line names a product.",
+    ai_training_token_stacked = "A policy token shares a group with a crawler."
+  )
+  at <- which(rows$code %in% names(facts) &
+                !(rows$code == "user_agent_cut" & rows$line %in% lists))
+  rows$message[at] <- paste(facts[rows$code[at]], bing_bare_note)
+  rows
+}
 
 # The same where Bing's parser refuses the file at a limit.
 bing_unavailable_note <- paste(
@@ -6752,6 +6942,7 @@ bing_unavailable_note <- paste(
 # row that would give it (NULL), bing_unavailable_note where Bing's parser
 # refuses the file (`groups`, validation_groups()).
 bing_change_note <- function(groups, note = NULL) {
+  if (isTRUE(groups$bing_bare)) return(bing_bare_note)
   if (is.null(note) && groups$bing_unavailable) bing_unavailable_note else note
 }
 
@@ -7186,10 +7377,12 @@ joined_user_agent_diagnostics <- function(groups, parsed, views, cap = 5L) {
   }
   known <- list(
     agents = agents, parsed = parsed, lines = lines, group_rules = group_rules,
+    blocks = joined_blocks(groups, views),
+    bare = groups$bing_bare,
     crawler_lines = joined_crawler_lines(groups, parsed, agents, lines),
     # What each crawler follows in the engines' own parses (ROBO-krwiccrm).
     reach = engine_reach(groups, views),
-    unread = joined_unread_rules(groups, views)
+    unread = joined_unread_rules(groups, views), marked = groups$marked
   )
   out <- lapply(joins, joined_user_agent_row, known)
   check_rows(
@@ -7293,10 +7486,10 @@ joined_group_rules <- function(rules, n_groups) {
     joined_rule_lines(rules$line[rows])
   }, "")
   block <- character(n_groups)
+  whole <- whole_site_disallow(rules)
   block[at] <- vapply(by_group, function(rows) {
-    root <- rows[!is.na(rules$key[rows]) & rules$key[rows] == "disallow /"]
-    allows <- rules$type[rows] == "allow" & !rules$empty[rows]
-    if (length(root) == 0L || any(allows)) {
+    root <- rows[whole[rows]]
+    if (length(root) == 0L) {
       return("")
     }
     sprintf(", including a full block (`Disallow: %s`, line %d)",
@@ -7455,12 +7648,16 @@ joined_run_ends_before <- function(line, lines) {
 # them together on Google alone: Yandex counts as one that does not merge them,
 # the row names a Bing crawler, and an AI fetcher gets no row. `ties`: a
 # function of the rows, the lines that name a crawler for each engine and the
-# names, giving repeated_tie_sentences().
+# names, giving repeated_tie_sentences(). Where one of the groups stands between
+# the markers `marked` (cloudflare_block()), the row has a text of its own
+# (cloudflare_group_message(), #279), with what `effect` says of the rules
+# (cloudflare_effect()).
 repeated_group_diagnostics <- function(groups, skip = integer(),
                                        owned = integer(), cap = 5L,
                                        claude_user = TRUE, has_bom = FALSE,
                                        bing_follows = NULL, views = NULL,
-                                       own = NULL, ties = NULL) {
+                                       own = NULL, ties = NULL,
+                                       marked = NULL, effect = NULL) {
   agents <- groups$agents
   if (has_bom) {
     agents <- agents[agents$line != 1L, , drop = FALSE]
@@ -7512,9 +7709,15 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
   # naming it the engine does not read as User-agent (ROBO-krwiccrm).
   reach <- engine_reach(groups, views)
   whole <- c(NA, "all")
+  # A rule Yandex reads and puts in no group is no crawler's there: a
+  # User-agent line without a name ended the group above it (#291).
+  unheld <- views("yandex")$native$diagnostics
+  unheld <- unheld$line[unheld$code == "orphan_directive"]
+  unheld <- groups$rules$group[groups$rules$line %in% unheld]
   merged <- list(
     bing = reach$bing_reads & reach$bing %in% whole & reach$bingbot %in% whole,
-    yandex = reach$yandex_reads & reach$yandex %in% whole
+    yandex = reach$yandex_reads & reach$yandex %in% whole &
+      !groups$agents$group %in% unheld
   )
   split_from <- lapply(c(Bing = "bing", Yandex = "yandex"), function(engine) {
     merges <- merged[[engine]][match(line, groups$agents$line)]
@@ -7554,18 +7757,31 @@ repeated_group_diagnostics <- function(groups, skip = integer(),
   others_from <- lapply(by_id, function(rows) {
     match(TRUE, named[rows] != named[[rows[[1L]]]])
   })
+  # The rank of a token's first group in the marked text.
+  in_marked <- cloudflare_holds(marked, line)
+  marked_from <- if (any(in_marked)) {
+    lapply(by_id, function(rows) match(TRUE, in_marked[rows]))
+  }
   message <- vapply(row, function(k) {
     i <- later[[k]]
     n <- rank[[i]] - 1L
     bing <- bing_apart[[k]]
+    of <- by_id[[id[[i]]]]
+    crawler <- if (!global[[i]]) ai_training_name(written[[id[[i]]]][[1L]])
+    beside <- isTRUE(rank[[i]] >= marked_from[[id[[i]]]])
     repeated_group_message(
-      if (global[[i]]) "*" else token[[i]], line[[i]],
-      if (!global[[i]]) ai_training_name(written[[id[[i]]]][[1L]]),
-      line[by_id[[id[[i]]]][seq_len(min(cap, n))]], n, splits[[k]],
+      if (global[[i]]) "*" else token[[i]], line[[i]], crawler,
+      line[of[seq_len(min(cap, n))]], n, splits[[k]],
       if (!is.null(bing)) bing_crawler_labels[[bing]],
       claude_user,
       isTRUE(rank[[i]] >= others_from[[id[[i]]]]),
-      said[[k]]
+      said[[k]],
+      if (beside) line[[of[[marked_from[[id[[i]]]]]]]],
+      if (beside && claude_user && length(of) == 2L &&
+            !any(splits[[k]]) && is.null(bing) && all(is.na(short[of]))) {
+        effect(group[of])
+      },
+      groups$bing_bare
     )
   }, "")
   check_rows("user_agent_repeated_group", line[later[row]], message,
@@ -7589,10 +7805,17 @@ bing_crawler_of_ids <- function(groups, agents, id) {
 # the `n` lines naming it in earlier groups. `splits`: per engine but Google,
 # whether it does not merge these groups. `bing_apart`: the Bing crawler that
 # does not follow every one of them, or NULL. `tie`: repeated_tie_sentences(),
-# or "".
+# or "". `marked`: the first of these lines in text marked as Cloudflare's, or
+# NULL; `effect`: cloudflare_effect() of them, or NULL.
 repeated_group_message <- function(token, at, crawler, shown, n, splits,
                                    bing_apart, claude_user, shared,
-                                   tie = "") {
+                                   tie = "", marked = NULL, effect = NULL,
+                                   bare = FALSE) {
+  if (!is.null(marked)) {
+    return(cloudflare_group_message(ai_training_name(token), at, crawler,
+                                    shown, n, splits, bing_apart, claude_user,
+                                    tie, marked, effect, bare))
+  }
   several <- n > 1L
   limited <- any(splits)
   merge <- if (limited) {
@@ -7602,7 +7825,9 @@ repeated_group_message <- function(token, at, crawler, shown, n, splits,
     paste("Google, Bing and Yandex merge every group that names the same",
           "crawler")
   }
-  advice <- if (limited) {
+  advice <- if (isTRUE(bare)) {
+    bing_bare_note
+  } else if (limited) {
     engine_groups_note
   } else if (shared) {
     # One group can change the rules of the others (#135).
@@ -7694,7 +7919,7 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
     who <- user_agent_duplicate_readers(groups, agents, pair)[repeated]
     paste0(".", ifelse(is.na(who), "", sprintf(
       " %s this line as a User-agent line and not line %d.", who, first_line
-    )), " ", bing_names_note)
+    )), " ", bing_change_note(groups, bing_names_note))
   } else {
     apart <- engine_joins(groups, views, at)
     for (reader in engine_readers(groups)) {
@@ -7703,8 +7928,15 @@ user_agent_duplicate_in_group_diagnostics <- function(groups,
       other <- view$agent_group[match(first_line, view$agent_line)]
       apart <- apart | (!is.na(own) & (is.na(other) | own != other))
     }
-    ifelse(apart, paste0(". ", engine_groups_note), user_agent_delete(groups))
+    ifelse(apart, paste0(". ", bing_change_note(groups, engine_groups_note)),
+           user_agent_delete(groups))
   }
+  marked <- cloudflare_holds(groups$markers, at)
+  either <- marked | cloudflare_holds(groups$markers, first_line)
+  ending[either] <- sprintf(
+    ". Line %d is in text marked as Cloudflare's.",
+    ifelse(marked, at, first_line)[either]
+  )
   message <- sprintf(
     paste0("`User-agent: %s` (line %d) repeats `User-agent: %s` (line %d) ",
            "in the same group. Product tokens match case-insensitively (RFC ",
@@ -7866,9 +8098,14 @@ same_rules_group_diagnostics <- function(groups, parsed, written, raw_lines,
     rows <- rows[!duplicated(agents$key[rows])]
     own <- rule_rows[[as.character(first)]]
     own <- own[!duplicated(member[own])]
+    if (isTRUE(groups$bing_bare)) {
+      return(paste("These groups have the same rules as written.",
+                   bing_bare_note))
+    }
     same_rules_message(
       info$first_line[[first]], info$first_line[m[-1L]],
-      agents$name[rows], vapply(kept[own], same_rules_shown, ""), cap
+      agents$name[rows], vapply(kept[own], same_rules_shown, ""), cap,
+      info$first_line[m][info$group[m] %in% groups$marked]
     )
   }, "")
   line <- info$first_line[vapply(members, `[[`, 0L, 1L)]
@@ -7982,9 +8219,21 @@ same_rules_shown <- function(written) {
 
 # The message of one same-rules row: the first group's line `at`, the other
 # groups' first lines `others`, the crawler names to stack and the shared
-# rules as shown.
-same_rules_message <- function(at, others, names, rules, cap = 5L) {
+# rules as shown. `marked`: the first lines of those groups in text marked as
+# Cloudflare's: nobody can put these groups together in the site's own file.
+same_rules_message <- function(at, others, names, rules, cap = 5L,
+                               marked = NULL) {
   several <- length(others) > 1L
+  if (length(marked) > 0L) {
+    return(sprintf(
+      paste("The group at line %d and the %s %s give their crawlers",
+            "the same rules, %s"),
+      at, if (several) "groups at lines" else "group at line",
+      same_rules_list(as.character(others), cap, "group"),
+      sprintf("as written. Line %d is in text marked as Cloudflare's.",
+              marked[[1L]])
+    ))
+  }
   sprintf(
     paste0("The group at line %d and the %s %s give their crawlers the same ",
            "rules, as written. Consecutive User-agent lines share one group ",
@@ -8018,23 +8267,19 @@ same_rules_list <- function(items, cap, noun) {
 # both block every path; Yandex reads it as allowing every path that no
 # longer Disallow matches (tester, ydx-11). Tokens merge as in
 # tied_disallow_diagnostics(), within one group or across groups. A full
-# block is a `disallow /` key here, also beside an Allow of some paths: those
-# stay open on Google and Bing, and Yandex opens the others too (#235). An
-# every-path Allow is no such split: every engine
-# allows, and `Allow: /` is disallow_tied_by_allow's. One warning per
+# block is a Disallow of every path here (whole_site_disallow()), also beside an
+# Allow of some paths (#235). An every-path Allow is no such split,
+# and `Allow: /` is disallow_tied_by_allow's. One warning per
 # full-block line, on the first one a token follows, naming every token
 # whose first it is. Linear in the agent and rule lines: flags are summed
 # per group, then per token, and each message reads only its own tokens'
 # groups and lines, through lookups by integer index built once
-# (ROBO-hmpzayxr). `bing_follows` (bing_crawler_follows(), or NULL) tells
-# where a misspelled User-agent line takes the full block from Bingbot or
-# AdIdxBot (ROBO-tteivedo). Where another of a row's crawlers is not blocked
-# on Bing, or gets no empty `Disallow:` on Yandex, by that engine's own parse
-# (`views`, engine_views()), the row leaves that engine out and gives no
+# (ROBO-hmpzayxr). Where Bing gives any of these crawlers an Allow or no
+# full block, or Yandex gives one no empty `Disallow:`, by that engine's own
+# parse (`views`, engine_views()), the row leaves that engine out and gives no
 # advice, and says that the groups differ where they do (ROBO-krwiccrm).
 # Returns a data frame of `line` and `message`.
 empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
-                                                  bing_follows = NULL,
                                                   views = NULL) {
   none <- data.frame(line = integer(), message = character(),
                      stringsAsFactors = FALSE)
@@ -8060,9 +8305,9 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
     return(none)
   }
   flags <- list(empty = rules$type == "disallow" & rules$empty,
-                root = !is.na(rules$key) & rules$key == "disallow /",
+                root = whole_site_disallow(rules),
                 allow = rules$type == "allow" & !rules$empty)
-  flags$every <- flags$allow & wildcard_every_path(rules$value)
+  flags$every <- flags$allow & whole_site_value(rules$value)
   hit <- empty_disallow_blocked_ids(pair, rules$group, flags,
                                     max(agents$group))
   if (length(hit) == 0L) {
@@ -8074,17 +8319,12 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   per_group <- function(x, group) {
     split(x, factor(group, seq_len(max(agents$group))))
   }
-  blocks <- flags$root |
-    (rules$type == "disallow" & wildcard_every_path(rules$value))
   known <- list(
+    bare = groups$bing_bare,
     ids_of_group = per_group(pair$id, pair$group),
     empty_lines = per_group(rules$line[flags$empty], rules$group[flags$empty]),
     root_lines = per_group(rules$line[flags$root], rules$group[flags$root]),
-    longer_in = tabulate(rules$group[rules$type == "disallow" &
-                                       !rules$empty & !flags$root],
-                         max(agents$group)) > 0L,
-    # Every Disallow of every path, `/*$` too: one left in place still blocks.
-    block_lines = per_group(rules$line[blocks], rules$group[blocks])
+    markers = groups$markers, marked = groups$marked
   )
   pair <- pair[pair$id %in% hit, , drop = FALSE]
   first_root <- rules$line[flags$root][match(pair$group,
@@ -8097,7 +8337,7 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
   # Each id's place in `written` and `cut_rows`, and each anchor's rule row.
   in_written <- match(names(anchor), names(written))
   anchor_row <- match(anchor, rules$line)
-  holds <- empty_disallow_holds(groups, views, hit, flags, bing_follows)
+  holds <- empty_disallow_holds(groups, views, hit)
   anchor_hit <- match(names(anchor), hit)
   # An engine can also be left out because it reads a line of these as no rule.
   alike <- all(engine_parts_alike(groups, views, agents$line))
@@ -8115,8 +8355,8 @@ empty_disallow_full_block_diagnostics <- function(groups, cap = 5L,
         ids, names, rules[anchor_row[[at_set[[1L]]]], ], groups_of[at_set],
         known,
         list(bing = all(holds$bing[is_set]), yandex = all(holds$yandex[is_set]),
-             freed = names(holds$freed)[holds$freed %in% ids], alike = alike,
-             opened = any(holds$opened[is_set])),
+             alike = alike, opened = any(holds$opened[is_set]),
+             longer = any(holds$longer[is_set])),
         cap
       ),
       cut_agent_note(named$name[cut_at], named$line[cut_at],
@@ -8138,69 +8378,23 @@ empty_disallow_blocked_ids <- function(pair, rule_group, flags, n_groups) {
   names(has$empty)[has$empty & has$root & !has$every]
 }
 
-# Per token of `hit`, whether Bing blocks it (`bing`) and Yandex gives it an
-# empty `Disallow:` (`yandex`), each by its own parse (ROBO-krwiccrm). `freed`
-# holds the tokens whose Bing crawler was blocked by exact field names alone
-# and is not as it reads the file, by the name of that crawler. `opened`: an
-# Allow opens some paths on Google. Then an Allow that Bing gives a token does
-# not lift its block either, unless it is one of every path.
-empty_disallow_holds <- function(groups, views, hit, flags, bing_follows) {
-  gets <- function(reader, flag, as) {
-    view <- views(reader)
-    followed <- engine_followed(groups, view, as)
-    followed$of %in%
-      followed$key[followed$group %in% view$rule_group[flag]]
-  }
-  pairs <- unique(data.frame(
-    id = ifelse(groups$agents$global, "*", groups$agents$key),
-    group = groups$agents$group
-  ))
-  opened <- hit %in% pairs$id[pairs$group %in%
-                                groups$rules$group[flags$allow]]
-  blocked <- function(reader, as, opened) {
-    gets(reader, flags$root, as) & !gets(reader, flags$every, as) &
-      (opened | !gets(reader, flags$allow, as))
-  }
-  star <- !is.null(groups$bing_crawlers) &&
-    bing_star_is_bingbot(groups$agents, groups$bing_crawlers)
-  key_of <- names(bing_follows)
-  if (star) {
-    key_of[key_of == "bingbot"] <- "*"
-  }
-  freed <- bing_freed_crawlers(
-    bing_follows, groups$rules$line[flags$root],
-    groups$rules$line[flags$every], key_of %in% hit[opened]
-  )
-  if (star) {
-    freed[names(freed) == "bingbot"] <- "*"
-  }
-  bing <- blocked("bing", hit, opened)
+# Per token of `hit`, use each reader's own groups. Name Bing only for a
+# full block without an Allow, including for Bingbot when it follows `*`.
+# `opened` qualifies the claim about Google when there is an Allow.
+empty_disallow_holds <- function(groups, views, hit) {
+  opened <- !crawler_blocks(groups, views, "google", hit)$block
+  bing <- crawler_blocks(groups, views, "bing", hit)$block
   for (own in intersect(names(bing_crawler_labels), hit)) {
-    bing[hit == own] <- blocked(own, own, opened[hit == own]) ||
-      own %in% freed
+    bing[hit == own] <- crawler_blocks(groups, views, own, own)$block
   }
-  if (star && "*" %in% hit && !"*" %in% freed) {
+  if ("*" %in% hit && !is.null(groups$bing_crawlers) &&
+      bing_star_is_bingbot(groups$agents, groups$bing_crawlers)) {
     bing[hit == "*"] <- bing[hit == "*"] &&
-      blocked("bingbot", "bingbot", opened[hit == "*"])
+      crawler_blocks(groups, views, "bingbot", "bingbot")$block
   }
-  list(bing = bing, yandex = gets("yandex", flags$empty, hit), freed = freed,
-       opened = opened)
-}
-
-# Bing's crawlers that the full blocks on the lines `root` block by exact
-# field names and not as they read the file (`bing_follows`), named by
-# themselves. Any Allow lifts a block, but for a crawler that is `opened` only
-# one on the lines `every`, of every path.
-bing_freed_crawlers <- function(bing_follows, root, every, opened) {
-  blocks <- function(view, opened) {
-    line <- as.integer(names(view))
-    any(line %in% root) &&
-      !any(view == "allow" & (!opened | line %in% every))
-  }
-  freed <- names(bing_follows)[as.logical(mapply(function(view, opened) {
-    blocks(view$exact, opened) && !blocks(view$own, opened)
-  }, bing_follows, opened))]
-  stats::setNames(freed, freed)
+  yandex <- crawler_blocks(groups, views, "yandex", hit)
+  list(bing = bing, yandex = yandex$empty, opened = opened,
+       longer = yandex$longer)
 }
 
 # What an empty_disallow_with_full_block row says to do with `lines`, to get
@@ -8227,7 +8421,7 @@ empty_disallow_change <- function(lines, shared, every, to, global_only,
 # `names`, whose first full block is `rule`, a row of the rules. `groups_of`
 # holds each one's groups; `known` the lookups by group; `on` what Bing and
 # Yandex do for all of them, and whether an Allow opens some paths for one of
-# them (`opened`).
+# them (`opened`). A pair involving marked text gets no edit (#279).
 empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
                                    cap) {
   global_only <- identical(names, "*")
@@ -8243,11 +8437,11 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
   lines_in <- function(by, gs) sort(unlist(by[gs], use.names = FALSE))
   gs <- unique(unlist(groups_of, use.names = FALSE))
   empties <- lines_in(known$empty_lines, gs)
-  blocks <- lines_in(known$block_lines, gs)
+  # Every Disallow of every path: one left in place still blocks.
+  blocks <- lines_in(known$root_lines, gs)
   # The groups holding the lines named: each rule line is in one group.
   with_empty <- gs[lengths(known$empty_lines[gs]) > 0L]
   with_root <- gs[lengths(known$root_lines[gs]) > 0L]
-  with_block <- gs[lengths(known$block_lines[gs]) > 0L]
   signature <- vapply(groups_of, function(g) {
     paste(lines_in(known$empty_lines, g), collapse = " ")
   }, "")
@@ -8259,19 +8453,27 @@ empty_disallow_message <- function(ids, names, rule, groups_of, known, on,
     empty_disallow_reach(empties, if (global_only) "the same crawlers" else
       crawlers)
   }
+  marked <- blocks[cloudflare_holds(known$markers, blocks)]
+  fixed <- length(marked) > 0L || any(gs %in% known$marked) ||
+    any(cloudflare_holds(known$markers, empties))
   advice <- function(lines, lg, every, to) {
     shared <- !all(unlist(known$ids_of_group[lg], use.names = FALSE) %in% ids)
     empty_disallow_change(lines, shared, every, to, global_only, several)
   }
   paste0(
     empty_disallow_reading(rule, crawlers, joined_rule_lines(empties), reach,
-                           on, any(known$longer_in[gs])),
+                           on),
+    if (length(marked) > 0L) {
+      sprintf(" Line %d is in text marked as Cloudflare's.", marked[[1L]])
+    },
     # A changed line does the same for every reader only in the same groups.
-    if (on$bing && on$yandex && on$alike) {
+    if (isTRUE(known$bare)) {
+      paste0(" ", bing_bare_note)
+    } else if (on$bing && on$yandex && on$alike && !fixed) {
       sprintf(
         " If %s meant to be let in, %s; if %s meant to be kept out%s, %s.",
         if (several) "these crawlers are" else paste(names[[1L]], "is"),
-        advice(blocks, with_block, "rule that blocks every path",
+        advice(blocks, with_root, "rule that blocks every path",
                "an empty `Disallow:`"),
         if (several) "they are" else "it is",
         if (on$opened) " of all other paths" else "",
@@ -8306,9 +8508,8 @@ empty_disallow_reach <- function(empties, through = NULL) {
 }
 
 # How the engines read the full block `rule` and the empty `Disallow:` lines
-# `empties`. `longer`: a crawler named follows a longer Disallow too.
-empty_disallow_reading <- function(rule, crawlers, empties, reach, on,
-                                   longer) {
+# `empties`. `on$longer`: Yandex gives a crawler a longer Disallow too.
+empty_disallow_reading <- function(rule, crawlers, empties, reach, on) {
   paste0(
     sprintf(
       paste0("%s`Disallow: %s` (line %d) covers every path for %s, and the ",
@@ -8321,12 +8522,8 @@ empty_disallow_reading <- function(rule, crawlers, empties, reach, on,
       if (on$bing) "block" else "blocks",
       if (on$opened) " that no `Allow` opens" else ""
     ),
-    if (on$bing && length(on$freed) > 0L) {
-      sprintf(" (but Bing does not for %s, which reads the groups otherwise)",
-              paste(bing_crawler_labels[on$freed], collapse = " or "))
-    },
     if (on$yandex) {
-      paste("; Yandex reads it as", if (longer) {
+      paste("; Yandex reads it as", if (on$longer) {
         "allowing every path that no longer `Disallow` matches"
       } else {
         "allowing every path and blocks nothing"
@@ -8443,7 +8640,7 @@ joined_across_blank_message <- function(join, known) {
     # What Yandex does with the lines between, but no advice.
     c(yandex$text, joined_unread_note)
   } else if (bing_joins && !is.null(yandex$text)) {
-    paste0(yandex$text, yandex$advice)
+    paste0(yandex$text, if (!group %in% known$marked) yandex$advice)
   } else if (!bing_one || !yandex$one) {
     engine_groups_note
   }
@@ -8462,7 +8659,7 @@ joined_across_blank_message <- function(join, known) {
       if (bing_one) "Google and Bing read" else "Google reads",
     known$group_rules$text[[group]],
     if (join$plural) "all of them" else "both",
-    known$group_rules$block[[group]]
+    joined_block_text(known, group, bing_one, yandex$one)
   ), engines), collapse = " ")
 }
 
@@ -8480,7 +8677,8 @@ joined_blank_yandex <- function(join, known) {
   end <- line_before(lines$next_yandex[[from]], join$cur)
   unread <- line_before(lines$next_unread[[from]], join$cur)
   last_end <- line_before(lines$next_yandex[[join$prev]], join$cur)
-  splits <- !is.na(last_end) && joined_reach_agrees(yandex[earlier], FALSE)
+  splits <- !is.na(last_end) && joined_reach_agrees(yandex[earlier], FALSE) &&
+    join$more == 0L && !any(known$blocks$yandex_rules[earlier])
   text <- if (is.na(end) && !is.na(unread)) {
     sprintf("Yandex's reading of line %d is untested.", unread)
   } else if (splits) {
@@ -8511,6 +8709,7 @@ joined_yandex_split <- function(join, known, end, unread) {
 
 # What to do about such a split.
 joined_split_advice <- function(join, known) {
+  if (isTRUE(known$bare)) return(paste0(" ", bing_bare_note))
   names <- joined_agent_names(known$agents, join$earlier, star = "`*`")
   short <- joined_and(names, join$more)
   sprintf(
@@ -8550,7 +8749,9 @@ joined_across_directive_message <- function(join, known) {
     engines <- engine_groups_note
   } else if (!lines$bing_unavailable &&
                !identical(engines, joined_unread_note)) {
-    engines <- paste0(engines, ".", joined_advice(join, known, between))
+    engines <- paste0(engines, ".", if (!group %in% known$marked) {
+      joined_advice(join, known, between)
+    })
   }
   opener <- joined_agent_names(agents, join$group_start, "name")
   sprintf(
@@ -8569,8 +8770,8 @@ joined_across_directive_message <- function(join, known) {
     if (between$count == 1L) "does" else "do",
     known$group_rules$text[[group]],
     joined_and(joined_agent_crawlers(agents, join$earlier), join$more),
-    joined_agent_crawlers(agents, join$i), known$group_rules$block[[group]],
-    engines
+    joined_agent_crawlers(agents, join$i),
+    joined_block_text(known, group), engines
   )
 }
 
@@ -8809,6 +9010,7 @@ joined_engines_list <- function(text, names, from, more, unnamed, star) {
 # The advice of a user_agent_joined_across_directive row, "" for none.
 # `between`: joined_directives_between().
 joined_advice <- function(join, known, between) {
+  if (isTRUE(known$bare)) return(paste0(" ", bing_bare_note))
   file_level <- known$lines$group_count[[join$cur]] ==
     known$lines$group_count[[join$prev]]
   unmeant <- joined_unmeant_advice(join, known, between, file_level)
@@ -9027,8 +9229,8 @@ joined_no_end_sentence <- function(bing_unread, unread, bing_tested) {
 # every path is never a missing rule (ROBO-gkuuwbgc): the named group's own
 # rules are what the crawler follows. Rows come in anchor-line order: agents
 # are visited in the order they are first named. A full block (ROBO-bwpacxtq)
-# is a named agent whose merged groups disallow `/` (rule key `disallow /`,
-# so a `$`-anchored value is not one) and hold no non-empty Allow; an empty
+# is a named agent whose merged groups hold a Disallow of every path
+# (whole_site_disallow(); `/$` is not one) and no non-empty Allow; an empty
 # Allow does not cancel it, and an empty Disallow only for a crawler of Yandex,
 # whose matcher lets it win. Its lost `*` Disallows add nothing, so only its
 # lost `*` Allows are listed. `claude_user = FALSE` (a body that is not
@@ -9083,7 +9285,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   # allow-all test uses the same vector (ROBO-gkuuwbgc). It is tested on the
   # value, not the key: the key drops a trailing `*` run, which would also
   # take `/*$*`, where a `$` before the end is literal. `/$` is not one.
-  every_path <- rules$type == "allow" & wildcard_every_path(rules$value)
+  every_path <- rules$type == "allow" & whole_site_value(rules$value)
   # A Disallow that holds white space matches no URL a crawler sends
   # (rule_inner_whitespace), so no crawler loses anything with it (#267).
   void <- rules$type == "disallow" &
@@ -9125,7 +9327,7 @@ wildcard_inheritance_diagnostics <- function(groups, claude_user = TRUE,
   disallow <- rules$type == "disallow" & !rules$empty
   allow <- rules$type == "allow" & !rules$empty
   grants <- every_path | (rules$type == "disallow" & rules$empty)
-  root_block <- !is.na(rules$key) & rules$key == "disallow /"
+  root_block <- whole_site_disallow(rules)
   same_as <- match(rules$key, global$key)
   # Yandex's matcher lets an empty Disallow win over `/` (#260).
   opened <- crawler_reader(keys) == "yandex"
@@ -9851,7 +10053,7 @@ wildcard_disallow_rows <- function(losers, lost, known) {
   lines <- function(i) global$line[wildcard_set_rows(lost[[i]])]
   hit <- wildcard_said_of(losers, which(vapply(lost, `[[`, 0L, "n") > 0L),
                           lines)
-  every <- which(global$type == "disallow" & wildcard_every_path(global$value))
+  every <- which(whole_site_disallow(global))
   let_in <- vapply(hit, function(i) {
     losers[[i]]$only_blocks && any(wildcard_set_has(lost[[i]], every))
   }, NA)
@@ -9933,13 +10135,6 @@ wildcard_shown <- function(set, global, cap = 10L) {
   list(n = set$n, rules = global[wildcard_set_rows(set, cap), , drop = FALSE])
 }
 
-# An Allow or Disallow value that matches every path: `/`, `/*`, `*`, `/*$`,
-# `*$` and the like (`/$` is not one). Tested on the value, not the key: the
-# key drops a trailing `*` run, which would also take `/*$*`.
-wildcard_every_path <- function(values) {
-  grepl("^(/\\**|/?\\*+\\$?)$", values)
-}
-
 # One allow_reopens_wildcard_disallow row (a warning, or info when only
 # every-path Allows reopen) per group and set of
 # reopened `*` Disallows (ROBO-cufxicmz), as list(line, code, severity,
@@ -9974,11 +10169,12 @@ wildcard_reopen_rows <- function(losers, reopened, known, reopens = NULL) {
       # Info when only a blanket Allow (`Allow: /`) reopens the paths: an
       # explicit grant, as for wildcard_disallows_not_inherited (owner
       # decision, 2026-11-18).
-      severity = if (all(wildcard_every_path(found$allow_value))) "info" else
+      severity = if (all(whole_site_value(found$allow_value))) "info" else
         "warning",
       owned = line,
       message = wildcard_row_message(wildcard_reopen_message(
-        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found, fix
+        tokens, all(vapply(members, `[[`, TRUE, "one_group")), found, fix,
+        bare = known$groups$bing_bare
       ), members, found$star_line,
       on_yandex = is.null(reopens) ||
         wildcard_reopened_on_yandex(members, found, reopens))
@@ -10199,7 +10395,8 @@ tied_disallow_diagnostics <- function(groups, readings = no_readings(groups),
   value <- disallows$value[owner]
   message <- sprintf(
     paste0(
-      "Disallow never takes effect: the Allow on line %d has the ",
+      if (isTRUE(groups$bing_bare)) "The Allow on line %d has the " else
+        "Disallow never takes effect: the Allow on line %d has the ",
       "identical pattern, and Allow wins ties (RFC 9309 section 2.2.2)."
     ),
     hit
@@ -10319,7 +10516,7 @@ orphan_rule_messages <- function(
       orphan_all_name(known$readers[names(side)[orphan]], start)
     orphan_rule_text(side, if (!open) run[[1L]], if (restores) {
       deletable_agent_lines(side, cut, count, last, start)
-    })
+    }, isTRUE(groups$bing_bare))
   }
 }
 
@@ -10462,7 +10659,7 @@ orphan_drop_line <- function(filled, at, run, is_empty) {
 # (`side`), then the advice. `closed`: the first empty User-agent line where
 # Google closed the group, NULL where it kept it. `delete`: the advice to
 # delete such lines, or NULL.
-orphan_rule_text <- function(side, closed, delete) {
+orphan_rule_text <- function(side, closed, delete, bare = FALSE) {
   named <- orphan_reader_names(side)
   says <- function(kind, one, many = one) {
     name <- named(kind)
@@ -10506,7 +10703,9 @@ orphan_rule_text <- function(side, closed, delete) {
          "%s do not read this line as a rule."),
     paste(sentences, collapse = ""),
     says("unread", "%s does not read this file.", "%s do not read this file."),
-    if (!is.null(closed) || length(dropped) > 0L) {
+    if (bare) {
+      paste0(" ", bing_bare_note)
+    } else if (!is.null(closed) || length(dropped) > 0L) {
       paste0(
         paste(" Name a crawler on",
               joined_rule_lines(if (is.null(closed)) dropped else closed)),
@@ -10979,7 +11178,8 @@ duplicate_rule_diagnostics <- function(groups, skip = integer(),
 
   type <- rules$type[owner]
   message <- sprintf(
-    "Rule has no effect: line %d already has the same %s.",
+    if (isTRUE(groups$bing_bare)) "Line %d already has the same %s." else
+      "Rule has no effect: line %d already has the same %s.",
     first, ifelse(type == "allow", "Allow", "Disallow")
   )
   if (any(cut_only)) {
@@ -12107,32 +12307,35 @@ slash_crawler_note <- function(agents, group,
 # decisions, which are Google's matcher's (witness_pair_readings(), with
 # `P` the short path and `P/` the long one the candidate decides). A row is
 # reported only where every class the group names, merged on the whole
-# User-agent value and on Google's token, gives the same decisions and the
-# same deciding lines; the two merges coincide when no value is cut, and
-# then one reading is made. A cut body is not checked: a later Allow could
-# change a decision. The readings share `budget` (slash_budget()): each
+# User-agent value and on Google's token, gives the same decisions and, for an
+# Allow, the same deciding lines; the two merges coincide when no value is
+# cut, and then one reading is made. A cut body is not checked: a later Allow
+# could change a decision. The readings share `budget` (slash_budget()): each
 # reads candidates in line order while its (candidate, class) rows and
 # witness body lines fit what is left, and a candidate past it gets no row.
 # Returns slash_rows() with a `directive` column; when the budget cut
 # candidates, its "stopped" attribute holds slash_stop()'s counts.
 # `own`: the crawlers with a reader of their own (own_readers()), which are
 # asked whether each finding holds for them too (own_step()); NULL asks none.
+# `skip` as in end_anchor_diagnostics().
 slash_split_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                    claude_user = TRUE, own = NULL) {
+                                    claude_user = TRUE, own = NULL,
+                                    skip = integer()) {
   groups <- slash_groups(groups)
-  found <- slash_split_literal(groups, written, budget, claude_user, own)
+  found <- slash_split_literal(groups, written, budget, claude_user, own, skip)
   if (!claude_user) {
     return(found)
   }
-  slash_claude_more(groups, found, attr(found, "said"), written, budget)
+  slash_claude_more(groups, found, attr(found, "said"), written, budget, skip)
 }
 
 # The rows on literal rules. Its "said" attribute: whether one of them says how
 # Claude-User reads such a rule, by the rule's type.
-slash_split_literal <- function(groups, written, budget, claude_user, own) {
+slash_split_literal <- function(groups, written, budget, claude_user, own,
+                                skip = integer()) {
   rules <- groups$rules
   at <- slash_candidates(rules)
-  at <- at[endsWith(rules$value[at], "/")]
+  at <- at[endsWith(rules$value[at], "/") & !rules$line[at] %in% skip]
   said <- c(disallow = FALSE, allow = FALSE)
   if (length(at) == 0L) {
     none <- slash_rows(character())
@@ -12146,7 +12349,9 @@ slash_split_literal <- function(groups, written, budget, claude_user, own) {
   value <- rules$value[at]
   read <- witness_pair_readings(groups, at, slash_partner(value), value,
                                 "long", written, budget)
-  found <- which(!is.na(read$line))
+  # Crawlers that share a Disallow can have `P` allowed by other rules, or by
+  # none: the row names no line for that. One for an Allow does (#284).
+  found <- which(ifelse(rules$type[at] == "allow", !is.na(read$line), read$ok))
   # The rows have words of their own for Claude-User (slash_claude_user()).
   held <- own_step(own, groups, at, found, read$checked, {
     slash_split_claims(rules, at[found], read$line[found])
@@ -12766,8 +12971,8 @@ slash_pairs_upto <- function(near, far, paths, last) {
 # Each rule's pattern as Google's matcher reads it against a candidate path,
 # split for slash_split_bodies(): `head`, the literal bytes before the first
 # `*`, and `frag`, the longest literal run after it ("" when none). An
-# Allow ending in `/index.htm...` is cut after its last `/`, which Google's
-# matcher also reads as that path with `$`; only a final `$` anchors. A `$`
+# Allow ending in `/index.htm...` is cut after its last `/`. Google and Bing's
+# own crawlers also try that path with `$`. Only a final `$` anchors. A `$`
 # elsewhere, a `?` and a `%` are literal bytes to Google's matcher, which
 # compares the path and query byte by byte, so a head or fragment holding
 # one is kept only for a path that holds it too.
@@ -13067,14 +13272,18 @@ slash_open_message <- function(value, line, cap) {
 # matcher shows that it blocks the witness (end_anchor_open()); lines in
 # `nul_cut` (rule_cut_by_nul) get none, since what the file meant past the
 # NUL is unknown. No row names a line where a file of `size` bytes could pass
-# a reader's size limit with the lines of all rows added
-# (lines_fit_size_limits(), #226). `own` as in slash_split_diagnostics().
+# a reader's size limit, or Bing's limit of rules in `views` (engine_views()),
+# with the lines of all rows added (lines_fit_size_limits(), #226;
+# rules_fit_bing_limit(), #285). `own` as in slash_split_diagnostics().
+# `skip`: lines that are no candidates, as they are no plain pattern
+# (regex_rule_diagnostics()).
 end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
                                    nul_cut = integer(), own = NULL,
-                                   size = 0L) {
+                                   size = 0L, skip = integer(), views) {
   groups <- slash_groups(groups)
   rules <- groups$rules
   at <- end_anchor_candidates(rules)
+  at <- at[!rules$line[at] %in% skip]
   if (length(at) == 0L) {
     return(slash_rows(character()))
   }
@@ -13089,8 +13298,9 @@ end_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
   pair[seq_along(pair) > checked] <- NA_integer_
   hit <- which(!is.na(pair))
   fix <- end_anchor_fixes(rules, at[hit], written, nul_cut)
-  if (length(hit) > 0L &&
-        !lines_fit_size_limits(size, paste("Disallow:", fix$fix))) {
+  if (length(hit) > 0L && (isTRUE(groups$bing_bare) ||
+        !lines_fit_size_limits(size, paste("Disallow:", fix$fix)) ||
+        !rules_fit_bing_limit(views, length(hit)))) {
     fix$state[] <- "cut"
   }
   fix <- end_anchor_open(groups, at[hit], pair[hit], fix, written)
@@ -13307,8 +13517,8 @@ end_anchor_candidates <- function(rules) {
 # a line past 40 bytes, which the message would have to cut, so it gives
 # the pattern instead, or "cut" for a line in `nul_cut`, whose written
 # value past the NUL is unknown; end_anchor_diagnostics() also sets "cut" on
-# every line of a file near a size limit. end_anchor_open() fills `allow_line`,
-# `allow_value`, `open_by` and `closes`.
+# every line of a file near a limit of its size. end_anchor_open() fills
+# `allow_line`, `allow_value`, `open_by` and `closes`.
 end_anchor_fixes <- function(rules, at, written = NULL, nul_cut = integer()) {
   value <- rules$value[at]
   if (!is.null(written)) {
@@ -14818,9 +15028,10 @@ render_resource_diagnostics <- function(groups, written = NULL,
 }
 
 # Google reads a raw letter and its escapes alike. In a group naming only
-# Yandex crawlers, put the escaped line first: Yandex can confirm only that
-# spelling. Both lines have the same witness and removal reading. In a
-# mixed group another crawler can have a row of its own for the raw line.
+# Yandex's and Bing's crawlers, put the escaped line first: their matchers can
+# confirm only that spelling (#284). Both lines have the same witness and
+# removal reading. In a mixed group another crawler can have a row of its own
+# for the raw line.
 # Move the result only within the checked part, without another reading.
 render_resource_spelling <- function(groups, at, pair, checked, written, own) {
   rules <- groups$rules
@@ -14830,8 +15041,9 @@ render_resource_spelling <- function(groups, at, pair, checked, written, own) {
     return(pair)
   }
   agents <- groups$agents
-  yandex <- !agents$global & crawler_reader(agents$key) == "yandex"
-  eligible <- setdiff(agents$group[yandex], agents$group[!yandex])
+  native <- !agents$global &
+    crawler_reader(agents$key) %in% c("yandex", "bing")
+  eligible <- setdiff(agents$group[native], agents$group[!native])
   non_ascii <- grepl("[^\x01-\x7f]", written[at], useBytes = TRUE)
   raw <- hit[rules$group[at[hit]] %in% eligible & non_ascii[hit]]
   if (length(raw) == 0L) {
@@ -15836,7 +16048,7 @@ wildcard_disallows_message <- function(tokens, one_group, lost, allow_only,
 # reopened path with the Allow that allows it and the `*` Disallow that
 # disallows it, `cap` at most, without calling the opening a mistake.
 wildcard_reopen_message <- function(tokens, one_group, found, fix = NULL,
-                                    cap = 10L) {
+                                    cap = 10L, bare = FALSE) {
   several <- length(tokens) > 1L
   k <- nrow(found)
   shown <- seq_len(min(k, cap))
@@ -15865,7 +16077,11 @@ wildcard_reopen_message <- function(tokens, one_group, found, fix = NULL,
         paste("the groups that name", if (several) "them" else "it"),
       if (k == 1L) "this path" else "these paths", listed
     ),
-    if (!is.null(fix)) {
+    if (isTRUE(bare)) {
+      paste0(" ", bing_bare_note)
+    } else if (any(grepl("index.htm", found$allow_value, fixed = TRUE))) {
+      paste0(" ", index_edit_note)
+    } else if (!is.null(fix)) {
       sprintf(" If %s meant to stay blocked for %s, %s.",
               if (k == 1L) "this path was" else "these paths were",
               if (several) "them" else "it",
@@ -16045,7 +16261,7 @@ validation_encoding_signature_message <- function(found) {
 # such a line, so the latter is not said either.
 byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
                                     truncated = FALSE, moves = FALSE,
-                                    unseen = FALSE) {
+                                    unseen = FALSE, caution = FALSE) {
   first <- if (length(raw_lines) > 0L) raw_lines[[1L]][-(1:3)] else raw()
   line1 <- byte_order_mark_field(first)
   value <- line1$value
@@ -16085,7 +16301,8 @@ byte_order_mark_message <- function(raw_lines, bing, crawlers, second,
         "file, and what that changes is not stated."
       )
     },
-    " Save the file as UTF-8 without a byte-order mark."
+    if (caution) paste0(" ", bing_bare_note) else
+      " Save the file as UTF-8 without a byte-order mark."
   ), collapse = "")
 }
 
@@ -16453,21 +16670,23 @@ rule_paths_unclear <- function(value) {
 }
 
 # The rule_inner_whitespace message of a rule that lists `paths`: one line for
-# each. The lines are written out where each path is one a crawler can send and
-# not the whole site, which a slip of a space can name (`/ /b/`), and with
-# `write`: where it is clear how to split the value, and the file has room.
-rule_several_paths_message <- function(type, paths, write) {
+# each, where the file has room for them (`fits`). The lines are written out
+# where each path is one a crawler can send and not the whole site, which a slip
+# of a space can name (`/ /b/`), and where it is `clear` how to split the value.
+rule_several_paths_message <- function(type, paths, clear, fits) {
   key <- if (type == "allow") "Allow: " else "Disallow: "
   whole <- grepl("^[/*]+[$]?$", paths, useBytes = TRUE)
-  lines <- if (write && !any(whole) &&
+  lines <- if (clear && !any(whole) &&
                  all(vapply(paths, rule_value_sendable, NA))) {
     paste0(" in its place: ", several_shown(paste0(key, paths)))
   } else {
     " you mean"
   }
-  sprintf(paste0("One rule holds one path. This one lists several, apart by ",
-                 "white space, so it matches no URL that crawlers send. ",
-                 "Write one line for each path%s."), lines)
+  paste0(
+    "One rule holds one path. This one lists several, apart by white space, ",
+    "so it matches no URL that crawlers send.",
+    if (fits) sprintf(" Write one line for each path%s.", lines)
+  )
 }
 
 # `x` in backticks, all of it up to a limit no list of paths comes near.
@@ -16531,13 +16750,15 @@ rule_missing_slash_advice <- function(value, written) {
 }
 
 # The value rows that say which URLs a rule matches, and what an Allow whose
-# path ends in an `index.htm` page adds to them: Google's matcher tries such an
+# path ends in an `index.htm` page adds to them. Google's matcher tries such an
 # Allow again as its folder with a `$` (RobotsMatcher::HandleAllow(),
-# src/robots.cc), whatever follows `index.htm` (#135). "" for another rule, or
-# where the folder holds something no URL does.
+# src/robots.cc), whatever follows `index.htm` (#135), and so does Bing's for
+# the crawlers `bing` (index_allow_bing()), which is read only where there is
+# such a folder. "" for another rule, or where the folder holds something no URL
+# does.
 rule_index_allow_codes <- c("rule_inner_whitespace", "rule_control_character",
                             "rule_unencoded_character")
-rule_index_allow_note <- function(type, value) {
+rule_index_allow_note <- function(type, value, bing = character()) {
   folder <- sub("[^/]*$", "", value, useBytes = TRUE)
   if (type != "allow" ||
         !startsWith(substring(value, nchar(folder, "bytes") + 1L),
@@ -16546,9 +16767,22 @@ rule_index_allow_note <- function(type, value) {
                useBytes = TRUE)) {
     return("")
   }
-  sprintf(paste0(" Google's matcher also takes an Allow of an 'index.htm' ",
-                 "page as one of its folder, so it still applies to '%s'."),
-          query_parameter_cap(folder, 40L))
+  sprintf(paste0(" %s an Allow of an 'index.htm' page as one of its folder, ",
+                 "so it still applies to '%s'."),
+          if (length(bing) == 0L) "Google's matcher also takes" else {
+            sprintf("Google's matcher and, for %s, the package's %s also take",
+                    joined_and(bing, 0L), "Bing matcher")
+          }, query_parameter_cap(folder, 40L))
+}
+
+# Which Bing crawlers open the literal folder by this very line.
+index_allow_bing <- function(views, line, folder) {
+  if (grepl("[*%]", folder, useBytes = TRUE)) return(character())
+  tokens <- names(bing_crawler_labels)
+  tries <- vapply(tokens, function(token) {
+    identical(views(token)$index_folder[[line]], folder)
+  }, NA)
+  unname(bing_crawler_labels[tries])
 }
 
 # What the row of an empty Disallow adds where the file has a Disallow that
@@ -16556,6 +16790,8 @@ rule_index_allow_note <- function(type, value) {
 # nor a final `$`, and an empty value wins over one character (#135). Which
 # crawler follows both is not worked out, as that takes Yandex's own reading of
 # the names. A full block has a row of its own (empty_disallow_with_full_block).
+# Other spellings of one (`*$`, `*/*`) keep this note beside that row, which
+# says nothing where an Allow of every path stands beside them.
 yandex_empty_wins_note <- function(rules) {
   counted <- nchar(gsub("[*]|[$]$", "", rules$value, useBytes = TRUE), "bytes")
   short <- rules$type == "disallow" & !rules$empty & counted <= 1L &
@@ -16837,25 +17073,18 @@ rule_written_value <- function(line_bytes, first_line, missing_colon) {
 # ROBO-jdnluzbb: the rule_missing_leading_slash message for a value written
 # as a full http(s) URL, naming the path and query to write instead, or NULL
 # when the value is no such URL. `written` is rule_written_value()'s bytes;
-# `robots_url` is the robots.txt requested, NA for supplied text. `cut` is
-# TRUE when a NUL or a glued `#` cut the value: what the author wrote is
-# then unknown, so the plain message stays. The path loses its dot
-# segments, as an RFC 3986 client's request does; its case, its escapes
-# and the query stay as written.
-rule_full_url_message <- function(written, robots_url = NA_character_,
-                                  cut = FALSE) {
+# `served` is destination_origin() of the robots.txt requested, NA for
+# supplied text. `cut` is TRUE when a NUL or a glued `#` cut the value: what
+# the author wrote is then unknown, so the plain message stays. `cache` is
+# rule_full_url_site()'s. The path loses its dot segments, as an RFC 3986
+# client's request does; its case, its escapes and the query stay as written.
+rule_full_url_message <- function(written, served, cut, cache) {
   url <- if (cut) NULL else rule_full_url_bytes(written)
   if (is.null(url)) {
     return(NULL)
   }
-  # The origin is read on the scheme and authority alone: rurl's parse cost
-  # grows faster than the path's length, and the path is checked above. It
-  # is normalized as destination_origin() does, so a root dot is no other
-  # origin. Marked as the UTF-8 it is, so that no session reads it otherwise.
   split <- url_split_rfc3986_v1(url)
-  origin <- destination_origin(string_with_mark_v1(c(
-    split$scheme, charToRaw("//"), split$authority, charToRaw("/")
-  ), "UTF-8"))
+  origin <- rule_full_url_site(split$scheme, split$authority, cache)
   if (is.na(origin)) {
     return(NULL)
   }
@@ -16880,8 +17109,29 @@ rule_full_url_message <- function(written, robots_url = NA_character_,
     },
     if (wide) " Non-ASCII bytes written as upper-case %XX escapes.",
     rule_full_url_scope(suggestion),
-    rule_full_url_origin(origin, robots_url)
+    rule_full_url_origin(origin, served)
   )
+}
+
+# The origin of a rule written as a full URL, NA when it has none. It is read
+# on the scheme and authority alone: rurl's parse cost grows faster than the
+# path's length, and rule_full_url_bytes() checked the path. It is normalized
+# as destination_origin() does, so a root dot is no other origin. Marked as
+# the UTF-8 it is, so that no session reads it otherwise. `cache` keeps each
+# scheme and authority as written (`site`) and its `origin`, so that one the
+# file repeats is parsed once. They are vectors, not entries named by the
+# site: R keeps the name of an entry for the whole session.
+rule_full_url_site <- function(scheme, authority, cache) {
+  site <- string_with_mark_v1(
+    c(scheme, charToRaw("//"), authority, charToRaw("/")), "UTF-8"
+  )
+  at <- match(site, cache$site)
+  if (is.na(at)) {
+    at <- length(cache$site) + 1L
+    cache$origin[[at]] <- destination_origin(site)
+    cache$site[[at]] <- site
+  }
+  cache$origin[[at]]
 }
 
 # The path to suggest, `/` when empty, and whether dot segments were removed
@@ -16964,14 +17214,13 @@ rule_full_url_scope <- function(suggestion) {
 }
 
 # A sentence when the value's origin (scheme, host, effective port) is not
-# the robots.txt's; `origin` is destination_origin() of the value. Both drop
+# the robots.txt's, `served`; both are destination_origin()'s. Both drop
 # a trailing root dot from the host, and both fold a non-ASCII host the same
 # way (ROBO-lpsmbnmp), so a host written in another case or spelling is the
 # same origin, and a different one is named by its A-label, as the served
 # origin is, with a note that the host appears in punycode. Userinfo is not
 # part of the origin: it neither makes nor hides a difference.
-rule_full_url_origin <- function(origin, robots_url) {
-  served <- destination_origin(robots_url)
+rule_full_url_origin <- function(origin, served) {
   if (is.na(served) || identical(served, origin)) {
     return(NULL)
   }
@@ -17222,7 +17471,8 @@ utf8_drop_cut_tail <- function(bytes) {
 # skips the line (its default `encoding` reading). Which character was meant
 # is unknown, so none is named. The value shown is the canonical one, ASCII,
 # elided past 64 bytes (query_parameter_cap()).
-invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
+invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules,
+                                       bare = FALSE) {
   out <- rep(NA_character_, length(lines))
   at <- match(lines, rules$line)
   for (k in which(!is.na(at))) {
@@ -17240,13 +17490,16 @@ invalid_utf8_rule_messages <- function(lines, raw_lines, parsed, rules) {
     if (validation_utf8_line(raw)) {
       next
     }
+    note <- rule_edit_note(bare, rules$type[[at[[k]]]], value)
     out[[k]] <- sprintf(paste0(
       "Line bytes are not well-formed UTF-8. Google's matcher reads this %s ",
       "value as '%s' and matches URLs written that way; the package's Bing ",
       "and Yandex matchers, which compare the raw bytes, and its RFC 9309 ",
-      "matcher, which skips the line, do not. Save the file as UTF-8 and ",
-      "write the path's non-ASCII characters as the percent-escapes your ",
-      "URLs use."
+      "matcher, which skips the line, do not. ",
+      if (!is.null(note)) note else paste(
+        "Save the file as UTF-8 and write the path's non-ASCII characters as",
+        "the percent-escapes your URLs use."
+      )
     ), if (rules$type[[at[[k]]]] == "allow") "Allow" else "Disallow",
     query_parameter_render(query_parameter_cap(value, 64L)))
   }
@@ -17347,13 +17600,45 @@ rule_lowercase_escape_twins <- function(rules, escapes, raw_lines,
   twin
 }
 
+# By line, whether the line and its `twin` (rule_lowercase_escape_twins()) are
+# one rule to Bing: each of `readers` (`views`) that reads one of them in a
+# group reads both there, as the same pattern, and one of them does. Bing's
+# matcher keeps a raw byte and its escape apart, so `/\u044f%2b` is not
+# `/%D1%8F%2B` there (#286). TRUE where there is no twin.
+rule_escape_twin_on_bing <- function(twin, views, readers) {
+  out <- rep(TRUE, length(twin))
+  lines <- which(!is.na(twin))
+  if (length(lines) == 0L) {
+    return(out)
+  }
+  one <- logical(length(lines))
+  apart <- one
+  for (reader in readers) {
+    held <- views(reader)$native$rules
+    # NA for a line that is no rule to it, or one in no group.
+    grouped <- replace(held$line, is.na(held$group_id), NA_integer_)
+    a <- match(lines, grouped)
+    b <- match(twin[lines], grouped)
+    both <- which(!is.na(a) & !is.na(b))
+    spelled <- function(at) bing_rule_spellings(held$value_raw[at[both]])
+    same <- logical(length(lines))
+    same[both] <- held$group_id[a[both]] == held$group_id[b[both]] &
+      spelled(a) == spelled(b)
+    one <- one | same
+    apart <- apart | (!same & !(is.na(a) & is.na(b)))
+  }
+  out[lines] <- one & !apart
+  out
+}
+
 # The info row of a lower-case-escape line whose upper-case twin is `twin`
 # (ROBO-nvzzjubl): Google and Bing upper-case the escape, so the line repeats
 # the twin there and a URL written with the escape matches neither; the
 # package's Yandex matcher compares the pattern as written but upper-cases
 # the URL's escapes, so there the line matches no URL (robotstxtyandex 0.3.0,
-# Y7; ROBO-kormmfyg).
-rule_lowercase_escape_twin_message <- function(escapes, twin) {
+# Y7; ROBO-kormmfyg). Without `bing` (rule_escape_twin_on_bing()), only Google
+# is said to have one rule in both lines.
+rule_lowercase_escape_twin_message <- function(escapes, twin, bing = TRUE) {
   cap <- 10L
   k <- length(escapes)
   listed <- toString(sprintf("'%s'", escapes[seq_len(min(k, cap))]))
@@ -17361,6 +17646,20 @@ rule_lowercase_escape_twin_message <- function(escapes, twin) {
     listed <- sprintf("%s, and %d more", listed, k - cap)
   }
   one <- k == 1L
+  if (!bing) {
+    return(sprintf(
+      paste0(
+        "Line %d has this rule with the %s in upper case. Google and Bing ",
+        "upper-case the %s %s in a pattern, so a URL written with %s matches ",
+        "neither line. To Google, this line is the same rule as line %d, but ",
+        "not to all of Bing's crawlers. ",
+        "The package's Yandex matcher compares the pattern as written but ",
+        "upper-cases the escapes in the URL, so there this line matches no URL."
+      ),
+      twin, if (one) "escape" else "escapes", if (one) "escape" else "escapes",
+      listed, if (one) listed else "these lower-case escapes", twin
+    ))
+  }
   sprintf(
     paste0(
       "Line %d has this rule with the %s in upper case. Google and Bing ",
@@ -18373,7 +18672,7 @@ validation_prefix_key_sentence <- function(note) {
 # Content-Signal stance (no operator documents the directive) and the
 # pointer to a separate training group (ROBO-xekipkgh).
 validation_prefix_key_message <- function(key, type, note = NULL,
-                                          state = NULL) {
+                                          state = NULL, bare = FALSE) {
   name <- switch(type, disallow = "Disallow", allow = "Allow",
                  "user-agent" = "User-agent")
   what <- switch(type, disallow = "a Disallow rule", allow = "an Allow rule",
@@ -18386,17 +18685,18 @@ validation_prefix_key_message <- function(key, type, note = NULL,
     "Bing and Yandex may read this line differently."
   )
   if (identical(type, "disallow")) {
-    message <- paste(message, prefix_key_training_note(key))
+    message <- paste(message, prefix_key_training_note(key, bare))
   }
   message
 }
 
-prefix_key_training_note <- function(key) {
+prefix_key_training_note <- function(key, bare = FALSE) {
   paste0(
     "No crawler operator documents a `", key, "` directive. ",
     "For an AI-training opt-out, use a separate ",
     "`User-agent: __usage_ai-training` group, not stacked under another ",
-    "User-agent line."
+    "User-agent line.",
+    if (isTRUE(bare)) paste0(" ", bing_bare_note)
   )
 }
 
@@ -18520,7 +18820,7 @@ prefix_rule_unmet_effect <- function(live, crawlers, allow, allows, note,
     severity = "warning",
     names = crawlers,
     allow = min(allow),
-    note = if (!live) note,
+    note = note,
     obeyed = if (!live) obeyed(),
     more = any(allows > 1L) || length(unique(allow)) > 1L
   )
@@ -18550,15 +18850,16 @@ prefix_rules_alone <- function(groups, n, bing) {
 
 # A function giving the `note` of prefix_rule_effects() for the prefix key on
 # line `at` of `keys`, which some crawler has no identical Allow for (`live`)
-# or none. `joining` is a default, so it is read once, for the first line that
-# needs it.
+# or none.
 prefix_rule_noter <- function(groups, views, keys,
                               joining = prefix_rules_joining(groups, views,
                                                              keys)) {
   function(at, live) {
+    if (isTRUE(groups$bing_bare)) return(bing_bare_note)
+    if (live) return(NULL)
     bing_change_note(groups, if (!is.null(groups$bing_crawlers)) {
       bing_names_note
-    } else if (!live && at %in% joining) {
+    } else if (joining[[at]]) {
       engine_groups_note
     })
   }
@@ -18568,10 +18869,10 @@ prefix_rule_noter <- function(groups, views, keys,
 # another reader.
 prefix_rules_joining <- function(groups, views, keys) {
   sole <- keys %in% groups$rules$line[sole_rules(groups)]
-  c(
-    keys[!sole][engine_joins(groups, views, keys[!sole])],
-    keys[sole][engine_joins(groups, views, keys[sole], kept = TRUE)]
-  )
+  joining <- logical(max(keys, 0L))
+  joining[keys[!sole]] <- engine_joins(groups, views, keys[!sole])
+  joining[keys[sole]] <- engine_joins(groups, views, keys[sole], kept = TRUE)
+  joining
 }
 
 # The crawlers `found` for a message: each once in any case, five, then a
@@ -18601,13 +18902,14 @@ prefix_rule_names <- function(found, cap = 5L) {
 # A value shortened or escaped for the message is not offered as text to
 # write. A redundant or canceled line with a `note` gets no advice, only what
 # Bingbot or AdIdxBot does with it (`obeyed`) and that note.
-prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
+prefix_rule_effect_message <- function(key, value, effect, note = NULL,
+                                       advise = TRUE) {
   shown <- validation_prefix_key_shown(charToRaw(value))
   what <- paste0("`", key, "` is not a standard directive: Google reads the ",
                  "line as `Disallow: ", shown, "`, other parsers may ignore ",
                  "it, and Bing and Yandex may read this line differently.")
   blocks <- paste0(
-    if (value %in% c("/", "/*")) {
+    if (whole_site_value(value)) {
       "the whole site"
     } else {
       paste0("paths matching `", shown, "`")
@@ -18630,8 +18932,11 @@ prefix_rule_effect_message <- function(key, value, effect, note = NULL) {
     ),
     live = paste("Google now blocks", blocks)
   )
-  advice <- if (effect$code == "accepted_directive_prefix_live") {
-    prefix_rule_live_advice(value, shown)
+  advice <- if (!advise) {
+    prefix_rule_obeyed(effect)
+  } else if (effect$code == "accepted_directive_prefix_live") {
+    if (is.null(effect$note)) prefix_rule_live_advice(value, shown) else
+      effect$note
   } else if (is.null(effect$note)) {
     paste("Delete the line. If that leaves its group with no rule, write an",
           "empty `Allow:` there, which keeps the next User-agent line out of",
@@ -18723,7 +19028,9 @@ prefix_rule_states <- function(groups, tied, n_lines, skipped = integer()) {
 #   Google is not stated, as near_miss_sentence() leaves it out.
 # - Tied by an identical Allow (disallow_tied_by_allow): dormant until that
 #   Allow goes. tied_disallow_diagnostics() names the smallest Allow line,
-#   so another identical Allow is named in general terms.
+#   so another identical Allow is named in general terms. Where a bare
+#   User-agent line follows a `*` group (`bare`), such a line can still keep
+#   the group open for Bingbot, so only the tie is stated (#290).
 # - Otherwise, on a body cut at max_bytes (`truncated`), Google applies it to
 #   the crawlers its group names, as near_miss_sentence() names them (each
 #   once in any case, five, then a count, backticks escaped, long names cut).
@@ -18731,7 +19038,7 @@ prefix_rule_states <- function(groups, tied, n_lines, skipped = integer()) {
 #   read. Only Google's reading is stated: no AI reader is named.
 prefix_rule_state_sentence <- function(line, i, states, neighbors,
                                        truncated = FALSE, big = FALSE,
-                                       cap = 5L) {
+                                       cap = 5L, bare = FALSE) {
   k <- states$rule_at[[line]]
   if (k == 0L) {
     return(NULL)
@@ -18750,7 +19057,7 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
   }
   allow <- states$tied_allow[[line]]
   if (!is.na(allow)) {
-    return(prefix_rule_tied_sentence(allow, states$tied_more[[line]]))
+    return(prefix_rule_tied_sentence(allow, states$tied_more[[line]], bare))
   }
   if (truncated && !states$unread[[line]]) {
     prefix_rule_applied_sentence(value, i, neighbors, cap)
@@ -18759,7 +19066,13 @@ prefix_rule_state_sentence <- function(line, i, states, neighbors,
 
 # prefix_rule_state_sentence() for a line that the Allow on line `allow` ties,
 # with `more` identical Allows or not.
-prefix_rule_tied_sentence <- function(allow, more) {
+prefix_rule_tied_sentence <- function(allow, more, bare = FALSE) {
+  if (isTRUE(bare)) {
+    return(sprintf(
+      "The Allow on line %d has the identical pattern and Allow wins ties.",
+      allow
+    ))
+  }
   sprintf(
     paste0("It has no effect now: the Allow on line %d has the identical ",
            "pattern and Allow wins ties; removing %s would make it block."),

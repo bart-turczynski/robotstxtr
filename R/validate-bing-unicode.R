@@ -79,12 +79,15 @@ bing_rule_separator <- function(bytes) {
   which(blank & cumsum(!blank) > 0L)[[1L]]
 }
 
-# A Bing rule line's key, spaces and tabs dropped, and its directive: the
-# key's lower case, or the one a name only its crawlers obey stands for. Every
+# A Bing rule line's key, without the spaces and tabs around it, and its
+# directive: the key's lower case, or the one a name only its crawlers obey
+# stands for. Every
 # such name for Allow starts with `Allow` in some capitalization.
 bing_rule_key <- function(bytes, colon) {
   key <- bytes[seq_len(colon - 1L)]
-  key[!key %in% as.raw(c(0x20, 0x09))]
+  kept <- which(!key %in% as.raw(c(0x20, 0x09)))
+  # A line with no colon has its name before the blank, so there is always one.
+  key[kept[[1L]]:kept[[length(kept)]]]
 }
 
 bing_rule_directive <- function(key, crawlers) {
@@ -126,16 +129,25 @@ bing_crawlers_prefix <- function(key, crawlers, separator = as.raw(0x3a)) {
 # only the identically escaped URL there (design/bing-unicode-warning.md,
 # "Raw characters outside the set"). `raw` is the line's bing_raw_rule(), and
 # `crawlers` as in bing_unicode_rule_diagnostic(). `readers` names the recorded
-# Bing crawlers that apply the rule (bing_rule_readers()). `twin`: its group
-# also holds the rule's escaped form (bing_escaped_twins()), which changes the
-# advice from adding it to keeping both. The row's text is `message`, then
-# `advice`; `added` is the length of the line the advice adds, 0 for none
-# (report_bing_unicode()).
-bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin) {
+# Bing crawlers that apply the rule (bing_rule_readers()). `twin`: each of
+# them also reads the rule's escaped form in its group (bing_escaped_twins()),
+# which changes the advice from adding it to keeping both. The row's text is
+# `message`, then `advice`; `added` is the length of the line the advice adds, 0
+# for none (report_bing_unicode()).
+bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin, views,
+                                     line, bare) {
   chars <- raw_character_listing(raw$value, raw$offset)
   key <- bing_rule_key(raw$bytes, raw$colon)
   directive <- bing_rule_directive(key, crawlers)
-  advice <- bing_raw_rule_advice(raw$value, twin, chars$escape)
+  note <- rule_edit_note(bare, directive, rawToChar(raw$value))
+  advice <- if (is.null(note)) bing_raw_rule_advice(raw$value, twin,
+                                                    chars$escape) else
+    list(text = note, adds = FALSE)
+  folder <- if (directive == "allow") bing_raw_rule_folder(raw$value)
+  if (!is.null(folder) &&
+        !all(readers %in% index_allow_bing(views, line, folder))) {
+    folder <- NULL
+  }
   list(
     directive = directive,
     message = paste0(
@@ -145,7 +157,13 @@ bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin) {
       "carry its non-ASCII characters raw, not percent-encoded: raw ",
       chars$listed, ". Bing's tester did the same for a raw Cyrillic ",
       "rule, and matched an escaped rule only to the identically escaped ",
-      "URL."
+      "URL.",
+      if (!is.null(folder)) {
+        sprintf(paste0(
+          " As an Allow of an 'index.htm' page it also applies to the folder ",
+          "'%s', and so would its escaped form."
+        ), query_parameter_cap(folder, 40L))
+      }
     ),
     advice = advice$text,
     added = if (advice$adds) {
@@ -156,6 +174,18 @@ bing_raw_rule_diagnostic <- function(raw, crawlers, readers, twin) {
       0
     }
   )
+}
+
+# The folder that Bing's own crawlers try an Allow of `value` as too, whatever
+# follows `/index.htm`; NULL for none, or for one that is not plain, such as one
+# with a raw character of its own.
+bing_raw_rule_folder <- function(value) {
+  text <- rawToChar(value)
+  folder <- sub("[^/]*$", "", text, useBytes = TRUE)
+  if (grepl("/index[.]htm[^/]*$", text, useBytes = TRUE) &&
+        grepl("^/[A-Za-z0-9._~/-]*$", folder, useBytes = TRUE)) {
+    folder
+  }
 }
 
 # The rule on a line, for bing_raw_rule_diagnostic(): its `bytes` up to a `#`,
@@ -248,21 +278,32 @@ bing_rule_readers <- function(selected, line) {
   unname(bing_crawler_labels[names(selected)[applies]])
 }
 
-# Whether, for each of lines 1 to `n`, a rule of the same group and directive
-# holds the escaped form of the raw rule on that line, in any of `reads` (as
-# bing_rule_selection() takes them). Each value is spelled once and all are
-# looked up together, so the work grows with the file and not with the square
-# of a group's rules (#132).
+# For each crawler in `reads` (as bing_rule_selection() takes them), whether,
+# for each of lines 1 to `n`, a rule it reads in the same group, of the same
+# directive, holds the escaped form of the raw rule on that line. The case of an
+# escape makes no difference, as Bing's matcher upper-cases those of a rule
+# (#287). Each value is spelled once and all are looked up together, so the work
+# grows with the file and not with the square of a group's rules (#132). A rule
+# with a NUL is no escaped form: bing_escaped_form() writes the NUL as `%00`.
 bing_escaped_twins <- function(reads, n) {
-  Reduce(`|`, lapply(reads, function(own) {
+  lapply(reads, function(own) {
     rules <- own$rules
     raw <- vapply(rules$value_raw, function(value) {
       any(value >= as.raw(0x80))
     }, NA)
+    nul <- vapply(rules$value_raw, function(value) any(value == 0), NA)
     escaped <- vapply(rules$value_raw, bing_escaped_form, "")
+    escaped <- gsub("(%[0-9A-Fa-f]{2})", "\\U\\1", escaped, perl = TRUE)
     key <- paste(rules$group_id, rules$type, escaped)
-    seq_len(n) %in% rules$line[raw & key %in% key[!raw]]
-  }))
+    seq_len(n) %in% rules$line[raw & key %in% key[!raw & !nul]]
+  })
+}
+
+# Whether each of the crawlers labeled `readers` has a twin of the rule on
+# `line` (`twins`, bing_escaped_twins()).
+bing_twin_for_all <- function(twins, readers, line) {
+  own <- twins[bing_crawler_labels[names(twins)] %in% readers]
+  all(vapply(own, `[[`, NA, line))
 }
 
 # A rule value with each byte outside ASCII as an upper-case percent-escape. A

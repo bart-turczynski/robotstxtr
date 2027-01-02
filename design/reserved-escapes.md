@@ -212,6 +212,8 @@ the unreserved control), h1 to h4 (hex case), and x6 to x8 (`/` in the query) in
   and x6 to x8 (`encode_query_slash`), run B, 2026-11-29; this file's test runs neither reader.
   `encoded_slash_in_path` stays "unmeasured" in `agent_preset_behaviors_v1()`: both agents requested
   a `%2F` as written, but no rule showed what the check compares.
+- The `gemini` reader runs Google's matcher after three steps of its own since schema revision
+  `2027-01-01.3`: see [What Gemini does](#what-gemini-does).
 
 <a id="what-claude-user-and-chatgpt-user-do"></a>
 
@@ -364,6 +366,62 @@ host; agent-view-research access-and-blocklists/robots-parser-ports.md, "Hex cas
 of a rule is an anchor, so write `$*` there. `+` and `;` need
 two rules, one for each spelling. A `*` in a rule is a wildcard, which matches both spellings.
 
+<a id="what-gemini-does"></a>
+
+## What Gemini does
+
+Added 2027-01-01 (#273). Gemini's `GoogleAgent-URLContext`, through the Gemini API's `url_context` tool
+(`gemini-3.5-flash-lite`), on the same three test hosts: 1 January 2027, 09:32 to 09:37 UTC, 77 URLs in
+78 calls. 60 of the answers are about a page that exists, 58 of them on two of the hosts and two controls
+on the third; the other pages show the request alone.
+The same questions on 2 January 2027 gave the same answers. Two more on that date were about the dot.
+
+Before it compares a URL with a rule, Gemini writes an escaped letter, digit, `-`, `.`, `_` or `~` as the plain
+character, and the hex digits of other escapes in upper case. Then it compares as Google's matcher does.
+This gives all 60 answers; the URL as given gives 53. The seven:
+
+| Rule | URL | Gemini (OBSERVED) |
+|---|---|---|
+| `/p/page.html` | `/p/p%61ge.html` | refused |
+| `/a/semi-;x.html` | `/a/semi%2D;x.html` | refused |
+| `/a/colon-:x.html` | `/a/col%6Fn-:x.html` | refused |
+| `/p/q?x=1` | `/p/q?x=%31` | refused |
+| `/p/q?x=1` | `/p/%71?x=1` | refused |
+| `/b/comma-%2Cx.html` | `/b/comma-%2cx.html` | refused |
+| `/b/comma?x=a%2Cb` | `/b/comma?x=a%2cb` | refused |
+
+**The dot, 2 January 2027 only.** `/p/page%2ehtml` was requested as `/p/page.html`, which exists, and
+refused under `Disallow: /p/page.html`, twice (OBSERVED). `/ok/page%2ehtml`, which no rule stops, was requested
+as `/ok/page.html` and opened.
+
+It does none of what the section above describes for a query or for `$ * : , ;`: an escape and its plain
+character stay apart, in a path (asked for `; : , +`) and in a query (asked for `; : , $ + *`), and it
+doesn't sort a query or drop a bare name: `Disallow: /p/q?x=1` stops `/p/q?x=1&a=1` and not
+`/p/q?a&x=1`. It requests repeats and empty values as given; that it compares them so is INFERRED (the
+two answers on a repeated name would also fit a check that keeps the first value).
+
+**The request** shows the same in a path. In a query it doesn't: `?x=%31` was sent as given and still
+refused by the rule with `?x=1`. A `'` and an `é` in a query were sent as `%27` and `%C3%A9`; no rule
+showed what is compared, so the reader leaves both as given.
+
+**What the reader does with it:** `uppercase_escapes`, `decode_path_dot`, `decode_path_unreserved` and
+`decode_query_unreserved`. The second and the last are new in the catalog and no other reader has them.
+
+**What is not known**
+
+- The upper case of any escape but `%2c`: INFERRED. The note of a row says so.
+- The check for an escaped digit, `_` or `~` in a path, and for anything but a digit in a query: INFERRED.
+- An escaped dot written `%2E`, or in a query: not asked, decoded as `%2e` in a path is, INFERRED. The note of
+  a row says so.
+- A dot segment written with an escape (`/a/%2e%2e/b`): not asked. It stays an escape, the reader takes no
+  folder step, and the note names it.
+- A rule that holds an escaped letter, digit, `-`, `.`, `_` or `~`: not asked. The rule stays as it is, as
+  Google's matcher reads it. So `Disallow: /p%61ge` stops neither `/page` nor, since this step, `/p%61ge`.
+- A letter outside ASCII in a path: the one question got no fetch. A raw one stays raw, an escaped one
+  escaped.
+- A `/` at the end of a path: not asked, kept.
+- The Gemini app and gemini.google.com: not asked.
+
 ## Per reader
 
 | Reader | Matcher | Documents | Code | Live |
@@ -373,6 +431,7 @@ two rules, one for each spelling. A `*` in a rule is a wildcard, which matches b
 | `yandex` | yandex | Yandex documentation: not checked (needs network) | TESTED (this file): rule as written; target hex upper-cased, unreserved escapes decoded (robotstxtyandex 0.3.0) | Yandex robots.txt analyzer (editor): OBSERVED (tester, submitted) Y7, in the matrix: a `%2F` rule prohibits `%2F` and not `/` (s1, s2), and prohibits `%2f` (s4). Since robotstxtyandex 0.3.0 the backend agrees on all three: it upper-cases the target's escapes, as the analyzer does. Lone `%`, 2026-07-14, one date: the rule `/p19/literal/%$` leaves `/p19/literal/%25` allowed; for a target with a raw lone `%` the analyzer shows no answer. Any reserved octet other than `/`, and the served file: not tested. YandexBot: Figure 6 and lone `%`, no evidence. |
 | `claude` | google | Anthropic documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x1 to x5, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | Claude-User, 2026-12-31 and 2027-01-01, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). Claude-User, API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that the case of `%7B` did not matter in the rule or the URL, that lower-case escapes were sent upper case, and that `%2C` was requested as `,`. ClaudeBot: not tested. |
 | `chatgpt` | google | OpenAI documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in the matrix's rows (h1 to h4 and s4, x6 to x8) and, for the escapes in a path, in `tests/testthat/test-ai-reader-escapes.R`. | ChatGPT-User, 2026-12-31 and 2027-01-01, two hosts: OBSERVED, [above](#what-claude-user-and-chatgpt-user-do). ChatGPT-User, Responses API, one host, 2026-12-07 (AGEN-bazlvbok): OBSERVED that lower-case escapes were sent upper case, after the model's call (before or after the robots.txt check unknown), and that `%2C` was requested as `,`; the case of `%7B` did not matter in the rule or the URL (OBSERVED, inconclusive on the strict reading, which drops API refusals of unconfirmed wording). GPTBot, OAI-SearchBot: not tested. |
+| `gemini` | google | Google documentation: not checked (needs network) | As `google`, after the reader's URL steps. TESTED in `tests/testthat/test-ai-reader-gemini.R`. | GoogleAgent-URLContext, Gemini API, 2027-01-01 and 2027-01-02, two hosts: OBSERVED, [above](#what-gemini-does). |
 | `rfc9309` | rfc9309 | RFC 9309, RFC 3986: quoted above | TESTED (`tests/testthat/test-matcher-rules.R`, since ROBO-tcgppljp, 2026-12-04): as written on both sides under `p` (`reserved_class = as_written`, [rfc9309-matcher.md](rfc9309-matcher.md), D5), hex case ignored; Figure 6 as the spec says, which stands after the crawler logs of December 2026 (ROBO-yzkpvkfg, #69); the lone `%` as written since 2026-12-26 (`lone_percent`, #126). A row they move is `choice` with `reserved_class` or `lone_percent` in `rfc9309_basis_points`. | n/a |
 
 The tester readings on record are in the matrix's

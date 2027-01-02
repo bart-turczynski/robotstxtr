@@ -10,13 +10,14 @@
 # (`Disallow: /*?`) or about a part of the site (`Disallow: /search` with
 # `Allow: /search$`) says on purpose what the note would say. Budget, rows and
 # the "stopped" attribute as in end_anchor_diagnostics(); `own` as in
-# slash_split_diagnostics().
+# slash_split_diagnostics(), `skip` as in end_anchor_diagnostics().
 allow_anchor_diagnostics <- function(groups, written = NULL, budget = NULL,
-                                     own = NULL) {
+                                     own = NULL, skip = integer()) {
   groups <- slash_groups(groups)
   rules <- groups$rules
-  whole <- rules$type == "disallow" & wildcard_every_path(rules$value)
+  whole <- whole_site_disallow(rules)
   at <- if (any(whole)) allow_anchor_candidates(rules)
+  at <- at[!rules$line[at] %in% skip]
   if (length(at) == 0L) {
     return(slash_rows(character()))
   }
@@ -67,8 +68,9 @@ allow_anchor_candidates <- function(rules) {
 # (own_claims()): the Allow opens the control, and the witness is blocked.
 allow_anchor_claims <- function(rules, at, pair) {
   control <- end_anchor_controls(rules$value[at])
+  query <- paste0(control, end_anchor_fillers()$query[pair])
   rbind(own_claims(control, TRUE, rules$line[at]),
-        own_claims(paste0(control, end_anchor_fillers()$query[pair]), FALSE))
+        own_claims(query, FALSE, whole = TRUE))
 }
 
 # One row's text for the Allows `value` on lines `line`, each shown with its

@@ -1,17 +1,18 @@
-# Versioned union replay (ROBO-tnbhhzvk, ROBO-tteivedo). Usage:
+# Versioned union replay (ROBO-tnbhhzvk, ROBO-tteivedo, #262). Usage:
 # dev/union-replay/README.md.
 #
 #   Rscript dev/union-replay/replay.R --bing <repo> --yandex <repo> \
 #     --work <dir> --out <dir>
 #
-# Joins the frozen three-way run at robotstxtr 674471d, and the one at 77483be,
-# with the run at 8d9dcce, gives every changed cell a cause or the word
-# "unresolved", and writes the tables under results-8d9dcce/. It builds no
+# Joins the frozen three-way run at robotstxtr 674471d, and the one at 8d9dcce,
+# with the run at ee55c1f, gives every changed cell a cause or the word
+# "unresolved", and writes the tables under results-ee55c1f/. It builds no
 # corpus and evaluates no tier itself: robotstxt-cpp-bing owns the builder and
 # the runner, runner.R sets their pin, and <work> holds what they wrote (README,
-# "Reproduce"). The only evaluation here is the re-reading of the changed cells
-# with and without URL preprocessing, on the package the runner installed from
-# the pin.
+# "Reproduce"). The only evaluation here is the re-reading of the changed cells,
+# on the package the runner installed from the pin: with and without URL
+# preprocessing, and with one change of the libraries at a time masked in the
+# body.
 #
 # Every row is a statement about three pinned libraries, never about a
 # crawler or a webmaster tester.
@@ -22,19 +23,20 @@ UR_NEUTRAL_SITE <- "https://example.com"
 
 # The commits this replay is pinned to. The frozen record files are read out of
 # UR_BING_RECORDS, never from a working tree. "since" is the replay before this
-# one: the same cells, whose Tier A is the table in results/.
+# one: the same cells, whose answers are the tables in results-8d9dcce/. The
+# corpus is the one robotstxt-cpp-bing committed under the name 77483be.
 UR_BING_RECORDS <- "fcd321d50b7537fbe6110cd32d26b1328763e061"
-UR_PIN <- "8d9dcce1ec44229ff834ffef7d0ec9fc44798d05"
-UR_PIN_SINCE <- "77483be0f3ad7f8006046e9287d4973210e3e2b9"
+UR_PIN <- "ee55c1f25f551a20dfe76c486eb6d6258e908bc6"
+UR_PIN_SINCE <- "8d9dcce1ec44229ff834ffef7d0ec9fc44798d05"
 UR_PIN_OLD <- "674471dbe9545567bef74dd88dab3dc9bc9d8f24"
 UR_RECORDS <- c(
   old_corpus = "comparisons/three-way/corpus/corpus.records",
   old_results = "comparisons/three-way/results/union-three-way.records",
-  since_corpus = "comparisons/three-way/corpus-77483be/corpus.records",
-  since_tier_b =
+  corpus = "comparisons/three-way/corpus-77483be/corpus.records",
+  tier_b_77483be =
     "comparisons/three-way/results/union-three-way-77483be.records"
 )
-UR_SINCE_TIER_A <- "results/tier-a.tsv"
+UR_SINCE <- "results-8d9dcce"
 
 # ---------------------------------------------------------------------------
 # Reading
@@ -219,15 +221,35 @@ UR_CAUSES <- data.frame(
 UR_CONTRACT_SOURCE <- "ROBO-bqfdoimn"
 UR_PREPROCESSING_SOURCE <- "ROBO-bnvdmdjr; ADR 0002"
 
-# The misspelled field names robotstxtbing 0.3.0 reads, byte for byte. Bingbot
-# reads all of them, AdIdxBot the marked ones, every other token none.
-UR_BING_NAMES <- data.frame(
-  name = c("Disalow", "Disallow-extra", "Dissallow", "Dissalow", "Diasllow",
-           "Disallaw", "Disallowed", "Disalowed", "Disallawx", "User agent",
-           "Useragent"),
-  agent = rep(c(FALSE, TRUE), c(9L, 2L)),
-  adidxbot = c(TRUE, TRUE, rep(FALSE, 7L), TRUE, FALSE)
-)
+# The field names robotstxtbing reads beside the correct ones, byte for byte
+# (its spec, 9.2.4), and the first version that reads each for Bingbot and for
+# AdIdxBot. Every other token reads none. 0.4.0 added the all-lower and
+# all-upper forms of the first ones.
+UR_BING_NAMES <- local({
+  first <- data.frame(
+    name = c("Disalow", "Disallow-extra", "Dissallow", "Dissalow", "Diasllow",
+             "Disallaw", "Disallowed", "Disalowed", "Disallawx", "User agent",
+             "Useragent", "Allowed"),
+    agent = rep(c(FALSE, TRUE, FALSE), c(9L, 2L, 1L)),
+    bingbot = rep(c("0.3.0", "0.4.0"), c(11L, 1L)),
+    adidxbot = c("0.3.0", "0.3.0", rep("0.4.0", 7L), "0.3.0", "0.4.0",
+                 "0.4.0")
+  )
+  small <- paste(letters, collapse = "")
+  large <- paste(LETTERS, collapse = "")
+  cased <- function(from, to) {
+    data.frame(name = chartr(from, to, first$name), agent = first$agent,
+               bingbot = "0.4.0", adidxbot = "0.4.0")
+  }
+  rbind(first, cased(large, small), cased(small, large), data.frame(
+    name = c("DisallowAITraining", "Disaloww", "User-agents",
+             rawToChar(c(charToRaw("Allow"), as.raw(c(0xc2L, 0xbaL)))),
+             "AllowAITraining"),
+    agent = c(FALSE, FALSE, TRUE, FALSE, FALSE),
+    bingbot = rep(c("0.4.0", "0.6.0"), c(4L, 1L)),
+    adidxbot = rep(c("0.4.0", "none"), c(4L, 1L))
+  ))
+})
 
 # A NUL cannot be in an R string: it is read as byte 0x01 here. No body of the
 # two corpora holds one; a Yandex fixture outside them does.
@@ -256,6 +278,26 @@ ur_value <- function(line) {
   gsub("^[ \t]+|[ \t]+$", "", value, useBytes = TRUE)
 }
 
+# A line without its comment and the space around it, and whether it then has
+# text but no colon.
+ur_code <- function(line) {
+  gsub("^[ \t]+|[ \t]+$", "", sub("#.*$", "", line, useBytes = TRUE),
+       useBytes = TRUE)
+}
+
+ur_no_colon <- function(line) {
+  code <- ur_code(line)
+  nzchar(code) & !grepl(":", code, fixed = TRUE, useBytes = TRUE)
+}
+
+# The value of a rule line, which may be one without a colon.
+ur_rule <- function(line) {
+  if (ur_no_colon(line)) {
+    return(sub("^[^ \t]+[ \t]+", "", ur_code(line), useBytes = TRUE))
+  }
+  ur_value(line)
+}
+
 ur_has_high <- function(text) {
   any(charToRaw(text) >= as.raw(0x80L))
 }
@@ -282,8 +324,12 @@ ur_has_inert <- function(text) {
 }
 
 # Whether the `User-agent` run above line `at` holds a line that is neither
-# a `User-agent` nor an access line between two `User-agent` lines.
+# a `User-agent` nor an access line between two `User-agent` lines. A line with
+# text and no colon is skipped, as robotstxtyandex does since 0.6.0.
 ur_stack_gap <- function(lines, at) {
+  skipped <- seq_along(lines) < at & ur_no_colon(lines)
+  at <- at - sum(skipped)
+  lines <- lines[!skipped]
   above <- rev(lines[seq_len(at - 1L)])
   agent <- ur_is_agent(above)
   first <- match(TRUE, agent)
@@ -297,12 +343,17 @@ ur_stack_gap <- function(lines, at) {
 }
 
 # Which lines have a misspelled field name that robotstxtbing reads for
-# `token`: a `User-agent` one, or a `Disallow` one.
-ur_misspelled <- function(lines, token, agent) {
+# `token` since one of `versions`: a `User-agent` one, or an access one.
+ur_misspelled <- function(lines, token, agent, versions = "0.3.0") {
+  if (!token %in% c("bingbot", "adidxbot")) {
+    return(logical(length(lines)))
+  }
   take <- UR_BING_NAMES$agent == agent &
-    (token == "bingbot" | token == "adidxbot" & UR_BING_NAMES$adidxbot)
+    UR_BING_NAMES[[token]] %in% versions
   key <- gsub("^[ \t]+|[ \t]+$", "", sub(":.*$", "", lines, useBytes = TRUE),
               useBytes = TRUE)
+  # gsub() marks a non-ASCII result as bytes, which equals no other string.
+  Encoding(key) <- "unknown"
   grepl(":", lines, fixed = TRUE, useBytes = TRUE) &
     key %in% UR_BING_NAMES$name[take]
 }
@@ -383,15 +434,156 @@ ur_cause <- function(row, body, target, causes = UR_CAUSES) {
   causes$cause[causes$leg == row$leg & has[causes$cause]]
 }
 
+# ---------------------------------------------------------------------------
+# Causes since 8d9dcce
+#
+# These are shown, not attributed. Each mask replaces what one later change of
+# the libraries is about, line for line, by text that both the old and the new
+# library read as the old one read the original. A change is the cause when the
+# new library then gives the old decision from the old line. One mask,
+# "bing-inert-added", puts the same other letter in the URL too: a rule with
+# another letter would not match the URL as it was.
+
+UR_MASKS <- data.frame(
+  cause = c("bing-added-field-name", "bing-no-colon-rule",
+            "bing-single-word-line", "bing-crawl-delay-line",
+            "bing-name-suffix", "bing-inert-added", "bing-body-limit",
+            "bing-index-allow", "yandex-no-colon-line",
+            "yandex-additional-name"),
+  leg = rep(c("bing", "yandex"), c(8L, 2L)),
+  source = c(
+    "#86; robotstxtbing 0.4.0 spec 9.2.4 (2026-12-24)",
+    "#86; robotstxtbing 0.4.0 spec 9.2.4 (2026-12-24)",
+    "#76; robotstxtbing 0.5.0 spec 9.3 rule 2a (2026-12-26)",
+    "#76; robotstxtbing 0.5.0 spec 9.3 rule 2a (2026-12-26)",
+    "#127; robotstxtbing 0.5.0 spec 8 (2026-12-26)",
+    "#127; robotstxtbing 0.5.0 spec 10 (2026-12-26)",
+    "#238; robotstxtr reads 512,000 bytes as Bing (2026-12-31)",
+    "#81; robotstxtbing 0.6.0 spec 10 (2027-01-01)",
+    "#203; robotstxtyandex 0.6.0 spec 7.4 (2026-12-31)",
+    "#93; robotstxtyandex 0.5.0 spec 8 (2026-12-24)"
+  )
+)
+
+# `text` with the three characters 0.5.0 added to the inert set replaced by a
+# Cyrillic letter, which Bing compares as it is.
+ur_mask_inert <- function(text) {
+  gsub("\\xE2\\x82\\xAC|\\xE2\\x80\\x99|\\xC4\\x90",
+       rawToChar(as.raw(c(0xd0L, 0xb6L))), text, perl = TRUE, useBytes = TRUE)
+}
+
+# The lines of a body with one change masked for `token`.
+ur_mask_lines <- function(cause, lines, token) {
+  if (!cause %in% UR_MASKS$cause) {
+    stop("no mask for ", cause, call. = FALSE)
+  }
+  code <- ur_code(lines)
+  bare <- ur_no_colon(lines)
+  profile <- token %in% c("bingbot", "adidxbot")
+  word <- !grepl("[ \t]", code, useBytes = TRUE)
+  known <- grepl(paste0("^", ur_any_case(c("user-agent", "allow", "disallow",
+                                           "sitemap", "crawl-delay")), "$"),
+                 code, useBytes = TRUE)
+  agent <- ur_is_agent(lines)
+  value <- ur_value(lines)
+  # Where to change a line, and to what: an unknown field, a comment, another
+  # crawler, or the line with one letter changed.
+  edit <- switch(cause,
+    "bing-added-field-name" = list(
+      ur_misspelled(lines, token, TRUE, "0.4.0") |
+        ur_misspelled(lines, token, FALSE, "0.4.0"),
+      sub("[A-Za-z]", "X", lines, useBytes = TRUE)
+    ),
+    "bing-no-colon-rule" = list(
+      profile & bare & (code == "User-agent Other" | grepl(
+        "^(Disallow( |\t|   )/|Disalow /|Allow /)", code, useBytes = TRUE
+      )), "#"
+    ),
+    "bing-single-word-line" = list(bare & word & !known, "X: x"),
+    "bing-crawl-delay-line" = list(
+      bare & grepl(paste0("^", ur_any_case("crawl-delay"), "[ \t]"), code,
+                   useBytes = TRUE), "#"
+    ),
+    "bing-name-suffix" = list(
+      profile & agent & grepl(paste0("^", ur_any_case(token), "[.0-9]"),
+                              value, useBytes = TRUE), "User-agent: x"
+    ),
+    "bing-inert-added" = list(ur_is_access(lines), ur_mask_inert(lines)),
+    "bing-body-limit" = list(
+      grepl("^#", lines, useBytes = TRUE) &
+        sum(nchar(lines, type = "bytes") + 1L) > 512000L, "#"
+    ),
+    "bing-index-allow" = list(
+      profile & ur_is_access(lines),
+      gsub("/index.htm", "/xndex.htm", lines, fixed = TRUE, useBytes = TRUE)
+    ),
+    "yandex-no-colon-line" = list(bare, "X: x"),
+    "yandex-additional-name" = list(
+      token == "YandexAdditionalBot" & agent &
+        grepl(paste0("^", ur_any_case("yandexadditional")), value,
+              useBytes = TRUE) &
+        !grepl(paste0("^", ur_any_case("yandexadditionalbot"), "$"), value,
+               useBytes = TRUE), "User-agent: x"
+    )
+  )
+  ifelse(edit[[1L]], edit[[2L]], lines)
+}
+
+# A body with one change masked. Every line keeps its number and its end.
+ur_mask_body <- function(cause, body, token) {
+  text <- rawToChar(body)
+  ends <- gregexpr("\r\n|\r|\n", text, useBytes = TRUE)
+  lines <- regmatches(text, ends, invert = TRUE)[[1L]]
+  lines <- ur_mask_lines(cause, lines, token)
+  charToRaw(paste0(lines, c(regmatches(text, ends)[[1L]], ""), collapse = ""))
+}
+
+# The causes each changed row is shown to have, joined by "+", or "none".
+ur_masked <- function(changes, bodies, targets, evaluate, masks = UR_MASKS) {
+  out <- rep("", nrow(changes))
+  for (m in seq_len(nrow(masks))) {
+    cause <- masks$cause[[m]]
+    rows <- which(changes$leg == masks$leg[[m]] &
+                    changes$old_decision != "absent")
+    edited <- lapply(rows, function(i) {
+      ur_mask_body(cause, bodies[[changes$body_sha256[[i]]]],
+                   changes$token[[i]])
+    })
+    moved <- !vapply(seq_along(rows), function(k) {
+      identical(edited[[k]], bodies[[changes$body_sha256[[rows[[k]]]]]])
+    }, logical(1L))
+    rows <- rows[moved]
+    if (!length(rows)) {
+      next
+    }
+    asked <- changes[rows, ]
+    asked$body_sha256 <- vapply(edited[moved], ur_sha, character(1L))
+    names(edited) <- NULL
+    edited <- stats::setNames(edited[moved], asked$body_sha256)
+    aim <- if (cause == "bing-inert-added") {
+      lapply(targets, function(t) charToRaw(ur_mask_inert(rawToChar(t))))
+    } else {
+      targets
+    }
+    got <- ur_evaluate(asked, edited, aim, "rfc3986", evaluate)
+    hit <- rows[got$decision == asked$old_decision &
+                  got$line == asked$old_line]
+    out[hit] <- paste0(out[hit], ifelse(nzchar(out[hit]), "+", ""), cause)
+  }
+  ifelse(nzchar(out), out, "none")
+}
+
 # The class, cause and source of every changed row, in this order:
 # - "contract change": a strict backend that answered nothing for a foreign
 #   token at the old pin and decides it now. Never a matcher correction.
 # - "preprocessing": the answer returns to the old one without the URL step.
-# - "matcher correction": one or more adopted causes fit.
+# - "matcher correction": with one change since 8d9dcce masked, the old answer
+#   returns (`masked`, from ur_masked()); else one or more adopted causes fit.
 # - "unresolved": none does, or the new run decides nothing.
 # Adds `none_decision` and `none_line` from `none`, the same rows read with
 # url_normalization = "none".
-ur_classify <- function(changes, none, bodies, targets, causes = UR_CAUSES) {
+ur_classify <- function(changes, none, bodies, targets, masked,
+                        causes = UR_CAUSES) {
   n <- nrow(changes)
   out <- data.frame(class = rep("unresolved", n), cause = "unresolved",
                     source = "none")
@@ -413,10 +605,16 @@ ur_classify <- function(changes, none, bodies, targets, causes = UR_CAUSES) {
                        UR_PREPROCESSING_SOURCE)
       next
     }
-    hit <- ur_cause(row, bodies[[row$body_sha256]],
-                    targets[[row$path_query_sha256]], causes)
+    hit <- if (masked[[i]] == "none") {
+      ur_cause(row, bodies[[row$body_sha256]],
+               targets[[row$path_query_sha256]], causes)
+    } else {
+      strsplit(masked[[i]], "+", fixed = TRUE)[[1L]]
+    }
     if (length(hit)) {
-      src <- causes$source[match(hit, causes$cause)]
+      src <- c(causes$source, UR_MASKS$source)[
+        match(hit, c(causes$cause, UR_MASKS$cause))
+      ]
       out[i, ] <- list("matcher correction", paste(hit, collapse = "+"),
                        paste(src, collapse = " + "))
     }
@@ -683,6 +881,64 @@ ur_tier_table <- function(cells) {
   out
 }
 
+# The identity fields of a committed result, under another prefix.
+ur_reprefix <- function(manifest, from, to) {
+  take <- manifest[startsWith(names(manifest), paste0(from, "_")) &
+                     !grepl("_(tier_b|rurl|url)_", names(manifest))]
+  names(take) <- sub(from, to, names(take), fixed = TRUE)
+  take
+}
+
+# The full Tier B record of 8d9dcce, whose records are not committed: that of
+# 77483be with the changes that `changes`, the table of the step between them,
+# lists. Stops unless the result is the committed Tier B table.
+ur_since_records <- function(before, changes, table) {
+  changes <- changes[changes$tier == "B", ]
+  for (i in seq_len(nrow(changes))) {
+    row <- changes[i, ]
+    at <- match(row$new_id, before$id)
+    was <- function(f) before[[paste(row$leg, f, sep = "_")]][[at]]
+    if (is.na(at) || was("decision") != row$old_decision ||
+          was("matched_line") != row$old_line ||
+          was("matched_rule_value_sha256") != row$old_rule_sha256) {
+      stop("a listed change does not start from the record: ", row$new_id,
+           call. = FALSE)
+    }
+    new <- c(decision = row$new_decision, reason = row$new_reason,
+             matched_rule_type =
+               if (row$new_line == "none") "none" else row$new_decision,
+             matched_rule_value_sha256 = row$new_rule_sha256,
+             matched_line = row$new_line)
+    for (f in names(new)) {
+      before[[paste(row$leg, f, sep = "_")]][[at]] <- new[[f]]
+    }
+  }
+  if (!identical(ur_as_read(ur_tier_table(before)), table)) {
+    stop("the rebuilt Tier B records are not the committed table",
+         call. = FALSE)
+  }
+  before
+}
+
+# Stops unless the full records of Tier B differ on the legs that `recent`
+# lists, with the same answers and rules. The tables hold no reason and no
+# reported digest, so a change of one of those alone shows only here. Google
+# reports some rules rewritten, so its digests are not the body's.
+ur_same_legs <- function(before, now, recent) {
+  full <- ur_changes(before, now, seq_len(nrow(before)))
+  recent <- recent[recent$tier == "B", ]
+  take <- c("new_id", "leg", "old_decision", "new_decision", "old_reason",
+            "new_reason", "old_line", "new_line", "old_rule_sha256",
+            "new_rule_sha256")
+  plain <- function(x) {
+    x[x$leg == "google", c("old_rule_sha256", "new_rule_sha256")] <- "google"
+    ur_as_read(x[take])
+  }
+  if (!identical(plain(full), plain(recent))) {
+    stop("the records of Tier B differ on other legs", call. = FALSE)
+  }
+}
+
 # A run in the shape of ur_run(), from its two committed tier tables. They
 # leave out two columns: the reason, "decided" for an evaluated cell, and the
 # rule's digest, taken here from the value at the reported line. Google reports
@@ -709,7 +965,7 @@ ur_from_tables <- function(tier_a, tier_b, corpus, bodies) {
           return("none")
         }
         rule <- text[[out$body_sha256[[i]]]][[as.integer(line[[i]])]]
-        ur_sha(charToRaw(ur_value(rule)))
+        ur_sha(charToRaw(ur_rule(rule)))
       }, character(1L)
     )
     out[[at("matched_line")]] <- line
@@ -798,10 +1054,10 @@ ur_main <- function(args, here) {
   corpus_bytes <- readBin(work("corpus", "corpus.records"), "raw",
                           n = file.size(work("corpus", "corpus.records")))
   corpus <- ur_records(corpus_bytes)
-  since_corpus <- ur_records(blobs$since_corpus)
-  if (!identical(corpus$rows, since_corpus$rows) ||
+  committed <- ur_records(blobs$corpus)
+  if (!identical(corpus$rows, committed$rows) ||
         corpus$header[["cells_sha256"]] !=
-          since_corpus$header[["cells_sha256"]]) {
+          committed$header[["cells_sha256"]]) {
     stop("the corpus differs from the committed one", call. = FALSE)
   }
   tier_bytes <- lapply(c(a = "tier-a.records", b = "tier-b.records"),
@@ -809,13 +1065,12 @@ ur_main <- function(args, here) {
                                            n = file.size(work(f))))
   tier_a <- ur_records(tier_bytes$a)
   tier_b <- ur_records(tier_bytes$b)
-  since_b <- ur_records(blobs$since_tier_b)
   old_corpus <- ur_records(blobs$old_corpus)
   old_results <- ur_records(blobs$old_results)
-  pins <- vapply(list(tier_a, tier_b, since_b, old_results), function(x) {
+  pins <- vapply(list(tier_a, tier_b, old_results), function(x) {
     x$header[["unified_pin_commit"]]
   }, character(1L))
-  if (!identical(pins, c(UR_PIN, UR_PIN, UR_PIN_SINCE, UR_PIN_OLD))) {
+  if (!identical(pins, c(UR_PIN, UR_PIN, UR_PIN_OLD))) {
     stop("a run names another pin", call. = FALSE)
   }
   ur_same_cells(corpus, list(tier_a, tier_b))
@@ -839,44 +1094,50 @@ ur_main <- function(args, here) {
   loadNamespace("robotstxtr", lib.loc = lib)
   evaluate <- getExportedValue("robotstxtr", "robots_evaluate_text_v1")
 
-  explain <- function(changes) {
+  explain <- function(changes, causes = UR_CAUSES) {
     again <- ur_evaluate(changes, bodies, targets, "rfc3986", evaluate)
     if (!identical(again$decision, changes$new_decision) ||
           !identical(again$line, changes$new_line)) {
       stop("the default mode does not repeat the run", call. = FALSE)
     }
     none <- ur_evaluate(changes, bodies, targets, "none", evaluate)
-    out <- ur_classify(changes, none, bodies, targets)
+    masked <- ur_masked(changes, bodies, targets, evaluate)
+    out <- ur_classify(changes, none, bodies, targets, masked, causes)
     out$row <- NULL
     out
   }
   changes <- explain(ur_changes(old, new, at))
 
-  # The run before this one, on the same cells: both sides in the shape of the
-  # committed tables, and Tier B a second time from the full records.
-  since_manifest <- read.dcf(file.path(here, "results", "manifest.dcf"))[1L, ]
-  since_a_path <- file.path(here, UR_SINCE_TIER_A)
-  since_a_sha <- ur_sha(readBin(since_a_path, "raw",
-                                n = file.size(since_a_path)))
+  # The run before this one, on the same cells, both sides in the shape of the
+  # committed tables. The older causes were in force on both sides, so none of
+  # them is offered: what no mask explains stays unresolved.
+  since_manifest <- read.dcf(file.path(here, UR_SINCE, "manifest.dcf"))[1L, ]
+  since_path <- file.path(here, UR_SINCE, c("tier-a.tsv", "tier-b.tsv"))
+  since_sha <- vapply(since_path, function(p) {
+    ur_sha(readBin(p, "raw", n = file.size(p)))
+  }, character(1L), USE.NAMES = FALSE)
   if (since_manifest[["new_unified_pin_commit"]] != UR_PIN_SINCE ||
-        since_manifest[["output_tier-a.tsv"]] != since_a_sha) {
-    stop(UR_SINCE_TIER_A, " is not its manifest's", call. = FALSE)
+        since_manifest[["new_corpus_cells_sha256"]] !=
+          corpus$header[["cells_sha256"]] ||
+        !identical(unname(since_manifest[c("output_tier-a.tsv",
+                                           "output_tier-b.tsv")]),
+                   since_sha)) {
+    stop(UR_SINCE, " is not its manifest's", call. = FALSE)
   }
-  cells_b <- corpus$rows[corpus$rows$tier == "B", ]
-  since_run_b <- ur_run(cells_b, since_b$rows)
-  since <- ur_from_tables(ur_read(since_a_path),
-                          ur_as_read(ur_tier_table(since_run_b)),
+  since <- ur_from_tables(ur_read(since_path[[1L]]), ur_read(since_path[[2L]]),
                           corpus$rows, bodies)
   now <- ur_from_tables(ur_as_read(ur_tier_table(new[new$tier == "A", ])),
                         ur_as_read(ur_tier_table(new[new$tier == "B", ])),
                         corpus$rows, bodies)
-  recent <- explain(ur_changes(since, now, ur_join(since, now)))
-  full <- ur_changes(since_run_b, new[new$tier == "B", ],
-                     seq_len(nrow(cells_b)))
-  if (!identical(paste(full$new_id, full$leg),
-                 paste(recent$new_id, recent$leg)[recent$tier == "B"])) {
-    stop("the records of Tier B differ on other legs", call. = FALSE)
-  }
+  recent <- explain(ur_changes(since, now, ur_join(since, now)),
+                    UR_CAUSES[0L, ])
+  before <- ur_since_records(
+    ur_run(corpus$rows[corpus$rows$tier == "B", ],
+           ur_records(blobs$tier_b_77483be)$rows),
+    ur_read(file.path(here, UR_SINCE, "changes-since-77483be.tsv")),
+    ur_read(since_path[[2L]])
+  )
+  ur_same_legs(before, new[new$tier == "B", ], recent)
 
   runner <- new.env(parent = globalenv())
   sys.source(file.path(here, "runner.R"), envir = runner)
@@ -893,7 +1154,7 @@ ur_main <- function(args, here) {
     "tier-a.tsv" = ur_tier_table(new[new$tier == "A", ]),
     "tier-b.tsv" = ur_tier_table(new[new$tier == "B", ]),
     "changes.tsv" = changes,
-    "changes-since-77483be.tsv" = recent,
+    "changes-since-8d9dcce.tsv" = recent,
     "exclusions.tsv" = ur_exclusion_table(old, new, at, yandex),
     "coverage.tsv" = ur_coverage(new, bodies, targets),
     "encoding.tsv" = encoding
@@ -906,7 +1167,7 @@ ur_main <- function(args, here) {
   decided <- changes[changes$class != "contract change", ]
   figures <- c(
     old_tier_b = ur_rates(old[old$tier == "B", ]),
-    since_tier_b = ur_rates(since_run_b),
+    since_tier_b = ur_rates(since[since$tier == "B", ]),
     new_tier_b = ur_rates(new[new$tier == "B", ])
   )
   names(figures) <- sub(".", "_", names(figures), fixed = TRUE)
@@ -916,12 +1177,12 @@ ur_main <- function(args, here) {
   }, character(1L))
   ur_write_dcf(c(
     schema = "robotstxtr.union_replay/v1",
-    issue = "ROBO-tteivedo; the method is ROBO-tnbhhzvk's",
+    issue = "#262; the method is ROBO-tnbhhzvk's",
     claim = "three pinned libraries; no crawler or tester claim",
     ur_identity(tier_b$header, "new"),
     new_rurl_version = as.character(utils::packageVersion("rurl")),
     new_url_normalization = "rfc3986 (the default); changed cells also none",
-    ur_identity(since_b$header, "since"),
+    ur_reprefix(since_manifest, "new", "since"),
     ur_identity(old_results$header, "old"),
     runner$rn_fields(opt$bing),
     bing_records_commit = UR_BING_RECORDS,
@@ -931,8 +1192,10 @@ ur_main <- function(args, here) {
       paste(UR_RECORDS, vapply(blobs, ur_sha, character(1L))),
       paste0("input_", names(UR_RECORDS))
     ),
-    input_since_tier_a = paste0("dev/union-replay/", UR_SINCE_TIER_A, " ",
-                                since_a_sha),
+    input_since_tier_a = paste0("dev/union-replay/", UR_SINCE, "/tier-a.tsv ",
+                                since_sha[[1L]]),
+    input_since_tier_b = paste0("dev/union-replay/", UR_SINCE, "/tier-b.tsv ",
+                                since_sha[[2L]]),
     corpus_file_sha256 = ur_sha(corpus_bytes),
     tier_a_results_sha256 = tier_a$header[["results_sha256"]],
     tier_a_file_sha256 = ur_sha(tier_bytes$a),
@@ -953,6 +1216,7 @@ ur_main <- function(args, here) {
       "tier", recent$tier, recent$token, recent$old_decision, "to",
       recent$new_decision
     )),
+    since_causes = ur_count(recent$cause),
     since_unresolved = sum(recent$class == "unresolved"),
     publisher_files = "not measured",
     backend_target_bytes = "not exposed",

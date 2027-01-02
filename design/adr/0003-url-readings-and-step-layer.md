@@ -56,7 +56,7 @@ Section 3 specifies the step layer the owner asked for on 2026-12-02.
 | Agent reader steps | `agent_matcher_url_v1()`, steps from `agent_url_steps_v1()`, lists from `agent_preset_url_steps_v1()` | local byte operations, never through rurl (ADR 0002 §8) | the readers' own edge-log observations |
 | Redirect hops | `acquire_location_target()` | `rurl::resolve_url(location, base, url_standard = "whatwg", output = "serialized")`, for the hop log; ssrfr decides the hops | ssrfr is an SSRF guard and has to read URLs as browsers and HTTP clients do |
 | Validator: Sitemap values | `sitemap_parse_batch()` (`rurl::safe_parse_urls()`), `sitemap_value_diagnostic()` (`rurl::safe_parse_url()`), after the byte check `sitemap_value_precheck()` | `url_standard = "whatwg"`, `host_encoding = "idna"`, on both paths | the origin key's parse, with no host fold; switched with it (section 7) |
-| Validator: full-URL rules | `rule_full_url_message()` | the local splitter `url_split_rfc3986_v1()`, then `destination_origin()` on the scheme and authority | the origin is normalized as the fetch's is, so a root dot is no other origin |
+| Validator: full-URL rules | `rule_full_url_message()`, `rule_full_url_site()` | the local splitter `url_split_rfc3986_v1()`, then `destination_origin()` on the scheme and authority, once for each spelling in one pass over a file | the origin is normalized as the fetch's is, so a root dot is no other origin |
 | Validator: redirect site | `redirect_site_key()` | `rurl::get_domain()` (Public Suffix List) | one site per registrable domain |
 
 The origin key's host is folded in `robots_host_fold()` (ROBO-lpsmbnmp): a non-ASCII host is read
@@ -561,3 +561,16 @@ seen to (same page).
 - **Both in one list** run one after the other: ChatGPT-User's rules then read
   what Claude-User's wrote.
 - **Schema revision** `2027-01-01.2`.
+
+Amendment (2027-01-02, #273): the catalog gains `decode_path_dot`, before
+`decode_path_unreserved`, and `decode_query_unreserved`, after it, and `gemini`
+its first default steps: `uppercase_escapes` and these three
+([reserved-escapes.md](../reserved-escapes.md#what-gemini-does)).
+
+- **Steps of their own.** `decode_path_unreserved` leaves a query alone, which
+  the other two agents write anew by rules of their own, and a dot, which they
+  were not asked about. To widen it would change their lists.
+- **A dot segment stays an escape** (`/%2e%2e/`): Gemini was not asked about it,
+  so the reader takes no folder step and its note names it. The dot runs before the letters and
+  digits, as one of those can complete an escape (`%2%65`).
+- **Schema revision** `2027-01-01.3`.

@@ -267,6 +267,7 @@ loose_patterns <- function(values) {
 # What a finding says of a URL or a rule, for own_left_out(), one claim per
 # element of `path`; `finding` gives the finding each one belongs to:
 # - with `line` NA, that `path` comes out allowed (`allowed`) or not;
+# - with `whole`, that the deciding rule is a Disallow of every path;
 # - with `line`, that the rule on it does that: the crawler has the rule, and
 #   gets that result by it with every other rule of its type left out. Two
 #   matchers can name different rules as the one that decides and still agree
@@ -278,11 +279,12 @@ loose_patterns <- function(values) {
 # NULL is all of them.
 own_claims <- function(path, allowed = NA, line = NA_integer_,
                        finding = seq_along(path), added = "", alone = FALSE,
-                       keys = list(NULL)) {
+                       keys = list(NULL), whole = FALSE) {
   n <- length(path)
   data.frame(finding = finding, path = path, allowed = rep_len(allowed, n),
              line = rep_len(line, n), added = rep_len(added, n),
              alone = rep_len(alone, n), keys = I(rep_len(keys, n)),
+             whole = rep_len(whole, n),
              stringsAsFactors = FALSE)
 }
 
@@ -428,8 +430,8 @@ own_sets <- function(who, agents, group) {
 
 # Whether the reader of each question `asked` (own_claims(), with the `reads` of
 # the crawlers it is put for) confirms it. A question that gets no answer is
-# confirmed: it takes no crawler out. NA from the first one past a cost of
-# `most` on.
+# confirmed unless it needs a winning Disallow of every path (`whole`).
+# NA from the first one past a cost of `most` on.
 own_confirmed <- function(table, asked, most) {
   rule <- own_rule_on(table, asked$reads, asked$line)
   out <- is.na(asked$line) | !is.na(rule)
@@ -445,6 +447,15 @@ own_confirmed <- function(table, asked, most) {
     asked$alone, by_rule,
     found$allowed == asked$allowed & (is.na(rule) | by_rule)
   )
+  # A claim about a Disallow of every path needs the actual winning rule.
+  # Each crawler may have a different one, even for the same query.
+  whole <- which(asked$whole)
+  if (length(whole) > 0L) {
+    out[put[whole]] <- FALSE
+    blocked <- which(asked$whole & !found$allowed & !is.na(found$rule))
+    winner <- table$rules[found$rule[blocked], , drop = FALSE]
+    out[put[blocked]] <- whole_site_disallow(winner)
+  }
   if (found$n < length(put)) {
     out[seq_along(out) >= put[[found$n + 1L]]] <- NA
   }

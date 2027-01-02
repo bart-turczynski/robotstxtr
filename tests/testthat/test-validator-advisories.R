@@ -521,7 +521,9 @@ test_that("valid spellings of a `*` group draw only the note on its readers", {
     tilde = star("Disallow: /~joe"),
     upper_case_path = star("Disallow: /Private"),
     double_star = star("Disallow: /a**b"),
-    star_dollar = star("Disallow: /*$"),
+    star_dollar = list(
+      "User-agent: *\nDisallow: /*$\n", c("search_crawlers_blocked@2", note)
+    ),
     longer_star = star("Disallow: /p", "Allow: /p*")
   ))
   last <- function(body) robots_validate_text(body)$documents$final_newline

@@ -375,10 +375,29 @@ test_that("an escaped twin in the group changes the advice to keep both", {
   expect_match(message_of(paste0(
     "User-agent: *\nDisallow: /a%D0%B6b%E4%B8%80\nDisallow: /aжb一\n"
   )), "also holds the escaped form (%D0%B6 for U+0436)", fixed = TRUE)
-  # Not a twin: a lower-case escape (the tester matched only the identical
-  # spelling), the other directive, another group, another value.
+  # Bing's matcher upper-cases the escapes of a rule, and not those of a URL,
+  # so a lower-case twin matches the same URLs (#287).
+  lower <- "User-agent: *\nDisallow: /ж\nDisallow: /%d0%b6\n"
+  expect_identical(
+    robots_evaluate_text_v1(
+      lower, paste0("https://example.test/", c("%D0%B6", "%d0%b6", "ж")),
+      "bingbot", reader = "bing", url_normalization = "none"
+    )$results$matched_line, c(3L, NA, 2L)
+  )
+  expect_match(message_of(lower), "also holds the escaped form", fixed = TRUE)
+  # An escape of the raw rule's own, in any case.
+  expect_match(message_of("User-agent: *\nAllow: /ж%2b\nAllow: /%d0%B6%2B\n"),
+               "also holds the escaped form", fixed = TRUE)
+  # A NUL is no `%00`.
+  nul <- validate_document_bytes(
+    c(charToRaw("User-agent: *\nDisallow: /ж%00\nDisallow: /%d0%b6"),
+      as.raw(0L), charToRaw("\n")), "x", "supplied", "supplied"
+  )$diagnostics
+  expect_match(nul$message[nul$code == "bing_rule_raw_non_ascii"],
+               "Add the escaped form", fixed = TRUE)
+  # Not a twin: the other directive, another group, another value.
   for (text in c(
-    "User-agent: *\nDisallow: /ж\nDisallow: /%d0%b6\n",
+    "User-agent: *\nDisallow: /ж%2b\nDisallow: /%D0%B6+\n",
     "User-agent: *\nDisallow: /ж\nAllow: /%D0%B6\n",
     "User-agent: *\nDisallow: /ж\nUser-agent: x\nDisallow: /%D0%B6\n",
     "User-agent: *\nDisallow: /жx\nDisallow: /%D0%B6\n"
@@ -498,9 +517,8 @@ test_that("the escaped form counts only in the raw rule's own group and kind", {
   expect_identical(advice(paste0(
     "User-agent: *\nDisallow: /ж\nDisallow: /б\nDisallow: /%D0%B6\n"
   )), c(TRUE, FALSE))
-  # An Allow, a lower-case escape and another group's rule are no such form.
+  # An Allow and another group's rule are no such form.
   expect_false(advice("User-agent: *\nDisallow: /ж\nAllow: /%D0%B6\n"))
-  expect_false(advice("User-agent: *\nDisallow: /ж\nDisallow: /%d0%b6\n"))
   expect_false(advice(paste0(
     "User-agent: *\nDisallow: /ж\n\nUser-agent: Foo\nDisallow: /%D0%B6\n"
   )))
@@ -529,4 +547,71 @@ test_that("each rule's escaped form is worked out once, not once per rule", {
   }
   # Two crawlers read the file, Bingbot and AdIdxBot.
   expect_identical(c(work(20L), work(40L)), c(40L, 80L))
+})
+
+test_that("a twin counts only where every crawler of the row reads it", {
+  message_of <- function(text) {
+    bing_raw_rows(robots_validate_text(text))$message[[1L]]
+  }
+  decides <- function(text, token) {
+    robots_evaluate_text_v1(text, "https://example.test/%D1%8F", token,
+                            reader = "bing")$results$matched_line
+  }
+  add <- "Add the escaped form as a second rule (%D1%8F for U+044F)"
+  keep <- "The group also holds the escaped form (%D1%8F for U+044F)"
+  # Bingbot's `*` group ends at the bare User-agent line.
+  ended <- "User-agent: *\nDisallow: /\nAllow: /я\nUser-agent:\n%s: /%%D1%%8F\n"
+  ended <- sprintf(ended, "Allow")
+  expect_identical(decides(ended, "bingbot"), 2L)
+  expect_match(message_of(ended), bing_bare_note, fixed = TRUE)
+  expect_no_match(message_of(ended), "Add the escaped form", fixed = TRUE)
+  # Only Bingbot reads AllowAITraining as an Allow.
+  named <- function(...) {
+    paste0(paste0("User-agent: ", c(...), "\n", collapse = ""),
+           "Disallow: /\nAllow: /я\nAllowAITraining: /%D1%8F\n")
+  }
+  expect_identical(decides(named("adidxbot"), "adidxbot"), 2L)
+  expect_match(message_of(named("adidxbot")), add, fixed = TRUE)
+  expect_match(message_of(named("bingbot", "adidxbot")), add, fixed = TRUE)
+  expect_identical(decides(named("bingbot"), "bingbot"), 4L)
+  expect_match(message_of(named("bingbot")), keep, fixed = TRUE)
+})
+
+test_that("the rows show a name with the space it needs", {
+  decides <- function(name) {
+    robots_evaluate_text_v1(
+      paste0("User-agent: *\n", name, ":/я\n"), "https://example.test/я",
+      "bingbot", reader = "bing"
+    )$results$url_decision
+  }
+  expect_identical(decides("Disallow some"), "disallow")
+  expect_identical(decides("Disallowsome"), "allow")
+  raw <- bing_raw_rows(robots_validate_text(
+    "User-agent: *\n Disallow some : /я\n"
+  ))
+  expect_match(raw$message, "it reads `Disallow some` as `Disallow`",
+               fixed = TRUE)
+  inert <- bing_unicode_rows(robots_validate_text(
+    "User-agent: *\nDisallow some:/é\n"
+  ))
+  expect_match(inert$message, "it reads `Disallow some` as `Disallow`",
+               fixed = TRUE)
+})
+
+test_that("an Allow of an index page is said to open its folder too", {
+  body <- "User-agent: *\nDisallow: /\nAllow: /d/index.htm%s\n"
+  for (page in c("я", "%D1%8F")) {
+    expect_identical(robots_evaluate_text_v1(
+      sprintf(body, page), "https://example.test/d/", "bingbot",
+      reader = "bing"
+    )$results$url_decision, "allow")
+  }
+  said <- "it also applies to the folder '/d/', and so would its escaped form"
+  expect_match(bing_raw_rows(robots_validate_text(sprintf(body, "я")))$message,
+               said, fixed = TRUE)
+  other <- bing_raw_rows(robots_validate_text(
+    "User-agent: *\nDisallow: /d/index.htmя\nAllow: /d/я\n"
+  ))
+  expect_identical(nrow(other), 2L)
+  expect_no_match(other$message, "also applies to the folder", fixed = TRUE)
 })

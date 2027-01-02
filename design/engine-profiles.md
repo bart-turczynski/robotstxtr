@@ -336,11 +336,15 @@ under the google ruleset cites this section.
   groups only (`exact_or_suffix_only`). For both, a dot or a digit after the name counts too,
   whatever follows (`bingbot2`, `adidxbot.x`; tester, 2026-12-12 and 2026-12-16; robotstxtbing
   0.5.0, #127), while `adidxbot/2.0` names no AdIdxBot group. Both are recorded profiles of the
-  robotstxtbing 0.5.0 release manifest (`bingbot-2026-12-26.1`, `adidxbot-2026-12-26.1`; 45 and 38
+  robotstxtbing 0.6.0 release manifest (`bingbot-2027-01-01.1`, `adidxbot-2027-01-01.1`; 45 and 38
   of 83 accepted tester cells, none of which covers the dot or the digit). `bingbot` and `adidxbot` also obey a fixed list of misspelled field names, so a
   `Useragent: bingbot` line opens a bingbot group, and a few lines with no colon, such as
   `Disallow /x`; no other token obeys any (Bing Webmaster Tools tester readings on two dates, not
-  crawler logs; `design/robotstxtbing-v2-spec.md` section 9.2.4; ROBO-tteivedo, #86). Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
+  crawler logs; `design/robotstxtbing-v2-spec.md` section 9.2.4; ROBO-tteivedo, #86). Since 0.6.0 both
+  also try an index Allow as its folder with a final `$` and read `Disallow /a:/b` as
+  `Disallow: /b`. Only Bingbot reads `AllowAITraining` as `Allow` and can end a star group
+  at a bare `User-agent:` after a rule with a value. [The integration contract](robotstxtbing-integration-v7-spec.md)
+  gives the conditions. Bing's 2012 post ("To crawl or not to crawl") puts `msnbot` between `bingbot` and `*`;
   that tier is contradicted (robotstxtr backend-evidence-inventory row `nc-msnbot`) and is
   historical guidance at most, so `msnbot` is not a recorded profile and a `msnbot` group never binds
   bingbot. Any other token is assigned the core's generic mode (`project_behavior`, BING-qbleilcu),
@@ -692,11 +696,27 @@ reads it as allowing every path that no longer `Disallow` matches (tester, ydx-1
 (`Allow: /` is `disallow_tied_by_allow`'s, or `disallow_tied_for_some`'s where only some readers
 apply that Allow; `Allow: /*` with `Disallow: /` stays unreported).
 
+The validator looks for one exact pair of Cloudflare markers in file order
+([Cloudflare's example](https://developers.cloudflare.com/bots/additional-configurations/managed-robots-txt/),
+November 2, 2026). The markers identify lines, not who wrote them. A tie still gets its warning.
+The setting's description makes no promise about removing text when it is turned off.
+
 | Code | Severity | When |
 |---|---|---|
-| `user_agent_repeated_group` | info or warning | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). In a file with a line only Bing's own crawlers read, it adds that Bingbot or AdIdxBot does not follow every one of the groups, where that crawler reads a rule line of them in no group it follows (ROBO-tteivedo). Where Bing or Yandex, by its own parse, does not read every line listed as `User-agent` or does not give the crawler the rules of every group, the message says that only the other engines merge them, and gives no advice (ROBO-krwiccrm). A warning where one of the groups has an `Allow` and another a `Disallow` with the identical canonical value and a crawler of the `Disallow`'s group has no such `Allow`: the message says that the `Allow` wins the tie for this crawler (RFC 9309 §2.2.2) and whom the `Disallow` still binds, for the engines that merge the groups and read both lines as one rule. Where every crawler of that group has such an `Allow`, `disallow_tied_by_allow` speaks instead. |
+| `cloudflare_managed_text` | info | Once at the opening marker, for the example format or the form with policy headings recognized by `cloudflare_as_written()` (#281). A file over 512,000 bytes gets no such row. |
+
+By default this row replaces `content_signal_directive`, `user_agent_groups_same_rules` and
+`agent_family_partial` for the marked text. It keeps the Content-Signal warning's explanation
+and the note about GoogleAgent-URLContext. A file with just that warning and no errors becomes
+valid. The validator still compares the site's own groups and reports a family if the site names
+any of its crawlers. All other checks run as usual. With `per_line = TRUE`, the three codes keep
+their own rows. An unrecognized form leaves every row in place.
+
+| Code | Severity | When |
+|---|---|---|
+| `user_agent_repeated_group` | info or warning | A crawler token (`*` for a global line, the merge key otherwise) is named in a later group as well as an earlier one, Google's groups, so a joined line counts. One report per later group and token, on the first line of that group naming it; the message lists the first line naming it in each earlier group (five at most, then a count). In a file with a line only Bing's own crawlers read, it adds that Bingbot or AdIdxBot does not follow every one of the groups, where that crawler reads a rule line of them in no group it follows (ROBO-tteivedo). Where Bing or Yandex, by its own parse, does not read every line listed as `User-agent` or does not give the crawler the rules of every group, the message says that only the other engines merge them, and gives no advice (ROBO-krwiccrm). A warning where one of the groups has an `Allow` and another a `Disallow` with the identical canonical value and a crawler of the `Disallow`'s group has no such `Allow`: the message says that the `Allow` wins the tie for this crawler (RFC 9309 §2.2.2) and whom the `Disallow` still binds, for the engines that merge the groups and read both lines as one rule. Where every crawler of that group has such an `Allow`, `disallow_tied_by_allow` speaks instead. Where one of the groups stands between Cloudflare's two marker lines (`R/validate-cloudflare.R`), the message says so first, then what the groups do together. For a single pair of groups with literal paths the row can also say which rule wins (`cloudflare_effect()`, #279). |
 | `user_agent_duplicate_in_group` | info | A User-agent line repeats a name already in its own group, in any case or `*`. RFC 9309 section 2.2.1 matches product tokens case-insensitively, so the repeat changes nothing and the line can be deleted. In a file with a line only Bing's own crawlers read, the message gives no such advice: it says which of Bing, its crawlers and Yandex read the repeat as a User-agent line and not the first line with that name, and asks to check what Bingbot and AdIdxBot do first (ROBO-tteivedo). Where the package's Bing, Yandex or RFC 9309 matcher reads the repeat but not the first line, has the two in separate groups, or would join two groups without the repeat, the message gives no such advice either (ROBO-krwiccrm). Anchored on the repeated line; the message names the first line of the group with that name. The name is compared as written, folded to ASCII lowercase, so `Foo Bot` and `foo` stay apart (ROBO-txnzyugl). |
-| `empty_disallow_with_full_block` | warning | The rules one crawler follows, in one group or merged, hold an empty `Disallow:`, a `disallow /` key and no `Allow` of every path. An `Allow` of some paths leaves the split standing: Google and Bing open those paths only, Yandex every path that no longer `Disallow` matches, and the message says so (#235). Anchored on the first full-block line; crawlers sharing that line get one report. The message names the empty lines, says which engines block and which allow, and offers deleting one side; an engine whose own parse does not bear that out is left out, and then nothing is offered (ROBO-krwiccrm), nor where a reader groups the file's `User-agent` lines otherwise than Google (#235). Skipped on a cut body. |
+| `empty_disallow_with_full_block` | warning | The rules one crawler follows, in one group or merged, hold an empty `Disallow:`, a `Disallow` of every path (`/`, `/*`, `*/*`, `/*$`; #283) and no `Allow` of every path. An `Allow` of some paths leaves the split standing: Google opens those paths only, Yandex every path that no longer `Disallow` matches, and the message says so (#235). It names Bing only where each of its crawlers gets a full block and no nonempty `Allow` on Bing (#293). Anchored on the first full-block line; crawlers sharing that line get one report. The message names the empty lines, says which engines block and which allow, and offers deleting one side; an engine whose own parse does not bear that out is left out, and then nothing is offered (ROBO-krwiccrm), nor where a reader groups the file's `User-agent` lines otherwise than Google (#235). Skipped on a cut body. |
 
 A line a `user_agent_joined_*` (§5d), `user_agent_cut` or `wildcard_rules_not_inherited` report
 owns, and a policy-token line (§5c), draw no repeat: one line, one report. The exception is a line
@@ -893,7 +913,7 @@ AGEN-menyhnfc). These measured URL steps remain unmodeled by the current AI
 recipes; `url_preprocessing_note` says “measured but not modeled” for these
 classes. Control bytes, backslashes, other excluded characters, malformed
 escapes and the remaining untested classes still say “unmeasured”. Gemini has
-no corresponding URL probe and retains its unmeasured rows.
+no probe of these classes and retains its unmeasured rows.
 
 An unmeasured cell is never guessed: either reader reads that input as given, or leaves the status
 cell a `documentation_gap`, and the result says so. The lineage counts are Google-compatible behavior,
@@ -908,20 +928,22 @@ probes (AGEN-hbazqviz, AGEN-aukjnski) and news-ai-access's own-site test (NEWS-g
 agent-view-research `rendering/google.md`, "Which robots.txt group binds Gemini's fetcher", with the
 cells by surface in `access-and-blocklists/robots-bindings/bindings.tsv`. Its request user agent is the
 bare string `GoogleAgent-URLContext`, which Google's list of user-triggered fetchers does not name (§5a).
-Only its group binding was measured; the reader's surface is the Gemini API `url_context` tool, where
+Its group binding was measured, and since 2027-01-01 how it reads the escapes in a URL
+([reserved-escapes.md](reserved-escapes.md#what-gemini-does), #273); the reader's surface is the Gemini API `url_context` tool, where
 every group cell was asked, and the Gemini app and gemini.google.com agree on the `Google-Extended`,
 `*` and other-vendor cells only. As in §5i, each behavior is published with its tier, record and dates
 in `robots_engine_contract_v1()$readers$behaviors`, and a status cell the reader leaves unmeasured, or
 the group selection of a token other than `GoogleAgent-URLContext`, names §5i (`agent-presets`) as its
-source. Another token under it takes Google's window and the URL as given, with no N5 note: nothing
-but the group binding was measured on `GoogleAgent-URLContext` to carry over.
+source. Another token under it takes Google's window and the same URL steps, with no N5 note: no status or
+size cell was measured on `GoogleAgent-URLContext` to carry over.
 
 | Behavior | GoogleAgent-URLContext |
 | --- | --- |
 | Group | a `Google-Extended` group, else `*` (the rule inferred from its cases): a `Google-Extended` group (rl266) and `*` in a file naming no other crawler (rl124) bind it on the app, the web and the API (observed 2026-12-08 and 2026-12-09 on all three, except that the web's rl266 was asked on 2026-12-09 and 2026-12-10); groups naming only OAI-SearchBot and Claude-User (rl96) do not, on all three (observed); on the API only, a lone `GoogleAgent-URLContext`, `Google-Agent` or `Google` group does not bind it and a lower-case `google-extended` group does (observed, two rounds, 2026-12-09, rl279 to rl282; rl279 and rl281 again on 2026-12-10), so the token matches whole and ASCII case-insensitively; a `GoogleAgent-URLContext` group beside a `Google-Extended` group does not (observed, API, 2026-11-20). The reader selects with `Google-Extended`, `exact_else_wildcard`, `observed` from S14; a row whose deciding case no probe covered (a `Google-Extended` group beside a `*` group, `*` beside a group naming any token, or no group beside a group naming a token outside that measured set) is `inferred`, with N9 |
-| Matcher | unmeasured (no record); Google's is assumed |
-| `%HH` hex case, trailing `/`, query `/` | unmeasured (no record): no URL steps, the URL is read as given, and the note names a lower-case escape, a trailing `/` on a non-root path and a `/` in the query |
-| Other URL byte classes | unmeasured (no record), as in §5i; an encoded `/` in the path is left as given, hex case included |
+| Matcher | Google's is assumed; it gives the 60 answers of 2027-01-01, and the same ones of 2027-01-02, to plain prefix rules, after the URL steps; `*`, `$` at the end and Allow unmeasured |
+| Escapes in the URL | an escaped letter, digit, `-`, `.`, `_` or `~` is read as the plain character, in the path and in the query, and `%2c` as `%2C` (API, 2027-01-01 and 2027-01-02). Observed for letters and `-` in a path, `%2e` in a path (2027-01-02 only), a digit in a query and `%2c` in both; for the other characters, for `%2E`, for a dot in a query and for the upper case of other escapes, inferred; the note names the last three. An escaped dot segment stays an escape, its hex digit in upper case |
+| Trailing `/`, query `/` | unmeasured: read as given, and the note names both |
+| Other URL byte classes | unmeasured, as in §5i, an escaped dot segment included; an encoded `/` in the path was requested as written |
 | Body size | unmeasured (no record); Google's 512,000-byte window applies, labeled as Google's |
 | Non-2xx, 206, redirect, transport | unmeasured: every failure cell stays `documentation_gap` |
 | Fetch before refusal | every refused page was requested and served 200 first (observed, 2026-11-20 on the API, 2026-12-08 and 2026-12-09 on all three surfaces, and 2026-12-10 on the web), so a disallow still lets the page request reach the site; not modeled |
@@ -943,7 +965,7 @@ never guessed, as in §5i.
 | `google` | **available** — vendored `robotstxt-cpp` (Google's production parser; intentionally non-strict-RFC, `src/robots.h:23-25`; PRD forbids RFC-correcting it, `design/PRD.md:75-76,202`). | `arbitrary_valid` — accepts any valid Google robots product token for group selection; the result is Google parsing/matching semantics for that token. Under the `google` ruleset, the tokens in `crawler_tokens` also select their group as Google documents for those crawlers (§5a Decision; a crawler-aware layer, read from Google's documentation); for any other token or ruleset the result is not a prediction of the named crawler. |
 | `rfc9309` | **available** — since schema revision `2026-12-04.1` (ROBO-tcgppljp): robotstxtr's own R matcher, specified in `design/rfc9309-matcher.md`; `google/robotstxt` is NOT an RFC reference impl and does not back it. It decides every row that reaches matching under one reading `p` of RFC 9309 and reports `rfc9309_basis` (`required`, `recommended`, `choice`), with the register of variant points published as `matcher_capability$rfc9309$variant_points`. | `rfc9309` — RFC 9309 behavior only, and only under this backend. |
 | `yandex` | **available** — as of schema revision `2026-07-18.2`; vendored, SHA-pinned `robotstxtyandex` payload, profile `yandex-0.4.0` (`YandexBot` with its alias `Yandex`, and `YandexAdditionalBot`). Independent, unofficial compatibility profile; no production-crawler parity claim. Yandex Allow/Disallow **precedence is equivalent to longest-match**, so the distinct matcher is justified by group-selection/parsing/Clean-param, not precedence. | `recorded_profiles` — the recorded Yandex profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
-| `bing` | **available** — since the atomic v2 activation (ROBO-qetsyvwv, `robots_engine_contract_v2()`); vendored, SHA-pinned `robotstxtbing` payload, profiles `bingbot-2026-12-26.1` and `adidxbot-2026-12-26.1` (product tokens `bingbot` and `adidxbot`). Independent, unofficial compatibility profile, not affiliated with Microsoft; no production-crawler parity claim. | `recorded_profiles` — the recorded Bing profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
+| `bing` | **available** — since the atomic v2 activation (ROBO-qetsyvwv, `robots_engine_contract_v2()`); vendored, SHA-pinned `robotstxtbing` payload, profiles `bingbot-2027-01-01.1` and `adidxbot-2027-01-01.1` (product tokens `bingbot` and `adidxbot`). Independent, unofficial compatibility profile, not affiliated with Microsoft; no production-crawler parity claim. | `recorded_profiles` — the recorded Bing profiles as recorded; since schema revision `2026-12-07.1` any other token by the core's generic mode, labeled `project_behavior`. Never backed by Google matching. |
 
 Every backend is available since schema revision `2026-12-04.1`. A backend the registry marks
 unavailable would give `matcher_status = capability_unavailable` for matching/group-selection

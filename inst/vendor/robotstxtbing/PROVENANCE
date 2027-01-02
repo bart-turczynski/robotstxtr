@@ -17,61 +17,62 @@ Import record
 The 0.1.0 payload was frozen manifest-first (ROBO-lpedsigv, BI2, 2026-07-24)
 and imported byte for byte by a later slice (ROBO-xbwlsjzu, BI3). The 0.2.0
 re-vendor (ROBO-jtsmzesl, 2026-12-06), the 0.3.0 re-vendor (ROBO-tteivedo,
-2026-12-13) and the 0.4.0 re-vendor (#86, 2026-12-24) each replaced the payload
-before it. This record describes the 0.5.0 re-vendor (#129, 2026-12-26), which
-replaced the payload, the machine-readable manifest
-(`inst/vendor/robotstxtbing/MANIFEST.dcf`) and the compile-time contract inputs
-in `src/Makevars` and `src/Makevars.win` in one unit. Ten of the 36 files differ
-from 0.4.0; none is added or removed. The integration contract for this pin is
-`design/robotstxtbing-integration-v6-spec.md` (`robotstxtr.bing-backend/v6`).
+2026-12-13), the 0.4.0 re-vendor (#86, 2026-12-24) and the 0.5.0 re-vendor
+(#129, 2026-12-26) each replaced the payload before it. This record describes
+the 0.6.0 re-vendor (#203, 2027-01-01), which replaced the payload, the
+machine-readable manifest (`inst/vendor/robotstxtbing/MANIFEST.dcf`) and the
+compile-time contract inputs in `src/Makevars` and `src/Makevars.win` in one
+unit. `src/checked_size.h` left the set, none was added, and 19 of the other 35
+files differ from 0.5.0. The integration contract for this pin is
+`design/robotstxtbing-integration-v7-spec.md` (`robotstxtr.bing-backend/v7`).
 
 Immutable pin identity
 ----------------------
-  Library version:            0.5.0
-  Owner-approved payload pin:  14bcfdfa3306371481d3c5cf88047ce3bc85b4b8
-  Pin's target commit:        c9245103e4daf6604ab6c2752435112a3905c1c7
-  Audited library commit:     a747ae6164662c3e07be782c6949996273af3ff9
+  Library version:            0.6.0
+  Owner-approved payload pin:  6d3c40f11257231bc2e3048283d767226c22f7cb
+  Pin's target commit:        a873cbc5d80fd3f39c1cc162e5d6889c279760de
+  Audited library commit:     e8533961bf9d66a40e41a9c10b5d053a8f3fd3f2
   Sibling contract_id:        robotstxtbing-v2   (literal; see D1 below)
-  Contract revision:          0.5.0
-  Parser revision:            0.5.0
-  Bingbot profile revision:   bingbot-2026-12-26.1
-  AdIdxBot profile revision:  adidxbot-2026-12-26.1
-  Sibling spec revision:      2026-12-26.1
+  Contract revision:          0.6.0
+  Parser revision:            0.6.0
+  Bingbot profile revision:   bingbot-2027-01-01.1
+  AdIdxBot profile revision:  adidxbot-2027-01-01.1
+  Sibling spec revision:      2027-01-01.1
   Sibling evidence cutoff:    2026-11-26
   Accepted expectations:      83 tester_observed (45 bingbot, 38 adidxbot)
   Language baseline:          C++17
-  Import date:                2026-12-26
+  Import date:                2027-01-01
 
-  Release manifest file:      releases/robotstxtbing-0.5.0.manifest
+  Release manifest file:      releases/robotstxtbing-0.6.0.manifest
   Release manifest SHA-256:
-    c5e278e730fc9e16860deb36a23d84cc5b4ec88e8c0a7765e859edd342033d07
-  Static release archive SHA-256 (robotstxtbing-0.5.0-static.tar.gz):
-    9a7299ed8a1daa7a12482a4c8275a46a35bbcd0c10353979cfceb6d4c1fbec12
-  Shared release archive SHA-256 (robotstxtbing-0.5.0-shared.tar.gz):
-    8a1c1f55364943010fd3cf90c178eb3fdef22a35485cb4e2d59224e7dd479fdc
+    c97a4c84a0d1ac39271adfdbd2b04fc83757f816b06a8406d7d3bc424fd3a4ff
+  Static release archive SHA-256 (robotstxtbing-0.6.0-static.tar.gz):
+    7717dc9998a585b91cfea3aba4830b106cc946d125544efccb7ba63af9b9a14a
+  Shared release archive SHA-256 (robotstxtbing-0.6.0-shared.tar.gz):
+    f5b1a0e6b5e3178b2cb67483beaca142348ea67ad391e5a991df71a54e64bf33
 
 The three SHA-256 digests above are transcribed verbatim from the shipped
-release audit (`docs/RELEASE_AUDIT_0.5.0.md`). The release-manifest digest was
+release audit (`docs/RELEASE_AUDIT_0.6.0.md`). The release-manifest digest was
 independently reproduced by hashing the shipped manifest file at the pin
-(`git show 0.5.0:releases/robotstxtbing-0.5.0.manifest | shasum -a 256`); it
+(`git show 0.6.0:releases/robotstxtbing-0.6.0.manifest | shasum -a 256`); it
 matches. A moving branch, a tag without a recorded target commit, or a sibling
 worktree is not a valid pin.
 
 Owner approval
 --------------
-The owner approved the pin on 2026-12-26 (the go-ahead for the tag, recorded on
-robotstxtr#129): robotstxtbing 0.5.0, annotated tag `0.5.0` (`robotstxtbing 0.5.0 — tester readings of names, characters and colon-less lines, 83 accepted expectations`). It
-replaces the 0.4.0 pin (tag object `acef122c`, target commit `10a9404`).
+The owner approved this version and its place in robotstxtr 0.4.0 (recorded on
+robotstxtr#203): robotstxtbing 0.6.0, annotated tag `0.6.0`. It replaces the
+0.5.0 pin (tag object `14bcfdfa`, target commit `c924510`).
 
-Payload pin reconciliation (14bcfdfa / c924510 / a747ae6)
+Payload pin reconciliation (6d3c40f1 / a873cbc / e853396)
 --------------------------------------------------------
-The owner-approved payload pin `14bcfdfa3306371481d3c5cf88047ce3bc85b4b8` is
-the ANNOTATED TAG OBJECT for tag `0.5.0`. It is a tag object, not a commit; its
-recorded target commit is `c9245103e4daf6604ab6c2752435112a3905c1c7`.
+The owner-approved payload pin `6d3c40f11257231bc2e3048283d767226c22f7cb` is
+the ANNOTATED TAG OBJECT for tag `0.6.0`. It is a tag object, not a commit; its
+recorded target commit is `a873cbc5d80fd3f39c1cc162e5d6889c279760de`.
 
-The 0.5.0 release audit recorded `a747ae6164662c3e07be782c6949996273af3ff9` as
-the audited library commit. The a747ae6 -> c924510 delta is the audit document
-itself (`docs/RELEASE_AUDIT_0.5.0.md`), with zero production, source, or
+The 0.6.0 release audit recorded `e8533961bf9d66a40e41a9c10b5d053a8f3fd3f2` as
+the audited library commit. The e853396 -> a873cbc delta is the audit document
+itself (`docs/RELEASE_AUDIT_0.6.0.md`), with zero production, source, or
 profile bytes changed; the audit states it is "docs-only over the frozen
 library". Consequently `contract_info()` identity and every vendored file
 SHA-256 recorded in the manifest are byte-identical between the audited commit
@@ -82,12 +83,12 @@ D1 (identity fidelity — pin the literal)
 The `robotstxtbing` v2 spec prose declares a contract-id token
 `robotstxtbing.compatibility/v2`, but the shipped library's
 `contract_info().contract_id` AND its release manifest both use the literal
-`robotstxtbing-v2`, unchanged in 0.5.0. The adapter's sibling-identity
+`robotstxtbing-v2`, unchanged in 0.6.0. The adapter's sibling-identity
 assertion pins the actual shipped literal `robotstxtbing-v2`, not the spec's
 prose token. The owner approved pinning the literal.
 
 Serialized matcher revision:
-  robotstxtbing/0.5.0+payload.14bcfdfa3306371481d3c5cf88047ce3bc85b4b8;contract=robotstxtbing-v2;contract-rev=0.5.0;parser=0.5.0;bingbot=bingbot-2026-12-26.1;adidxbot=adidxbot-2026-12-26.1;manifest=c5e278e730fc9e16860deb36a23d84cc5b4ec88e8c0a7765e859edd342033d07
+  robotstxtbing/0.6.0+payload.6d3c40f11257231bc2e3048283d767226c22f7cb;contract=robotstxtbing-v2;contract-rev=0.6.0;parser=0.6.0;bingbot=bingbot-2027-01-01.1;adidxbot=adidxbot-2027-01-01.1;manifest=c97a4c84a0d1ac39271adfdbd2b04fc83757f816b06a8406d7d3bc424fd3a4ff
 
 This string is single-sourced in R (`bing_matcher_identity_v1()`) and
 byte-equals the manifest `MatcherRevision` field. Every component remains
@@ -101,7 +102,7 @@ pinned payload — no examples, no fuzz targets, no comparisons, no corpus, no
 evidence, and no test files. Every `.cpp` under `src/` is a member of the
 library target defined by the pinned `CMakeLists.txt`; the `README.md` files
 under `include/robotstxtbing/` and `src/` are documentation and are excluded.
-The set is that of 0.4.0.
+The set is that of 0.5.0 without `src/checked_size.h`.
 
   8 public headers (source `include/robotstxtbing/` -> vendor
     `src/vendor/robotstxtbing/include/robotstxtbing/`):
@@ -116,11 +117,11 @@ The set is that of 0.4.0.
       physical_scanner.cpp  policy.cpp  selection.cpp
       version.cpp  winner.cpp
 
-  12 private headers (source `src/` -> vendor
+  11 private headers (source `src/` -> vendor
     `src/vendor/robotstxtbing/src/`):
-      access_grouping.h  candidate_rules.h  checked_size.h
-      crawl_delay_value.h  diagnostic_mapping.h  directive_lexer.h
-      matcher.h  metadata_extraction.h  parser.h  physical_scanner.h
+      access_grouping.h  candidate_rules.h  crawl_delay_value.h
+      diagnostic_mapping.h  directive_lexer.h  matcher.h
+      metadata_extraction.h  parser.h  physical_scanner.h
       selection.h  winner.h
 
   2 legal files (source repository root -> vendor
@@ -130,7 +131,7 @@ The set is that of 0.4.0.
 Nested source paths are preserved; includes are not edited merely to flatten
 the layout. Package-owned bindings and build files live OUTSIDE this vendor root
 and are excluded from the vendored hash set. Per-file SHA-256 for the exact
-36-file production set is recorded in the machine-readable manifest.
+35-file production set is recorded in the machine-readable manifest.
 
 Licensing
 ---------
@@ -151,10 +152,10 @@ notice material independently.
 Deterministic offline fidelity commands
 ----------------------------------------
 Per-file, against a read-only standalone checkout (the pin's recorded target
-commit; the tag object `14bcfdfa` peels to the same tree):
+commit; the tag object `6d3c40f1` peels to the same tree):
 
   git -C <robotstxtbing-checkout> \
-    show c9245103e4daf6604ab6c2752435112a3905c1c7:<source-path> \
+    show a873cbc5d80fd3f39c1cc162e5d6889c279760de:<source-path> \
     | shasum -a 256
 
 Whole vendored tree, offline, from the package source root (no sibling

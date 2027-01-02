@@ -72,9 +72,11 @@ struct ObservedNameEntry {
   ObservedName meaning;
 };
 
-// Exact two-date spellings on both profiles (spec §9.2.4).
+// Exact two-date spellings, on both profiles but for kAllowBingbot (spec
+// §9.2.4).
 constexpr ObservedName kDisallow{DirectiveName::disallow, true, true};
 constexpr ObservedName kAllow{DirectiveName::allow, true, true};
+constexpr ObservedName kAllowBingbot{DirectiveName::allow, true, false};
 constexpr ObservedName kAgent{DirectiveName::user_agent, true, true};
 constexpr ObservedNameEntry kObservedNames[] = {
     {"Disalow", kDisallow},
@@ -117,6 +119,7 @@ constexpr ObservedNameEntry kObservedNames[] = {
     {"Disaloww", kDisallow},
     {"User-agents", kAgent},
     {"Allow\xC2\xBA", kAllow},
+    {"AllowAITraining", kAllowBingbot},
 };
 
 constexpr ObservedName kNotObserved = {DirectiveName::none, false, false};
@@ -145,6 +148,32 @@ ObservedName colonless_name(std::string_view line) noexcept {
   return line.substr(0, 7) == "Allow /" ? kAllow : kNotObserved;
 }
 
+// The name of a line with a colon, outside the canonical five: an observed name
+// itself, or an access line whose first colon stands inside its path, as in
+// `Disallow /a:/b`. There the name begins with a name of an access rule, and a space
+// or a slash follows it (spec 9.2.4, amendment of 2027-01-01).
+ObservedName name_before_colon(std::string_view name) noexcept {
+  const ObservedName whole = find_observed_name(name);
+  const std::size_t end = name.find_first_of(" /");
+  if (whole.directive != DirectiveName::none || end == std::string_view::npos) {
+    return whole;
+  }
+  const std::string_view word = name.substr(0, end);
+  switch (classify_name(word)) {
+    case DirectiveName::disallow:
+      return kDisallow;
+    case DirectiveName::allow:
+      return kAllow;
+    default:
+      break;
+  }
+  const ObservedName observed = find_observed_name(word);
+  return observed.directive == DirectiveName::disallow ||
+                 observed.directive == DirectiveName::allow
+             ? observed
+             : kNotObserved;
+}
+
 ByteSpan span_at(const PhysicalLine& line, ByteRange range) noexcept {
   return {line.position_at(range.begin), range.end - range.begin};
 }
@@ -169,6 +198,11 @@ ClassifiedRecord base_record(PhysicalLine line, std::string_view syntax,
 
 DirectiveName classify_directive_name(std::string_view name) noexcept {
   return classify_name(name);
+}
+
+bool is_blank_line(const PhysicalLine& line) noexcept {
+  const std::size_t first = line.payload.find_first_not_of(" \t");
+  return first == std::string_view::npos || line.payload[first] == '#';
 }
 
 ClassifiedRecord classify_directive(PhysicalLine line) noexcept {
@@ -222,7 +256,7 @@ ClassifiedRecord classify_directive(PhysicalLine line) noexcept {
   for (std::size_t offset = name_range.begin; offset < name_range.end;
        ++offset) {
     if (static_cast<unsigned char>(line.payload[offset]) >= 0x80U) {
-      result.observed = find_observed_name(result.name);
+      result.observed = name_before_colon(result.name);
       result.status = LexicalStatus::non_ascii_name;
       result.diagnostic_span = span_at(line, {offset, offset + 1});
       return result;
@@ -232,7 +266,7 @@ ClassifiedRecord classify_directive(PhysicalLine line) noexcept {
   result.status = LexicalStatus::directive;
   result.directive = classify_name(result.name);
   if (result.directive == DirectiveName::unknown) {
-    result.observed = find_observed_name(result.name);
+    result.observed = name_before_colon(result.name);
   }
   result.diagnostic_span = result.name_span;
   return result;

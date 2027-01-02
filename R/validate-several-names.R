@@ -142,8 +142,9 @@ user_agent_entry_tokens <- function(first, later) {
 # `token`, what Google's matcher reads from each. The advice is left out where
 # the file, of `size` bytes (Inf for a body cut at max_bytes), could pass a
 # reader's size limit with a line for each name, of all these lines together;
-# every word counts as a name.
-user_agent_list_messages <- function(values, token, size) {
+# every word counts as a name. In a file with a line that can end a group for
+# Bingbot (`bare`), bing_bare_note takes its place.
+user_agent_list_messages <- function(values, token, size, bare = FALSE) {
   words <- unlist(strsplit(values, "[ \t,;|/]+", useBytes = TRUE))
   fits <- lines_fit_size_limits(size, paste("User-agent:", words))
   lacks <- paste("This report can lack rows that go by the names on this line,",
@@ -152,7 +153,9 @@ user_agent_list_messages <- function(values, token, size) {
     "One User-agent line holds one crawler's name, and this one lists several ",
     "names. Google's matcher reads ",
     ifelse(nzchar(token), sprintf("only `%s`", token), "no name"), " from it. ",
-    if (fits) {
+    if (isTRUE(bare)) {
+      paste0(lacks, ". ", bing_bare_note)
+    } else if (fits) {
       paste0("To name each crawler, write a User-agent line for each in place ",
              "of this one; that can change which rules a crawler gets. ",
              lacks, ", so validate the file again after the change.")
@@ -196,7 +199,9 @@ user_agent_lists_renamed <- function(doc, lines) {
 # (user_agent_list_lines()): the warnings about these lines, and what
 # `renamed`, the rows of user_agent_lists_renamed()'s file, says too, less
 # rows_near_list_names(). A rule_check_stopped row stays: it says how far the
-# checks got that gave `rows`.
+# checks got that gave `rows`. So does the one on Cloudflare's text: other rows
+# are left out because it stands for them, and only whether it has a sentence on
+# `Google-Extended` can depend on the names.
 rows_without_lists <- function(rows, renamed, lists) {
   said <- function(rows) {
     # The first row about a cut line says how many more there are. Which one
@@ -212,7 +217,7 @@ rows_without_lists <- function(rows, renamed, lists) {
   keep <- (said(rows) %in% said(renamed) &
              !rows_near_list_names(rows, lists$value)) |
     (rows$code == "user_agent_cut" & rows$line %in% lists$line) |
-    rows$code == "rule_check_stopped"
+    rows$code %in% c("rule_check_stopped", "cloudflare_managed_text")
   rows <- rows[keep, , drop = FALSE]
   rownames(rows) <- NULL
   rows
@@ -226,7 +231,7 @@ rows_without_lists <- function(rows, renamed, lists) {
 #   mentions a name that stands after the first one in `values`. "This file
 #   names `GPTBot` and not `OAI-SearchBot`" is right next to
 #   `CCBot, OAI-SearchBot`, as nothing reads the second name there, but it is
-#   no help.
+#   no help. bing_bare_note names Bingbot in any such row, so it doesn't count.
 rows_near_list_names <- function(rows, values) {
   counts <- messages_count_crawlers(rows$message) |
     grepl("crawlers this group names|not all name the same crawlers",
@@ -234,8 +239,10 @@ rows_near_list_names <- function(rows, values) {
   entries <- user_agent_entries(unique(values))
   later <- user_agent_entry_names(entries$text[!entries$first])
   at <- which(rows$code %in% c("agent_family_partial", "named_group_not_obeyed",
-                               "wildcard_group_not_obeyed"))
-  words <- strsplit(rows$message[at], "[^A-Za-z0-9_-]+", useBytes = TRUE)
+                               "wildcard_group_not_obeyed",
+                               "ai_answers_blocked_training_open"))
+  text <- gsub(bing_bare_note, "", rows$message[at], fixed = TRUE)
+  words <- strsplit(text, "[^A-Za-z0-9_-]+", useBytes = TRUE)
   lacks <- at[vapply(words, function(word) {
     any(user_agent_joined_name(ascii_lower(word)) %in% later[!is.na(later)])
   }, NA)]

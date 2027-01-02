@@ -1,0 +1,4 @@
+User-agent: bingbot
+User-agent: yandexbot
+Disallow: /é/*.css
+Disallow: /%C3%A9/*.css

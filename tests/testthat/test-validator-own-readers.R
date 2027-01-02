@@ -1030,7 +1030,12 @@ test_that("a check ends at the first finding a matcher is not asked about", {
   })
   stops <- function(check, ..., held = c("", NA, NA)) {
     txt <- yandex_names_body("User-agent: YandexBot", ...)
-    out <- check(own_document(txt)$groups, own = held)
+    doc <- own_document(txt)
+    out <- if ("views" %in% names(formals(check))) {
+      check(doc$groups, own = held, views = doc$views)
+    } else {
+      check(doc$groups, own = held)
+    }
     c(attr(out, "stopped")$found, attr(out, "stopped")$checked)
   }
   expect_identical(stops(slash_split_diagnostics, "Disallow: /a/",
@@ -1733,7 +1738,8 @@ test_that("every check says how it knows for whom its rows hold", {
     "allow_opens_for_some", "allow_index_opens_folder",
     "rule_wildcard_length_split", "empty_disallow_with_full_block",
     "user_agent_joined_across_directive", "user_agent_joined_across_blank",
-    "user_agent_groups_same_rules"
+    "user_agent_groups_same_rules", "rule_regular_expression",
+    "search_crawlers_blocked", "ai_answers_blocked_training_open"
   )
   # About the text of the file, or a test of one crawler.
   none <- c(
@@ -1744,7 +1750,7 @@ test_that("every check says how it knows for whom its rows hold", {
     "named_group_not_obeyed", "wildcard_group_not_obeyed",
     "agent_family_partial", "query_slash_encoded",
     "rule_query_parameter_position", "rule_query_crawl_not_index",
-    "rule_star_led_pattern"
+    "rule_star_led_pattern", "cloudflare_managed_text"
   )
   expect_setequal(unlist(lapply(validation_checks, `[[`, "codes")),
                   c(step, table, every_matcher, none))

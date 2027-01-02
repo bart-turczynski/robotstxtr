@@ -72,11 +72,14 @@ validation_log <- function(raw_lines) {
 # mark out of place, misplaced_bom_lines()), `nul_counts` (by line),
 # `bad_utf8` (the lines that are not well-formed UTF-8), `body_truncated`,
 # `over_window` (the stored body is longer than Google's window),
-# `claude_refuses` (it is longer than Claude's fetcher takes), `budget` and
-# `own`, the crawlers with a reader of their own (own_readers(), within
+# `claude_refuses` (it is longer than Claude's fetcher takes), `marked`, the
+# lines around the text marked as Cloudflare's (cloudflare_block(), groups in
+# `groups$marked`), `folding`, which rows on it one row stands for
+# (cloudflare_folding(); `per_line` as in validate_document_bytes()), `budget`
+# and `own`, the crawlers with a reader of their own (own_readers(), within
 # `budget`).
 validation_document <- function(bytes, stored_bytes, body_truncated,
-                                budget = NULL) {
+                                budget = NULL, per_line = TRUE) {
   reading <- google_body_reading(bytes, all = TRUE)
   raw_lines <- google_body_split(bytes, reading$lines)
   views <- engine_views(bytes, reading$groups$rules$line, raw_lines)
@@ -84,6 +87,11 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
   has_bom <- length(bytes) >= 3L && identical(bytes[1:3], utf8_bom)
   groups <- hidden_directive_groups(
     validation_groups(reading, raw_lines, views), hidden, reading$lines$inside
+  )
+  marked <- cloudflare_block(raw_lines)
+  groups$markers <- marked
+  groups$marked <- unique(
+    groups$agents$group[cloudflare_holds(marked, groups$agents$line)]
   )
   doc <- list(
     bytes = bytes, stored_bytes = stored_bytes, raw_lines = raw_lines,
@@ -103,8 +111,9 @@ validation_document <- function(bytes, stored_bytes, body_truncated,
     over_window = length(stored_bytes) > google_body_limit(),
     claude_refuses = file_over_size(length(stored_bytes), body_truncated,
                                     claude_refusal_limit_v1()),
-    budget = budget
+    marked = marked, budget = budget
   )
+  doc$folding <- cloudflare_folding(doc, per_line)
   doc$own <- own_readers(doc, budget)
   doc
 }
@@ -128,6 +137,21 @@ hidden_directive_groups <- function(groups, hidden, inside) {
   groups
 }
 
+# Editing an Allow for an index page can also change access to its directory.
+# The same caution applies to a suggested split or a missing leading slash.
+index_edit_note <- paste(
+  "An Allow for an index page can also apply to its directory.",
+  "Check both paths before editing."
+)
+
+rule_edit_note <- function(bare, type, value) {
+  if (bare) return(bing_bare_note)
+  if (type == "allow" && grepl("index.htm", value, fixed = TRUE,
+                                useBytes = TRUE)) {
+    index_edit_note
+  }
+}
+
 # --- Bytes and encoding ------------------------------------------------------
 
 # The rows about the bytes of `doc` (validation_document()) and what each
@@ -145,7 +169,8 @@ report_bytes <- function(doc, log) {
   report_bing_unicode(doc, log)
   # Yandex's lexer knows its own field names, so it reads every line itself.
   for (line in seq_along(doc$raw_lines)) {
-    found <- yandex_unicode_rule_diagnostic(doc$raw_lines[[line]], line == 1L)
+    found <- yandex_unicode_rule_diagnostic(doc$raw_lines[[line]], line == 1L,
+                                            doc$groups$bing_bare)
     if (!is.null(found)) {
       log$add(line, "warning", "yandex_rule_inert_unicode", found$directive,
               found$message)
@@ -191,7 +216,8 @@ report_byte_order_marks <- function(doc, log) {
         moves = google_body_edit_moves(doc$lines, 1L, -size),
         # A line that a cut left unfinished can end where it comes in.
         unseen = doc$body_truncated &&
-          length(doc$stored_bytes) <= google_body_limit() + size
+          length(doc$stored_bytes) <= google_body_limit() + size,
+        caution = groups$bing_bare
       )
     )
   }
@@ -261,8 +287,9 @@ report_invalid_utf8 <- function(doc, log) {
   )
   # A rule whose value holds the bad bytes says which matchers still match
   # it: only Google's, on the escaped URL.
-  rule_messages <- invalid_utf8_rule_messages(lines, doc$raw_lines, doc$parsed,
-                                              doc$groups$rules)
+  rule_messages <- invalid_utf8_rule_messages(
+    lines, doc$raw_lines, doc$parsed, doc$groups$rules, doc$groups$bing_bare
+  )
   messages[!is.na(rule_messages)] <- rule_messages[!is.na(rule_messages)]
   log$add(
     lines, ifelse(in_comment, "warning", "error"),
@@ -282,7 +309,8 @@ report_invalid_utf8 <- function(doc, log) {
 # (msnbot, BingPreview) are not recorded, so a rule only they read, or no
 # crawler does (before any User-agent line), gets no row.
 # No row says to add the escaped form where the file could pass a reader's size
-# limit with those of all rows added (lines_fit_size_limits(), #229).
+# limit, or Bing's matcher its limit of rules, with those of all rows added
+# (lines_fit_size_limits(), #229; rules_fit_bing_limit(), #285).
 report_bing_unicode <- function(doc, log) {
   raw_lines <- doc$raw_lines
   apart <- bing_rule_crawlers(doc$views)
@@ -309,7 +337,9 @@ report_bing_unicode <- function(doc, log) {
     }
     found <- if (is.null(inert)) {
       c(code = "bing_rule_raw_non_ascii",
-        bing_raw_rule_diagnostic(raw, whose[[k]], readers, twins[[line]]))
+        bing_raw_rule_diagnostic(raw, whose[[k]], readers,
+                                 bing_twin_for_all(twins, readers, line),
+                                 doc$views, line, doc$groups$bing_bare))
     } else {
       c(code = "bing_rule_inert_unicode", inert, added = 0)
     }
@@ -317,7 +347,8 @@ report_bing_unicode <- function(doc, log) {
   }
   added <- vapply(rows, `[[`, 0, "added")
   fits <- lines_fit_size_limits(length(doc$stored_bytes),
-                                bytes = added[added > 0])
+                                bytes = added[added > 0]) &&
+    rules_fit_bing_limit(doc$views, sum(added > 0))
   for (row in rows) {
     advice <- if (fits || row$added == 0) row$advice
     log$add(row$line, "warning", row$code, row$directive,
@@ -444,13 +475,14 @@ validation_repeats <- function(doc, tied, escape_twin, is_prefix, unread) {
     ]
   }
   idle_rules_kept(list(tied = tied, duplicates = duplicates), groups, views,
-                  which(is_prefix))
+                  which(is_prefix), doc$marked)
 }
 
 # The rows `found` of validation_repeats(), each with what it adds where
 # deleting the rules they call idle would join two groups (#131). A repeat only
-# through a cut is idle for Google alone, so nobody is told to delete it.
-idle_rules_kept <- function(found, groups, views, prefix_lines) {
+# through a cut is idle for Google alone, so nobody is told to delete it, and
+# nobody is told to change a line between the markers `marked`.
+idle_rules_kept <- function(found, groups, views, prefix_lines, marked) {
   tied <- vapply(found$tied, `[[`, integer(1L), "line")
   repeats <- which(!found$duplicates$cut_only)
   at <- c(tied, found$duplicates$line[repeats])
@@ -458,6 +490,13 @@ idle_rules_kept <- function(found, groups, views, prefix_lines) {
     return(found)
   }
   note <- idle_rule_keep_note(groups, views, at, prefix_lines)
+  in_text <- cloudflare_holds(marked, at)
+  allow <- vapply(found$tied, `[[`, integer(1L), "allow_line")
+  in_text[seq_along(tied)] <- in_text[seq_along(tied)] |
+    cloudflare_holds(marked, allow)
+  if (!isTRUE(groups$bing_bare)) {
+    note[in_text] <- ""
+  }
   found$tied <- Map(function(row, note) {
     row$message <- paste0(row$message, note)
     row
@@ -504,7 +543,7 @@ report_directives <- function(doc, known, log, robots_url) {
 }
 
 # What the loop carries from line to line, as an environment its functions
-# change, beside `doc`, `known`, `log` and `robots_url`:
+# change, beside `doc`, `known` and `log`:
 # - `group_open`, `group_has_rule`: Google's group.
 # - for the rule_without_user_agent rows, the first and last empty User-agent
 #   line since the last rule or shared named agent (`empty_run`), those to
@@ -521,7 +560,7 @@ validation_loop <- function(doc, known, log, robots_url) {
   parsed <- doc$parsed
   groups <- doc$groups
   loop <- list2env(list(
-    doc = doc, known = known, log = log, robots_url = robots_url,
+    doc = doc, known = known, log = log,
     group_open = FALSE, group_has_rule = FALSE, empty_run = integer(),
     empty_cut = integer(), cut_count = 0L, cut_last = NA_integer_,
     group_start = NA_integer_, after_rule = FALSE, named_agents = 0L,
@@ -535,6 +574,9 @@ validation_loop <- function(doc, known, log, robots_url) {
     # By ASCII key: the directive a key led by a space or invisible character
     # hides (ROBO-jsecjjyo), parsed once per key.
     hidden_key_cache = new.env(hash = TRUE, parent = emptyenv()),
+    # The origins of the rules written as full URLs (rule_full_url_site()).
+    origin_cache = list2env(list(site = character(), origin = character()),
+                            parent = emptyenv()),
     has_global_group = any(groups$groups$global)
   ), parent = emptyenv())
   later <- function(name, value) delayedAssign(name, value, assign.env = loop)
@@ -562,6 +604,9 @@ validation_loop <- function(doc, known, log, robots_url) {
   })
   later("own_notes", own_group_notes(doc))
   later("yandex_empty", yandex_empty_wins_note(groups$rules))
+  later("twin_on_bing", rule_escape_twin_on_bing(
+    known$escape_twin, doc$views, c("bing", names(groups$bing_crawlers))
+  ))
   later("bom_line", seq_along(doc$raw_lines) %in% doc$bom_lines)
   later("spelling", spelling_readings(doc))
   later("rsl", validation_rsl_rows(doc))
@@ -571,14 +616,18 @@ validation_loop <- function(doc, known, log, robots_url) {
     out
   })
   later("sitemap_found", validation_sitemap_findings(parsed, robots_url))
-  later("crawl_delay", crawl_delay_names(groups))
+  later("served_origin", destination_origin(robots_url))
+  later("crawl_delay", crawl_delay_names(groups, doc$views))
   # Whether the file has room for the lines the rules that list paths ask for.
   later("several_fit", {
-    rules <- parsed$value[parsed$type %in% c("allow", "disallow")]
-    paths <- lapply(grep("[\t\v\f ]", rules, value = TRUE, useBytes = TRUE),
-                    rule_several_paths)
+    lists <- which(parsed$type %in% c("allow", "disallow") &
+                     grepl("[\t\v\f ]", parsed$value, useBytes = TRUE))
+    paths <- lapply(parsed$value[lists], rule_several_paths)
+    # The lines they take the place of, where Bing counts those.
+    gone <- parsed$line[lists[lengths(paths) > 0L]]
     lines_fit_size_limits(length(doc$stored_bytes), bytes = 10 +
-                            nchar(as.character(unlist(paths)), "bytes"))
+                            nchar(as.character(unlist(paths)), "bytes")) &&
+      rules_fit_bing_limit(doc$views, sum(lengths(paths)), gone)
   })
   later("ordinary_rule", validation_ordinary_rules(doc))
   loop
@@ -694,9 +743,17 @@ report_prefix_key <- function(loop, at) {
   is_disallow <- identical(at$type, "disallow")
   effect <- if (is_disallow) known$prefix_effects[[at$line]]
   if (!is.null(effect)) {
+    marked <- cloudflare_holds(loop$doc$marked, effect$allow)
+    advise <- !any(marked) && !cloudflare_holds(loop$doc$marked, at$line)
     loop$log$add(
       at$line, effect$severity, effect$code, at$action,
-      prefix_rule_effect_message(prefix_key$shown, at$value, effect, key_note)
+      paste0(
+        prefix_rule_effect_message(prefix_key$shown, at$value, effect,
+                                   key_note, advise),
+        if (any(marked)) {
+          sprintf(" Line %d is in text marked as Cloudflare's.", effect$allow)
+        }
+      )
     )
     return(invisible())
   }
@@ -704,12 +761,14 @@ report_prefix_key <- function(loop, at) {
   state <- if (is_disallow) {
     prefix_rule_state_sentence(
       at$line, at$i, known$prefix_states, loop$near_neighbors,
-      loop$doc$body_truncated, loop$doc$over_window
+      loop$doc$body_truncated, loop$doc$over_window,
+      bare = loop$doc$groups$bing_bare
     )
   }
   loop$log$add(
     at$line, "warning", "accepted_directive_prefix", at$action,
-    validation_prefix_key_message(prefix_key$shown, at$type, key_note, state)
+    validation_prefix_key_message(prefix_key$shown, at$type, key_note, state,
+                                  loop$doc$groups$bing_bare)
   )
 }
 
@@ -722,13 +781,13 @@ report_other_directive <- function(loop, at) {
   # A count: a flag set by row here would copy the vector on every line.
   loop$unsupported <- loop$unsupported + unsupported
   if (identical(at$action, "content-signal")) {
-    add("warning", "content_signal_directive", paste0(
-      "Content-Signal comes from an expired Internet-Draft and ",
-      "no crawler operator documents honoring it; for an ",
-      "AI-training preference use a separate ",
-      "`User-agent: __usage_ai-training` group, not stacked ",
-      "under another User-agent line."
-    ))
+    # Cloudflare's own text has one row for all its lines (#281).
+    if (!cloudflare_folds(loop$doc$folding$lines, at$line)) {
+      add("warning", "content_signal_directive", paste0(
+        content_signal_note,
+        if (isTRUE(loop$doc$groups$bing_bare)) paste0(" ", bing_bare_note)
+      ))
+    }
   } else if (identical(at$action, "license")) {
     k <- loop$rsl_row[[at$line]]
     add(loop$rsl$severity[[k]], "rsl_license_directive",
@@ -890,6 +949,7 @@ report_rule_line <- function(loop, at) {
   if (!nzchar(at$value)) {
     report_empty_rule(loop, at)
   }
+  at$note <- rule_edit_note(loop$doc$groups$bing_bare, at$type, at$value)
   report_rule_value(loop, at)
   if (nzchar(at$value)) {
     report_rule_characters(loop, at)
@@ -967,8 +1027,8 @@ report_rule_value <- function(loop, at) {
     add("rule_cut_by_nul", paste0(
       "Google's matcher ends this line at its first NUL, so the ",
       "rule is cut at the NUL; the package's Bing and Yandex ",
-      "matchers read the NUL as a byte of the rule. Remove the ",
-      "NUL."
+      "matchers read the NUL as a byte of the rule. ",
+      if (is.null(at$note)) "Remove the NUL." else at$note
     ))
   }
   # A rule value written as a full URL names the path to write
@@ -978,7 +1038,8 @@ report_rule_value <- function(loop, at) {
   # Where a NUL or a glued `#` cut the value, its own row explains the cut.
   written <- rule_written_value(at$raw, at$line == 1L, missing_colon)
   full_url <- if (!isTRUE(attr(written, "buffer_cut"))) {
-    rule_full_url_message(written, loop$robots_url, nul_cut || comment_cut)
+    rule_full_url_message(written, loop$served_origin, nul_cut || comment_cut,
+                          loop$origin_cache)
   }
   missing_slash <- if (is.null(full_url) && !nul_cut && !comment_cut &&
                          !startsWith(at$value, "/") &&
@@ -993,10 +1054,20 @@ report_rule_value <- function(loop, at) {
   # warnings; the placeholder is read on the value as written.
   percent <- rule_invalid_percent_escape_diagnostic(written, nul_cut)
   if (!is.null(percent)) {
+    if (!is.null(at$note)) {
+      percent$message <- paste("A percent sign starts no escape.", at$note)
+    }
     add(percent$code, paste0(percent$message,
-                             rule_index_allow_note(at$type, at$value)))
+                             index_allow_note_at(loop, at)))
   }
   report_lowercase_escapes(loop, at)
+}
+
+# rule_index_allow_note() of the rule `at`.
+index_allow_note_at <- function(loop, at) {
+  folder <- sub("[^/]*$", "", at$value, useBytes = TRUE)
+  rule_index_allow_note(at$type, at$value,
+                        index_allow_bing(loop$doc$views, at$line, folder))
 }
 
 # The findings of directive_value_diagnostics(). A value finding is a warning
@@ -1010,19 +1081,22 @@ report_value_findings <- function(loop, at, findings, full_url = NULL,
   for (found in findings) {
     message <- found$message
     if (identical(found$code, "rule_missing_leading_slash")) {
-      message <- if (is.null(full_url)) paste0(message, missing_slash) else
-        full_url
+      message <- if (!is.null(at$note)) {
+        paste(message, at$note)
+      } else if (is.null(full_url)) paste0(message, missing_slash) else full_url
     }
     if (identical(found$code, "rule_inner_whitespace")) {
       several <- rule_several_paths(at$value)
       if (length(several) > 0L) {
-        message <- rule_several_paths_message(
-          at$type, several, loop$several_fit && !rule_paths_unclear(at$value)
+        message <- if (!is.null(at$note)) {
+          paste("The rule lists several paths.", at$note)
+        } else rule_several_paths_message(
+          at$type, several, !rule_paths_unclear(at$value), loop$several_fit
         )
       }
     }
     if (found$code %in% rule_index_allow_codes) {
-      message <- paste0(message, rule_index_allow_note(at$type, at$value))
+      message <- paste0(message, index_allow_note_at(loop, at))
     }
     severity <- if (is.null(found$severity)) "warning" else found$severity
     loop$log$add(at$line, severity, found$code, at$type, message)
@@ -1044,13 +1118,15 @@ report_lowercase_escapes <- function(loop, at) {
   if (!is.na(twin)) {
     loop$log$add(
       at$line, "info", "rule_lowercase_escape_twin", at$type,
-      rule_lowercase_escape_twin_message(escapes, twin)
+      rule_lowercase_escape_twin_message(escapes, twin,
+                                         loop$twin_on_bing[[at$line]])
     )
   } else if (!identical(known$prefix_effects[[at$line]]$code,
                         "accepted_directive_prefix_redundant")) {
     # No advice to rewrite a line whose own row says to delete it.
     loop$log$add(at$line, "warning", "rule_lowercase_escape", at$type,
-                 rule_lowercase_escape_message(escapes))
+                 if (is.null(at$note)) rule_lowercase_escape_message(escapes)
+                 else paste("The rule has a lower-case escape.", at$note))
   }
 }
 
@@ -1065,7 +1141,7 @@ report_rule_characters <- function(loop, at) {
   if (!is.null(trailing)) {
     loop$log$add(at$line, "warning", trailing$code, at$type,
                  paste0(trailing$message,
-                        rule_index_allow_note(at$type, at$value)))
+                        index_allow_note_at(loop, at)))
   }
   for (found in rule_unicode_advisories(raw_value, trailing$from)) {
     loop$advisory_count <- loop$advisory_count + 1L
@@ -1202,8 +1278,9 @@ report_missing_rules <- function(doc, rule_count, log) {
       sprintf(if (rule_count > 0L) {
         paste0(
           "The NUL bytes hide %d Allow or Disallow rule(s) or move them to ",
-          "another group: Google's matcher ends each line at its first NUL; ",
-          "remove the NUL bytes."
+          "another group: Google's matcher ends each line at its first NUL",
+          if (doc$groups$bing_bare) paste0(". ", bing_bare_note) else
+            "; remove the NUL bytes."
         )
       } else {
         paste0(

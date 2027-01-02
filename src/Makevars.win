@@ -32,20 +32,21 @@ CXX_STD = CXX17
 .PHONY: all
 all: $(SHLIB)
 
-# The bindings that include the shared byte-helper header rebuild when it
-# changes. A prerequisite-only rule: the implicit .cpp.o rule still compiles.
+# The bindings that include a shared helper header rebuild when it changes.
+# A prerequisite-only rule: the implicit .cpp.o rule still compiles.
 collector_binding.o matcher_binding.o yandex_matcher_binding.o \
 	bing_binding.o: binding_bytes.h
+yandex_matcher_binding.o bing_binding.o: binding_rows.h
 
 BING_DEFS = \
 	-DROBOTSTXTBING_BUILDING_LIBRARY \
-	-DROBOTSTXTBING_LIBRARY_VERSION='"0.5.0"' \
+	-DROBOTSTXTBING_LIBRARY_VERSION='"0.6.0"' \
 	-DROBOTSTXTBING_CONTRACT_ID='"robotstxtbing-v2"' \
-	-DROBOTSTXTBING_CONTRACT_REVISION='"0.5.0"' \
-	-DROBOTSTXTBING_PARSER_REVISION='"0.5.0"' \
-	-DROBOTSTXTBING_BINGBOT_PROFILE_REVISION='"bingbot-2026-12-26.1"' \
-	-DROBOTSTXTBING_ADIDXBOT_PROFILE_REVISION='"adidxbot-2026-12-26.1"' \
-	-DROBOTSTXTBING_RELEASE_MANIFEST_SHA256='"c5e278e730fc9e16860deb36a23d84cc5b4ec88e8c0a7765e859edd342033d07"'
+	-DROBOTSTXTBING_CONTRACT_REVISION='"0.6.0"' \
+	-DROBOTSTXTBING_PARSER_REVISION='"0.6.0"' \
+	-DROBOTSTXTBING_BINGBOT_PROFILE_REVISION='"bingbot-2027-01-01.1"' \
+	-DROBOTSTXTBING_ADIDXBOT_PROFILE_REVISION='"adidxbot-2027-01-01.1"' \
+	-DROBOTSTXTBING_RELEASE_MANIFEST_SHA256='"c97a4c84a0d1ac39271adfdbd2b04fc83757f816b06a8406d7d3bc424fd3a4ff"'
 
 PKG_CPPFLAGS = -Ivendor/robotstxtyandex/include -Ivendor/robotstxtbing/include $(BING_DEFS)
 
@@ -89,5 +90,5 @@ bing_directive_lexer.o: vendor/robotstxtbing/src/directive_lexer.cpp
 bing_policy.o: vendor/robotstxtbing/src/policy.cpp
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@
 
-bing_version.o: vendor/robotstxtbing/src/version.cpp
+bing_version.o: vendor/robotstxtbing/src/version.cpp Makevars.win
 	$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@

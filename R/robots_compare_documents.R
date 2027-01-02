@@ -66,7 +66,7 @@
 #' @param readers Distinct reader ids among `"google"`, `"bing"`,
 #'   `"yandex"`, `"rfc9309"`, `"chatgpt"`, `"claude"` and `"gemini"`;
 #'   `chatgpt`, `claude` and `gemini` run on the Google backend under their
-#'   own URL steps and body limits (`gemini`: none, and Google's window).
+#'   own URL steps and body limits (`gemini`: Google's window).
 #' @param urls `NULL` or a character vector of caller probes: absolute
 #'   `http://` or `https://` URLs, or paths starting with `/`. A path is
 #'   joined to each document's scope in `document_cells`. Caller probes are
@@ -91,8 +91,8 @@
 #'   pairs.
 #' @param url_normalization `NULL`, each reader's own default (`"rfc3986"`
 #'   for `google`, `bing`, `yandex` and `rfc9309`; their own URL steps for
-#'   `chatgpt` and `claude`, and none, the URL as given, for `gemini`), or
-#'   one URL normalization the evaluator accepts, passed to every reader.
+#'   `chatgpt`, `claude` and `gemini`), or one URL normalization the
+#'   evaluator accepts, passed to every reader.
 #'   `"none"` evaluates the probe bytes as given. A non-`NULL` value with
 #'   `chatgpt`, `claude` or `gemini` among `readers` aborts.
 #' @param levels The tables to compute, among `"bytes"` (always on),
@@ -294,7 +294,9 @@
 #'   `bing`, `yandex` and `rfc9309` matchers return them; for `google`,
 #'   `chatgpt`, `claude` and `gemini` the `value_raw` of the parse
 #'   inventory's rule on the cell's `matched_line` in the reader's view, never
-#'   `matched_rule_value`; `NULL` without a matched rule.
+#'   `matched_rule_value`; `NULL` without a matched rule. An index Allow
+#'   that decides its folder keeps the value of the page on both Google
+#'   and Bing. For example, `/index.html` can decide `/`.
 #'   `selected_group_lines` holds, for the google readers, the lines of
 #'   every inventory group whose `group_key` holds the ASCII-lowercased
 #'   `group_token` (own, parent or `*`), merged in line order, empty
@@ -325,12 +327,14 @@
 #'   document is declined, with no row and no rules comparison. The `bing`
 #'   reader reads its matcher's own parse inventory, over the complete lines of
 #'   the first 512,000 bytes and grouped by Bing's rules, not Google's: a rule
-#'   before the first group is listed with `group_id` and `group_key` `NA`,
+#'   outside any group is listed with `group_id` and `group_key` `NA`,
 #'   and `value_matched` is the value with
 #'   each `%HH`'s hex digits upper-cased (`NA` on a rule the matcher never
 #'   tries). Bing's readings differ by crawler: Bingbot and AdIdxBot obey
 #'   some misspelled field names, such as `Disalow`, and some lines with no
-#'   colon, and any other token none. So each reading `tokens` needs is a view
+#'   colon. Only Bingbot reads `AllowAITraining` as `Allow` and can end a
+#'   `*` group at a bare `User-agent:` after a rule with a value. Other tokens
+#'   use the ordinary names. Each reading `tokens` needs is a view
 #'   of its own, with its rows in every table: `reader_view` `"bing"` for
 #'   `bingbot`, `"bing_adidxbot"` for `adidxbot` and `"bing_other"` for any
 #'   other token. A cell's decision, `matched_line` and
@@ -1887,7 +1891,7 @@ cd_capabilities <- function() {
       ),
       paste(
         "the Google backend under Gemini's measured group binding (the",
-        "`Google-Extended` group, else `*`), the URL as given and Google's",
+        "`Google-Extended` group, else `*`) and URL steps, and Google's",
         "window, not the live agent"
       )
     ),
@@ -3119,7 +3123,7 @@ cd_join_inventory <- function(views, key, label, state, matched_line,
 
 # bing's and yandex's `selected_group_lines` (ROBO-clmquwuo, ROBO-yvcpayax):
 # the lines of every group of the reader's parse inventory whose start line
-# the core's selection for the cell's token names (Policy::EvaluateToken's
+# the core's selection for the cell's token names (Policy::PrepareToken's
 # selection groups), merged in line order; membership is taken from the core,
 # never re-derived from `group_key`. Bing's groups are those of the token's
 # own reading (cd_bing_label()). Empty for a cell with no `group_token`

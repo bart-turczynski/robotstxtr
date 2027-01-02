@@ -35,6 +35,7 @@ test_that("a file of 64 KB needs little memory on Bing", {
     robots_evaluate_text_v1(body, "https://example.com/a", "bingbot",
                             reader = "bing")
   }
+  bodies$blank <- strrep("\n", 65536L)
   # Loads what a first call loads.
   evaluate("User-agent: x\n")
   robots_validate_text("User-agent: x\n")

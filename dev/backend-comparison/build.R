@@ -13,7 +13,7 @@
 BC_PAGE <- "design/backend-comparison.md"
 BC_LEDGER <- "design/backend-evidence-inventory.tsv"
 BC_IMPACT <- "dev/backend-comparison/impact.tsv"
-BC_REPLAY <- "dev/union-replay/results-8d9dcce"
+BC_REPLAY <- "dev/union-replay/results-ee55c1f"
 BC_VENDOR <- "inst/vendor"
 
 BC_SCHEMA <- "backend-evidence-inventory/1"
@@ -50,8 +50,8 @@ BC_EFFECTS <- c("measured in the study project (NEWS-ghmvpjnl)",
 # not here stops the build: the page would not explain it.
 BC_CAUSES <- c(
   "yandex-stack-end" = paste(
-    "Any line that is not User-agent ends a run of User-agent lines, blank",
-    "and comment lines included"
+    "Any other line with a colon, a blank line or a comment ends a run of",
+    "User-agent lines"
   ),
   "yandex-escape" =
     "Escapes in the target are normalized, escapes in the rule are not",
@@ -64,8 +64,14 @@ BC_CAUSES <- c(
     "A rule with a character of the measured inert set is ignored",
   "bing-misspelled-field" = paste(
     "A field name misspelled in one of eleven exact ways, such as Disalow, is",
-    "obeyed (AdIdxBot: three of them)"
+    "obeyed (the names read since 0.3.0)"
   ),
+  "bing-no-colon-rule" = paste(
+    "A rule without a colon, such as Disallow /x, is obeyed in a few exact",
+    "forms"
+  ),
+  "bing-index-allow" =
+    "An Allow of an index page, such as /index.html, opens its folder too",
   "google-body-limit" =
     "Only the first 512,000 bytes are read, not 524,288",
   "url-normalization-rfc3986" =

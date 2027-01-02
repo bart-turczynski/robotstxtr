@@ -232,8 +232,7 @@ Notes:
 The results for Googlebot, Claude-User and GPTBot agree with the `google` column, the matcher their operators' readers
 here run. Bingbot's fetches agree with the package's `bing` matcher (robotstxtbing 0.5.0 on main, checked on
 2026-12-31 at `7b88910d`). **Bingbot's three skips do not**: that matcher allows c2b `/u/`, c5b `/t/` and c6a `/s/t/`.
-On c6a it also differs from the Bing tester (#66). On c2b and c5b Bingbot did what the Bing profile of 2026-12-15
-predicted.
+On c6a it also differs from the Bing tester (#66). On c5b Bingbot did what the Bing profile of 2026-12-15 predicted.
 
 On 2026-12-29 the maintainer decided not to act on one date. So nothing changes in the package until the reading of
 2027-01-07 has a second UTC date with new open-page fetches. The three are recorded in #66 (c6a) and in their own

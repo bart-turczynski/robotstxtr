@@ -494,12 +494,39 @@ test_that("no row speaks of a later name as one the file lacks", {
        "Disallow: /x", "", "User-agent: ChatGPT-User", "Disallow: /")
   gone("wildcard_group_not_obeyed", "User-agent: CCBot, adsbot-google",
        "Disallow: /x", "", "User-agent: *", "Disallow: /")
+  gone("ai_answers_blocked_training_open", "User-agent: CCBot, GPTBot",
+       "Disallow: /", "", "User-agent: OAI-SearchBot", "Disallow: /")
+  gone("ai_answers_blocked_training_open", "User-agent: CCBot, ClaudeBot",
+       "Disallow: /", "", "User-agent: Claude-User", "Disallow: /")
   # Other rows may mention it: Claude-User does get the `*` group.
   rows <- several_rows(several_body("User-agent: CCBot, Claude-User, Bingbot",
                                     "Disalow: /x", "", "User-agent: *",
                                     "Disallow: /a/"))
   expect_match(rows$message[rows$code == "rule_slash_split"], "Claude-User")
   expect_match(rows$message[rows$code == "accepted_directive_typo"], "Bingbot")
+})
+
+test_that("the caution about Bingbot hides no row beside a list", {
+  # bing_bare_note names Bingbot in rows that have nothing to do with it.
+  code <- "ai_answers_blocked_training_open"
+  for (later in c("Bingbot", "CCBot")) {
+    d <- robots_validate_text(paste0(c(
+      "User-agent: *", "Disallow: /a", "User-agent:",
+      "User-agent: OAI-SearchBot", "Disallow: /",
+      paste("User-agent: Foo,", later), "Disallow: /b"
+    ), "\n", collapse = ""))$diagnostics
+    expect_identical(d$line[d$code == code], 5L)
+    expect_match(d$message[d$code == code], bing_bare_note, fixed = TRUE)
+  }
+  # When one rule blocks both companies, each gets the caution.
+  body <- several_body("User-agent: *", "Disallow: /a", "User-agent:",
+                       "User-agent: OAI-SearchBot", "User-agent: Claude-User",
+                       "Disallow: /", "User-agent: Foo, Bingbot",
+                       "Disallow: /b")
+  rows <- several_rows(body)
+  expect_identical(rows$line[rows$code == code], 6L)
+  expect_match(rows$message[rows$code == code], "OpenAI")
+  expect_match(rows$message[rows$code == code], "Anthropic")
 })
 
 test_that("rows that don't go by the names stay as they are", {

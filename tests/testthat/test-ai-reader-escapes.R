@@ -95,8 +95,10 @@ test_that("each reader rewrites the escapes its agent did, and no other", {
   expect_identical(esc_path(esc_ask("Allow: /", asked, "claude")), plain)
   expect_identical(esc_path(esc_ask("Allow: /", asked, "chatgpt")),
                    sub("%3B", ";", plain, fixed = TRUE))
-  # Gemini's fetcher asked for `%24` and `%2A` as written.
-  expect_identical(esc_path(esc_ask("Allow: /", asked, "gemini")), asked)
+  # Gemini's fetcher asked for `%24` and `%2A` as written (its own steps are in
+  # test-ai-reader-gemini.R).
+  expect_identical(esc_path(esc_ask("Allow: /", asked[1:5], "gemini")),
+                   asked[1:5])
   # An escape is read once, and one that is cut short is none.
   odd <- c("/%2524", "/%%3240", "/%%33B", "/%2", "/%", "/%24", "/a%4", "/%3a%")
   expect_identical(
@@ -218,21 +220,25 @@ test_that("what was not asked is read as written, and the note says so", {
 test_that("the evidence table has a row for each step, dated and sourced", {
   published <- robots_engine_contract_v1()$readers
   rows <- published$behaviors
-  for (reader in c("claude", "chatgpt")) {
+  for (reader in agent_preset_ids_v1()) {
     own <- rows[rows$reader == reader, ]
     steps <- agent_preset_url_steps_v1(reader)
     at <- match(steps, own$behavior)
     expect_false(anyNA(at), info = reader)
     expect_true(all(own$modeled[at]), info = reader)
     expect_false(anyNA(own$measured[at]), info = reader)
-    left <- own[own$behavior %in% c("query_parts_not_asked", "dot_escapes"), ]
-    expect_identical(left$evidence_tier, c("unmeasured", "unmeasured"))
-    expect_false(any(left$modeled))
   }
+  left <- rows[rows$behavior %in% c("query_parts_not_asked", "dot_escapes"), ]
+  expect_setequal(left$evidence_tier, "unmeasured")
+  expect_false(any(left$modeled))
+  # Gemini's fetcher decodes a dot (`decode_path_dot`).
+  expect_identical(rows$reader[rows$behavior == "dot_escapes"],
+                   c("chatgpt", "claude"))
   expect_identical(rows$reader[rows$behavior == "escapes_as_written"],
                    "claude")
-  expect_false(any(rows$behavior[rows$reader == "gemini"] %in%
-                     c("query_parts_not_asked", "dot_escapes")))
+  # Gemini's fetcher rebuilds no query.
+  expect_identical(rows$reader[rows$behavior == "query_parts_not_asked"],
+                   c("chatgpt", "claude"))
 })
 
 # --- The validator and the comparison ask the same readers -------------------

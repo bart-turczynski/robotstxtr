@@ -12,13 +12,14 @@
 # Disallow and one for an Allow that Claude-User reads so, each unless a row
 # says it already (`said`, a logical by type), on the row of the first such
 # rule, or as a row of its own. Its "stopped" attribute is that of `found`, or
-# else holds slash_stop()'s counts where the search ran out of `budget`.
+# else holds slash_stop()'s counts where the search ran out of `budget`. `skip`:
+# lines left out.
 slash_claude_more <- function(groups, found, said, written = NULL,
-                              budget = NULL) {
+                              budget = NULL, skip = integer()) {
   named <- any(slash_claude_named(groups, groups$groups$group))
   stopped <- attr(found, "stopped")
   for (type in names(said)[!said]) {
-    first <- slash_claude_first(groups, type, written, budget)
+    first <- slash_claude_first(groups, type, written, budget, skip)
     if (is.null(first$line)) {
       stopped <- if (is.null(stopped)) first$stopped else stopped
       next
@@ -61,9 +62,11 @@ slash_claude_message <- function(type, named, first) {
 # `short`, the path without the `/`; without `line` where there is none, and
 # with `stopped` where `budget` (slash_budget()) ended the search. Rules are
 # read some at a time, as most files have one near the top.
-slash_claude_first <- function(groups, type, written = NULL, budget = NULL) {
+slash_claude_first <- function(groups, type, written = NULL, budget = NULL,
+                               skip = integer()) {
   own <- slash_claude_groups(groups)
   at <- slash_claude_candidates(own$rules, type)
+  at <- at[!own$rules$line[at] %in% skip]
   short <- slash_claude_short(own$rules$value[at])
   if (is.null(budget)) {
     budget <- slash_budget(own$rules, at)

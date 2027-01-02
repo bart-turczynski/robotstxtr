@@ -164,7 +164,7 @@ test_that("LEGAL-BING Apache-2.0 manifest + provenance are installed", {
   expect_true(grepl("License: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl("LicenseDisposition: Apache-2.0", manifest, fixed = TRUE))
   expect_true(grepl(
-    "PayloadCommit: c9245103e4daf6604ab6c2752435112a3905c1c7",
+    "PayloadCommit: a873cbc5d80fd3f39c1cc162e5d6889c279760de",
     manifest,
     fixed = TRUE
   ))
@@ -185,7 +185,7 @@ test_that("LEGAL-BING corpus provenance is installed and two-tier", {
   expect_true(grepl("CaseCount: 243", prov, fixed = TRUE))
   expect_true(grepl("AcceptedExpectationCount: 83", prov, fixed = TRUE))
   expect_true(grepl(
-    "ReleaseManifestSha256: c5e278e7", prov,
+    "ReleaseManifestSha256: c97a4c84", prov,
     fixed = TRUE
   ))
   expect_true(grepl("tester_observed", prov, fixed = TRUE))
@@ -310,5 +310,5 @@ test_that("DATA-ONLY Yandex available, schema bumped", {
     robots_engine_contract_v1()$matcher_availability[["yandex"]],
     "available"
   )
-  expect_identical(engine_schema_revision_v1(), "2027-01-01.2")
+  expect_identical(engine_schema_revision_v1(), "2027-01-01.3")
 })

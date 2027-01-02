@@ -98,9 +98,10 @@ matched row, \code{matched_rule_type} and \code{matched_rule_value} are correlat
 the parse callbacks: the type (\code{"allow"}/\code{"disallow"}) and the rule's value
 as Google's parser hands it to the matcher (non-ASCII bytes
 percent-escaped, existing \verb{\%xx} escapes upper-cased). R does not
-reconstruct a pre-escape form. An \code{Allow} whose value ends in
-\verb{/index.html} (or \verb{/index.htm}) also matches its folder: for the URL \verb{/d/}
-the value is \verb{/d/index.html}, although the pattern that matched is \verb{/d/$}.
+reconstruct a pre-escape form. An \code{Allow} whose last segment starts with
+\code{index.htm} also matches its folder. For the URL \verb{/d/} the value can be
+\verb{/d/index.html} when the pattern that matched was \verb{/d/$}. The \code{bing} reader
+of \code{\link[=robots_evaluate_text_v1]{robots_evaluate_text_v1()}} does the same for Bingbot and AdIdxBot.
 Rows where no rule matched keep \code{matched_rule_value = NA} and a
 decision-derived
 \code{matched_rule_type} (\code{"none"} for \code{default_allow}, \code{"unknown"} for

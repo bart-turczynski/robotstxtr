@@ -195,5 +195,5 @@ headline functions return. The v1 contract is specified in the
 and the Bing backend and the v2 status set in the
 [Bing integration v2 specification](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/robotstxtbing-integration-v2-spec.md),
 whose vendored library the
-[v6 specification](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/robotstxtbing-integration-v6-spec.md)
+[v7 specification](https://gitlab.com/bart-turczynski/robotstxtr/-/blob/main/design/robotstxtbing-integration-v7-spec.md)
 updates.

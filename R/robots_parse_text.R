@@ -134,7 +134,7 @@ robots_parse_text <- function(robots_txt, reader = "google") {
     ),
     sitemaps = parse_text_rows(other, sitemap, c("value", "line")),
     crawl_delays = parse_text_delays(other[delay, , drop = FALSE], inventory,
-                                     reader),
+                                     reader, body),
     other_lines = parse_text_rows(other, !sitemap & !delay,
                                   c("name", "value", "line")),
     readers = inventory$readers[c("reader", "view_status", "input_bytes",
@@ -166,13 +166,19 @@ parse_text_rows <- function(rows, keep, columns) {
 
 # The Crawl-delay rows. A line belongs to the group open at it, as a rule
 # does: the last one that starts before it. To Yandex, an empty User-agent
-# line that joins no group closes the open one.
-parse_text_delays <- function(rows, inventory, reader) {
+# line that joins no group closes the open one, and to Bingbot one that
+# bing_bare_ends() finds in `body`.
+parse_text_delays <- function(rows, inventory, reader, body) {
   groups <- inventory$groups
   found <- inventory$diagnostics
   closes <- if (reader == "yandex") {
     setdiff(found$line[found$code == "empty_user_agent"],
             unlist(groups$lines))
+  } else if (reader == "bing" && nrow(rows) > 0L) {
+    bing_bare_ends(bing_bare_lines(
+      bing_parse_inventory(list(body), "bingbot")[[1L]],
+      google_body_split(body), all = TRUE
+    ))
   }
   at <- c(groups$line, closes)
   id <- c(groups$group_id, rep(NA_integer_, length(closes)))[order(at)]

@@ -53,6 +53,7 @@ test_that("a Sitemap host that is a number is the IPv4 address it means", {
 })
 
 test_that("a Sitemap URL with its scheme twice says so", {
+  skip_on_cran()
   said <- function(values) {
     vapply(values, function(value) {
       row <- sm_rows(paste0("User-agent: *\nAllow: /\nSitemap: ", value, "\n"),

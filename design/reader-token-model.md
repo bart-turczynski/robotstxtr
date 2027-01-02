@@ -50,7 +50,7 @@ the six on 2026-12-09 (ROBO-vawdllds), in the unreleased revision
 | `rfc9309` | `rfc9309` | `rfc9309` | `url_normalization` as given | the rfc9309 ruleset; the matcher's 512,000-byte window | `match_rfc9309_v1()` |
 | `chatgpt` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s ChatGPT steps | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
 | `claude` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s Claude steps | `agent_preset_policy_table_v1()`; the whole-host refusal over 500,000 bytes (`claude_size_refused_v1()`) | `match_google_batch_v1()` |
-| `gemini` | `google` | `google` | fixed: none (`character()`), the URL as given; its handling is unmeasured | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
+| `gemini` | `google` | `google` | fixed: `agent_preset_url_steps_v1()`'s Gemini steps (#273) | `agent_preset_policy_table_v1()`; Google's 512,000-byte window, labeled as Google's | `match_google_batch_v1()` |
 
 `chatgpt` and `claude` are today's presets renamed: `chatgpt_user` becomes
 `chatgpt` and `claude_user` becomes `claude`. For their measured tokens,
@@ -710,9 +710,8 @@ filled as given.
 
 **N5 is not set under `gemini`** (ROBO-vawdllds). N5 says the reader's URL
 steps and status and size cells were measured on its token and are assumed
-for another. Under `gemini` nothing but the group binding was measured on
-GoogleAgent-URLContext: it has no URL steps, and its status and size cells
-are Google's or `documentation_gap`. The note would claim a measurement that
+for another. Under `gemini` the URL steps were (#273), but its status and
+size cells are Google's or `documentation_gap`. The note would claim a measurement that
 does not exist, so another token under `gemini` carries no note; its
 `application_choice` tier and S10 source say what it is.
 
@@ -941,8 +940,8 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | --- | --- | --- | --- | --- | --- |
 | google × Googlebot-Image, Googlebot-Video, Googlebot-News, Google-InspectionTool, Google-CloudVertexBot (parent Googlebot); GoogleOther-Image, GoogleOther-Video (parent GoogleOther) | `exact_else_parent_else_wildcard` | `documented` | S1 | Google's common-crawlers page, read on that date | 2026-11-09 |
 | google × AdsBot-Google, AdsBot-Google-Mobile, Mediapartners-Google | `exact_only` | `documented` | S2 | Google's special-case-crawlers page, read on that date | 2026-11-09 |
-| bing × bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.5.0 release manifest, profile `bingbot-2026-12-26.1`; 45 of 83 accepted tester cells; the suffix forms from the B2 plans `bingbot-ua-suffix-*-v1` (ROBO-mtjcdmjm), and the dot and the digit from later tester readings no accepted cell covers (#127) | 2026-07-23, 2026-11-16 to 2026-11-26, 2026-12-12 and 2026-12-16 |
-| bing × adidxbot | `exact_or_suffix_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2026-12-26.1`; 38 of 83 cells, first dated by the evidence cutoff; the dot and the digit as for bingbot (#127) | 2026-07-23, 2026-12-12 and 2026-12-16 |
+| bing × bingbot | `exact_or_suffix_else_wildcard` | `tester_observed` | S4 | robotstxtbing 0.6.0 release manifest, profile `bingbot-2027-01-01.1`; 45 of 83 accepted tester cells; the suffix forms from the B2 plans `bingbot-ua-suffix-*-v1` (ROBO-mtjcdmjm), and the dot and the digit from later tester readings no accepted cell covers (#127) | 2026-07-23, 2026-11-16 to 2026-11-26, 2026-12-12 and 2026-12-16 |
+| bing × adidxbot | `exact_or_suffix_only` | `tester_observed` | S4 | the same manifest, profile `adidxbot-2027-01-01.1`; 38 of 83 cells, first dated by the evidence cutoff; the dot and the digit as for bingbot (#127) | 2026-07-23, 2026-12-12 and 2026-12-16 |
 | yandex × YandexBot, Yandex | `prefix_else_wildcard` | `tester_observed` | S5 | profile `yandex-0.4.0`; corpus cases `ydx-crawler-yandexbot-*` (ROBO-hegmdbon, YDX-uawkbqtk); `Yandex` is the alias of the same profile | 2026-11-30 and 2026-12-04 |
 | yandex × YandexAdditionalBot | `ranked_names_only` | `tester_observed` | S5 | the same profile; 115 of 571 corpus cases, 58 of them the selection cases of those two runs; the names and two pairs were observed, other rank combinations are the library's policy (#93) | 2026-12-14 and 2026-12-17 |
 | chatgpt × ChatGPT-User → OAI-SearchBot | `exact_only` on `OAI-SearchBot` (a redirect) | `observed`; a result row's own tier is its deciding case's (section 10) | S7 | converters/openai.md, AGEN-anxylhbt: an OAI-SearchBot group binds, alone, stacked with ChatGPT-User or beside a stricter `*`; a ChatGPT-User, GPTBot or `*` group alone does not; the `*` and OAI-SearchBot cases held again on fresh hosts 2026-12-02 (ROBO-kmhnnvuf); beside an OAI-SearchBot group, a separate ChatGPT-User group neither adds nor lifts a block and `*` supplies no rules (AGEN-ypakknxh, 2026-12-07; on the strict reading, which drops the 8 API refusals of unconfirmed wording, each refused cell rests on one chat ask, which supports but does not decide it), and a `ChatGPT`, `OpenAI` or `OAI` group does not bind it (AGEN-hpjulvuu, 2026-12-07; inconclusive on the strict reading, which drops API refusals of unconfirmed wording). A group naming any other token is untested | 2026-11-13 to 2026-11-16, 2026-12-02 and 2026-12-07 |
@@ -961,7 +960,7 @@ and Date the exact `readers$group_selection$measured` value (section 6).
 | chatgpt × any other token | `exact_else_wildcard` | `application_choice` | S10 | OAI-SearchBot as a caller token; GPTBot; RandomBot. URL steps and cells assumed (N5). |
 | claude × any other token | `exact_else_wildcard` | `application_choice` | S10 | Claude-SearchBot; RandomBot. URL steps and cells assumed (N5). |
 | rfc9309 × any | `exact_else_wildcard` | `application_choice` | S13 | RFC 9309 section 2.2.1; `design/rfc9309-matcher.md` section 5 (ROBO-tcgppljp, 2026-12-04; until then no matcher). |
-| gemini × any other token | `exact_else_wildcard` | `application_choice` | S10 | Google-Extended as a caller token; Googlebot; RandomBot. No N5: only the group binding was measured on GoogleAgent-URLContext (4.3). |
+| gemini × any other token | `exact_else_wildcard` | `application_choice` | S10 | Google-Extended as a caller token; Googlebot; RandomBot. No N5: no status or size cell was measured on GoogleAgent-URLContext (4.3). |
 
 Two records bear on rows labeled `application_choice` without making them
 recorded tokens, because neither was measured on the reader's surface:

@@ -616,6 +616,9 @@ adv_cases <- list(
   # The line never decides anything, so a reader may take it out, unless the
   # row says to keep it.
   disallow_tied_by_allow = function(message, line, file) {
+    if (grepl("marked as Cloudflare's", message, fixed = TRUE)) {
+      return(list())
+    }
     if (grepl("Keep the line", message, fixed = TRUE)) {
       return(list(adv_case("empty Allow in its place",
                            adv_replace(line, "Allow:"))))
@@ -1027,7 +1030,10 @@ adv_faults <- function(body, codes = NULL, most = 40L) {
   tells <- adv_tells(rows$message)
   out <- lapply(seq_len(nrow(rows)), function(i) {
     read <- adv_cases[[rows$code[[i]]]]
-    cases <- if (!is.null(read)) {
+    # A note about checking both paths or Bingbot replaces the edit.
+    note <- any(vapply(c(bing_bare_note, index_edit_note), grepl, NA,
+                       rows$message[[i]], fixed = TRUE))
+    cases <- if (!is.null(read) && !note) {
       read(rows$message[[i]], rows$line[[i]], file)
     }
     found <- vapply(cases, function(case) {

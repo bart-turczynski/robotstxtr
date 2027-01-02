@@ -28,7 +28,15 @@
 
 * The v1 `yandex` matcher counts a `YandexBot` group for `Yandex`, reads `Disallow :` with a space, and skips a byte-order mark at the start of a file.
 
-* The v1 `bing` matcher reads misspelled keys such as `Dissallow`, rules without a colon and names such as `bingbot/2.0`, as Bing's own tester does.
+* For Bingbot and AdIdxBot, the v1 `bing` matcher reads misspelled keys such as `Dissallow` and rules without a colon, as Bing's own tester does. It also reads `bingbot/2.0` as `bingbot`.
+
+* For Bingbot and AdIdxBot, `Allow: /d/index.html` and `Allow: /d/index.htm` also open `/d/`.
+
+* Bingbot and AdIdxBot read `Disallow /a:/b` as `Disallow: /b`. The same goes for `Allow`.
+
+* Bingbot reads `AllowAITraining` as `Allow` in that spelling alone.
+
+* For Bingbot, a bare `User-agent:` directly after a rule with a value ends a group named only by `*`.
 
 * The v1 `bing` and `yandex` matchers also end a line at a lone carriage return, as `google` does. Rules in such a file can now block a URL that 0.3.1 allowed.
 
@@ -68,7 +76,7 @@
 
 * The validator sums up a code found on more than ten lines in one row. `per_line = TRUE` gives every row.
 
-* Results take no row names from a named `url`: `results["home", "allowed"]` is now `NA`. Select a row by `input_id`, the position of its URL (#143).
+* Results take no row names from named arguments: for a named `url`, `results["home", "allowed"]` is now `NA`. Select a row by `input_id`, the position of its URL (#143).
 
 * Take columns by name, not by number: `body` in `$robots` moved from 14 to 32, and `matched_rule_value_raw` in v1 results from 34 to 47.
 
@@ -106,6 +114,8 @@
 
 * Both readers also rebuild a URL's query as the agents do. `Disallow: /q?x=1` stops neither at `/q?x=1&a=1`. Where the result is not known, `url_preprocessing_note` calls the answer approximate (#251).
 
+* `reader = "gemini"` reads `%61` in a URL as `a`, `%2e` as `.` and `%2c` as `%2C`, as Gemini was seen to. So `Disallow: /page.html` stops `/p%61ge%2ehtml` (#273).
+
 * `vignette("introduction")` shows how Claude-User and ChatGPT-User change a URL before they check robots.txt (#256).
 
 * `catch_all = TRUE` in the v1 functions asks what a crawler may do when no group names it (#50).
@@ -126,7 +136,7 @@
 
 * The `rfc9309` matcher now answers. `rfc9309_basis` says whether RFC 9309 requires, recommends or leaves open each answer.
 
-* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.5.0, and take any crawler name, not only the engines' own.
+* The `yandex` and `bing` matchers are robotstxtyandex 0.6.0 and robotstxtbing 0.6.0. Both take any crawler name.
 
 * v1 results say whose group decided (`group_token`), how it was chosen (`group_selection`) and on what evidence, and `group_note` names crawlers whose operators say that they ignore robots.txt.
 
@@ -146,7 +156,7 @@
 
 * `robots_resolve_matcher_profile_v1()` takes every valid crawler name for `bing` and `yandex`; `"*"` is still an error there. It has two new columns and new values of `group_selection`. `token_policy` is now `recorded_profiles` there.
 
-* The contract's schema revision is `2027-01-01.2`; it was `2026-08-25.1`.
+* The contract's schema revision is `2027-01-01.3`; it was `2026-08-25.1`.
 
 ## Fetching
 
@@ -180,17 +190,25 @@
 
 * `disallow_tied_by_allow`, `duplicate_rule`, `disallow_tied_for_some` and `allow_opens_for_some` report rules that cancel or repeat each other, for all readers or for some.
 
-* `allow_index_opens_folder` says when `Allow: /d/index.html` opens the folder `/d/` for some crawlers only (#207).
+* `rule_regular_expression` warns when crawlers read part of an Allow or Disallow literally, such as `[0-9]` in `/[0-9]+/` (#282).
+
+* `allow_index_opens_folder` says when `Allow: /d/index.html` also opens the folder `/d/`, and for which crawlers (#207).
+
+* When a bare `User-agent:` follows a `*` group, the validator suggests checking Bingbot's reading before editing the file.
 
 * `rule_render_resource_blocked` reports a rule such as `Disallow: /*.js` that blocks the scripts, styles or data a page may need to show its content.
 
 * For Claude-User, the validator checks a path with escapes such as `%24` both decoded and as written, as far as its work limit permits (#257).
 
-* The validator says what to write when one rule lists several paths, names who reads `Crawl-delay`, `Clean-param` and `Host`, and warns less about lines that do no harm (#267).
+* The validator says who reads `Crawl-delay`, `Clean-param` and `Host`, and many of these rows are now info, not a warning. It says what to write when one rule lists several paths (#267).
 
 * The validator warns about a `User-agent` line that lists several crawlers, such as `GPTBot, CCBot`, and then leaves out rows that go by its names (#267).
 
 * `user_agent_repeated_group` is a warning where one group allows a crawler what another blocks, and says who wins.
+
+* The validator identifies text marked as Cloudflare's in repeated groups and tied rules and explains its effect on the site's rules (#279).
+
+* For text marked as Cloudflare's, in its usual form, one info row (`cloudflare_managed_text`) replaces `content_signal_directive`, `user_agent_groups_same_rules` and `agent_family_partial` by default. Use `per_line = TRUE` for individual rows (#281).
 
 * `rule_missing_leading_slash` suggests `/private/` for a rule written as `private/`.
 
@@ -202,7 +220,11 @@
 
 * Sitemap checks report a URL that is not absolute, or on an internal host or another site.
 
-* For a `Disallow: /` under `User-agent: *`, the validator names the crawlers that it does not stop. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
+* `search_crawlers_blocked` says when a file lets Googlebot, Bingbot or YandexBot crawl no page, and by which line (#278).
+
+* `ai_answers_blocked_training_open` says when ChatGPT or Claude may not open a site's pages for its users, but its company may train on them (#280).
+
+* The validator names crawlers a full block under `User-agent: *` does not stop, including blocks written `Disallow: */*`. It also names the first rules that Claude-User reads otherwise because of a last `/` (#235).
 
 * `robots_validate_url()` says what Google, Yandex and Bing do with a failed fetch or redirect. It also checks `Content-Type`.
 
@@ -210,7 +232,7 @@
 
 * A check that would take too long on a large file stops and says so (`rule_check_stopped`).
 
-* The validator runs more checks than in 0.3.1. A file of a few kilobytes can take several tenths of a second to check (#270).
+* The validator runs more checks than in 0.3.1. A file of a few kilobytes can take several tenths of a second to check, a large one several seconds (#270).
 
 ## Documentation
 

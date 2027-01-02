@@ -1,0 +1,4 @@
+User-agent: bingbot
+User-agent: *
+Disallow: /a/
+Disallow: /a/*.css$

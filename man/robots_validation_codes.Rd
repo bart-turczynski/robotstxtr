@@ -165,7 +165,9 @@ where another crawler reads it: \code{Clean-param}, which Yandex reads
 anywhere in the file, and \code{Crawl-delay} with a number of seconds,
 in a group that names a crawler whose operator says it follows it
 (\code{Bingbot}, \code{AhrefsBot} and others, which the message names)
-or one on which this package has no record. Also info: \code{Host},
+or one on which this package has no record. Bingbot counts only in a
+group that Bing's matcher selects for it, and only with a whole number
+from 1 to 20. Also info: \code{Host},
 which only Yandex read, until 2018. None of them blocks a URL.}
 \item{\code{content_signal_directive} (warning)}{
 A \code{Content-Signal} line, from an expired Internet-Draft that no
@@ -270,7 +272,8 @@ crawler list has the second or a later one (\code{GrokBot, Grok Bot}
 is one crawler). In a comment in parentheses or inside a URL, these
 characters separate nothing. The row then says only
 that one line holds one name, what Google's matcher reads, and what
-to write. The report can lack rows, from any check, that go by the
+to write (no advice where a bare \code{User-agent:} follows a
+\code{*} group). The report can lack rows, from any check, that go by the
 names on such a line, or that count crawlers, also those of another
 group: most checks would take the whole value for one crawler. Validate
 the file again once each name has a line of its own.
@@ -459,8 +462,9 @@ reads as empty:
 a NUL, vertical tab or form feed), which puts it in no group (tied to
 the empty line only where a crawler named there would take the rule),
 which reads no rule on the line, and which does not read the file. It
-suggests naming a crawler or deleting empty User-agent lines when
-a reader leaves the rule outside a group because of an empty line.}
+can suggest naming a crawler or deleting empty User-agent lines.
+Where a bare \code{User-agent:} follows a \code{*} group, it suggests
+checking Bingbot's reading before editing the file.}
 \item{\code{allow_all_disallow} (info)}{
 An empty Disallow value, the allow-all idiom: the line adds no
 restriction. In a group that names a crawler and not \code{*}, the
@@ -498,7 +502,7 @@ A \code{$} before a pattern's end; it matches a literal \code{$}.}
 A pattern holds a space, tab, vertical tab or form feed; crawlers
 request URLs with it percent-encoded, so the rule never matches. Of a
 rule that lists paths (\code{/a/, /b/}), the row says to write one line
-for each.}
+for each, if the file has room for them.}
 \item{\code{rule_dot_segment} (warning)}{
 A pattern holds a \code{.} or \code{..} path segment, after a
 \code{/} and before a \code{/}, a \code{?} or a final \code{$}. Some
@@ -576,7 +580,10 @@ A pattern with a lower-case percent-escape whose own group has the
 same rule with the escape in upper case, as Shopify's default writes
 \code{\%2b} beside \code{\%2B}. Google and Bing upper-case the escape,
 so the line repeats that rule and a URL written with the lower-case
-escape matches neither; the package's Yandex matcher compares the
+escape matches neither. The message says so of Google alone where one of
+Bing's crawlers does not read both lines as the same rule, for instance
+because one writes a character raw and the other as an escape.
+The package's Yandex matcher compares the
 pattern as written but upper-cases the URL's escapes, so there the line
 matches no URL. The message names the twin's line, and the line
 gets no \code{duplicate_rule} row. Not reported for a line holding a
@@ -691,6 +698,23 @@ remaining rules share one row, anchored on the earliest group's first
 User-agent line. Not reported for a body cut at \code{max_bytes}. On a
 body that is not valid UTF-8, which Claude-User reads with each invalid
 sequence as U+FFFD, none of these three codes names Claude-User.}
+\item{\code{search_crawlers_blocked} (info)}{
+The file lets Googlebot, Bingbot or YandexBot crawl no page of the
+site: a Disallow of every path, such as \code{Disallow: /}, applies to
+it, and no Allow opens a page. Each of the three is judged by its own
+reader: by a group that names it, else by \code{User-agent: *}. The
+message names those shut out, with the line that does it, says when
+that is right (a test site) and when not, and, for Google and Yandex,
+that their documentation says a blocked page can still be listed in
+search results. An Allow of \code{/robots.txt$} does not count, as it
+opens no page, nor does one that starts with neither \code{/} nor
+\code{*}, as it matches nothing. Nor, for Googlebot and Bingbot, does
+\code{Allow: /} or \code{Allow: *} beside a longer Disallow of every
+path, such as \code{/*}, as their matchers take the longest rule.
+With any other Allow there is no row for that crawler, nor, for
+YandexBot, with an empty \code{Disallow:}. One per file, on the first
+such line. Not reported for a body cut at \code{max_bytes}, for a
+file over 500,000 bytes or for one with a NUL byte outside comments.}
 \item{\code{named_group_not_obeyed} (warning or info)}{
 A group names a crawler token whose reader obeys another group: a
 group naming \code{ChatGPT-User} and not \code{OAI-SearchBot}, as
@@ -714,11 +738,13 @@ a count of the other such groups. Not reported for a body cut at
 The \code{User-agent: *} groups hold a non-empty Disallow and no group
 names \code{OAI-SearchBot}, so they do not stop ChatGPT's page
 fetches (\code{ChatGPT-User}), which follow only such a group. A
-warning when a \code{*} group has \code{Disallow: /}, info when it
-restricts only some paths. Labeled inferred when the file names a
-crawler other than \code{ChatGPT-User}, \code{GPTBot},
-\code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no live test
-covered. With \code{Disallow: /}, the row also names which of
+warning when a \code{*} group has a Disallow of every path, such as
+\code{Disallow: /}, longer in bytes than every Allow in the
+\code{*} groups. Otherwise the row is info. Labeled inferred
+when the file names a crawler other than \code{ChatGPT-User},
+\code{GPTBot}, \code{ChatGPT}, \code{OpenAI} and \code{OAI}, a shape no
+live test covered. With such a block of the whole site, the row also
+names which of
 \code{AdsBot-Google}, \code{AdsBot-Google-Mobile},
 \code{Mediapartners-Google}, \code{AdIdxBot} and
 \code{YandexAdditionalBot} the file does not name, as each obeys only a
@@ -741,6 +767,37 @@ Google's names says that this group also binds it. It is no advice to
 add a name. A User-agent line that ends past Google's 512,000 bytes is
 not counted. One per vendor, on the first line naming one of its
 crawlers. Not reported for a body cut at \code{max_bytes}.}
+\item{\code{ai_answers_blocked_training_open} (info)}{
+The file blocks the crawler that opens pages to answer users'
+questions but lets the same company's training crawler fetch pages.
+For OpenAI these are \code{ChatGPT-User}, which followed only groups
+naming \code{OAI-SearchBot} in tests, and \code{GPTBot}. For Anthropic
+they are \code{Claude-User} and \code{ClaudeBot}. The package has
+evidence for both roles only for these two companies. The message
+names the line that blocks, gives the lines of the groups that name the
+training crawler (at most five, then a count) or says that no group in
+the file does, and describes how to reverse the two permissions (where
+a bare \code{User-agent:} follows a \code{*} group, it suggests
+checking Bingbot's reading instead). OpenAI says that
+robots.txt rules may not apply to ChatGPT-User.
+The test for a site-wide block follows \code{search_crawlers_blocked},
+with the same files left out. For Claude, \code{Allow: /robots.txt$}
+also prevents a finding because Claude drops a final slash and can
+open \code{/robots.txt/}. Google's matcher must let the training
+crawler fetch the home page and two sample paths at different depths
+both in the original file and without path-specific Allows.
+The validator checks each company separately. It skips a company
+if a User-agent line for its training crawler or the name its fetcher
+follows (\code{OAI-SearchBot} for OpenAI, \code{Claude-User} for
+Anthropic) holds more than the name, as in \code{OAI-SearchBot/1.0},
+or exceeds 16,663 bytes. How the crawler reads such a line is unknown.
+Where \code{Claude-User} follows
+\code{User-agent: *}, that line counts too. For Anthropic there is also
+no finding if the body is not valid UTF-8, if a group naming
+\code{anthropic-ai} or \code{Claude-Web} has a nonempty Disallow,
+or if a Crawl-delay separates the User-agent line ClaudeBot follows
+from a later name in the same group. One row per
+blocking line, including when both companies share it.}
 \item{\code{query_slash_encoded} (warning)}{
 A Disallow whose query, the pattern text after its first written
 \code{?}, holds \code{/} (\code{/a?b=/c}, \code{/*?*/c}), in a group
@@ -799,7 +856,11 @@ earlier one, so Google, Bing and Yandex merge the groups. Anchored on
 the later group's first line naming it; the message lists the earlier
 lines. A warning where one of the groups has an Allow and another a
 Disallow with the same pattern, and the Disallow still binds another
-crawler: the Allow wins, and the message says for whom. A name on
+crawler: the Allow wins, and the message says for whom. Where one of
+the groups stands in text marked as Cloudflare's (between its lines
+\code{# BEGIN Cloudflare Managed content} and
+\code{# END Cloudflare Managed Content}), the message says so
+first, then what the groups do together. A name on
 line 1 behind a UTF-8 byte-order mark is left out, since Bing does not
 read that line as User-agent.}
 \item{\code{user_agent_duplicate_in_group} (info)}{
@@ -816,24 +877,48 @@ line 1 behind a UTF-8 byte-order mark is left out, as for
 which Claude-User reads with each invalid sequence as U+FFFD and so may
 read a line fewer, neither this code nor
 \code{user_agent_repeated_group} reports a line naming Claude-User.}
+\item{\code{cloudflare_managed_text} (info)}{
+One row for text marked as Cloudflare's, from the line
+\code{# BEGIN Cloudflare Managed content} to
+\code{# END Cloudflare Managed Content}. By default this row replaces
+\code{content_signal_directive}, \code{user_agent_groups_same_rules} and
+\code{agent_family_partial} for those lines. It includes the warning
+about Content-Signal. If that was the only warning and there were no
+errors, the file now counts as \code{"valid"}. Use \code{per_line = TRUE}
+to get the individual rows too. Rows about effects and the site's own
+rules stay in the report.
+The markers must occur once each, in order, within a file of at most
+512,000 bytes. The validator recognizes the format of Cloudflare's
+example and groups under its policy headings. A \code{User-agent: *}
+group may have a Content-Signal line and must have \code{Allow: /}.
+Named groups must have \code{Disallow: /}. Other rules, unrecognized
+lines or extra comments leave the individual rows in place.}
 \item{\code{user_agent_groups_same_rules} (info)}{
 Separate groups written in plain User-agent, Allow and Disallow lines
 give their crawlers the same rules, as written, so their User-agent
 lines could be stacked in one group (RFC 9309 section 2.2.1).
 Optional cleanup. Anchored on the first group's first line; the
-message names the other groups and the stacked group. Not reported
+message names the other groups and the stacked group, or says that one
+of them is in text marked as Cloudflare's. Not reported
 for a body cut at \code{max_bytes}.}
 \item{\code{empty_disallow_with_full_block} (warning)}{
-The rules one crawler follows hold an empty \code{Disallow:} and
-\code{Disallow: /}: Google and Bing block every path that no Allow
-opens, Yandex allows the paths no longer Disallow matches. Not
-reported beside an Allow of every path, such as \code{Allow: /}.
+The rules one crawler follows hold an empty \code{Disallow:} and a
+Disallow of every path, such as \code{Disallow: /}. Google blocks
+every path that no Allow opens. The message names Bing as blocking
+every path only if its reader gives each crawler in the message a
+Disallow of every path and no nonempty Allow. Yandex allows the paths
+that no longer Disallow matches. No warning beside an Allow of every
+path, such as \code{Allow: /}.
 Anchored on the full-block line. Not reported for a body cut at
 \code{max_bytes}.}
 \item{\code{disallow_tied_by_allow} (warning)}{
-A Disallow never takes effect: an Allow with the identical pattern
-applies to the same crawlers and wins the tie. Anchored on the
-Disallow line; the message names the Allow line. Not reported for a
+An Allow with the same pattern as a Disallow applies to the same
+crawlers and wins the tie. The row on the Disallow line names the
+Allow line. Where a bare \code{User-agent:} follows a \code{*} group,
+the message names only the tie. Removing the Disallow can change
+which rules Bingbot follows.
+Where one of the two stands in text marked as Cloudflare's, as for
+\code{user_agent_repeated_group}, the message says so. Not reported for a
 line with an \code{accepted_directive_prefix_canceled} or
 \code{accepted_directive_prefix_redundant} row. Past a fixed amount of
 work, shared with \code{duplicate_rule}, patterns get no row and
@@ -893,11 +978,14 @@ no row and \code{rule_check_stopped} says so. Not reported for a body
 cut at \code{max_bytes}.}
 \item{\code{allow_index_opens_folder} (warning or info)}{
 An \code{Allow} of an index page (\code{Allow: /d/index.html}) also opens
-its folder \code{/d/} for Google's matcher, and the package's Yandex or
+its folder \code{/d/} for Google's matcher or the package's Bing
+matcher, and the package's Yandex or
 RFC 9309 matcher or Claude-User blocks that folder. A warning where the
 pattern is not the index page alone (\code{/d/index.html.bak},
-\code{/d/index.html?x=1}), as Google's matcher does this whatever
-follows \code{index.htm}; else info. The message names the readers on
+\code{/d/index.html?x=1}), as both try the folder whatever follows
+\code{index.htm}. Otherwise info. Bing is named only for the line its
+matcher reports and for a folder without a percent sign.
+The message names the readers on
 each side and, for a folder with a plain path in a file of at most
 160,000 bytes, the Allow that opens it for all of them. Not reported
 where the group has an Allow of the folder itself (\code{/d/},
@@ -934,6 +1022,11 @@ a page-level noindex works only on a page the crawler may fetch, and
 \code{rel=canonical} consolidates rather than excludes. One row per
 file, on the first such line, listing five lines at most, then a
 count. A heuristic on the pattern text.}
+\item{\code{rule_regular_expression} (warning)}{
+An Allow or Disallow reads like a regular expression, such as
+\code{/[0-9]+/}. Crawlers take \code{[0-9]} literally, so the rule
+may miss the URLs you meant to block or allow. Only \code{*} and a
+final \code{$} are special in robots.txt.}
 \item{\code{rule_star_led_pattern} (info)}{
 An Allow or Disallow pattern starts with \code{*} (\code{*.pdf}),
 outside RFC 9309's path-pattern grammar, \code{path-pattern = "/"
@@ -1151,7 +1244,9 @@ above that size no row says what it may fetch. No
 \code{allow_reopens_wildcard_disallow},
 \code{named_group_not_obeyed}, \code{user_agent_product_name},
 \code{bing_rule_raw_non_ascii} or \code{rule_end_anchor_query} row says
-to add lines that could take the file past that size. One per file. Not
+to add lines that could take the file past that size, or past the 16,384
+Allow and Disallow lines that the package's Bing matcher reads. One per
+file. Not
 reported for an HTML body in the default view, whose rows name the
 readers of each line.}
 \item{\code{body_truncated} (warning)}{
@@ -1321,19 +1416,19 @@ name it (combined when several do) and ignores the \verb{User-agent: *} group,
 as RFC 9309 section 2.2.1 says. Each \code{*} Allow or Disallow is compared
 with the named crawler's rules by type and value, except that a \code{*} Allow
 matching every path is not listed, because the named group's own rules are
-what the crawler follows. Such an Allow is \code{/} with any \code{*}s after it, or a
-run of \code{*}s with an optional \code{/} before and an optional final \code{$} (\code{/},
-\verb{/*}, \code{*}, \verb{/*$}, \verb{*$}; \verb{/$} is not one). A trailing \code{*} is ignored (\verb{/x}
-equals \verb{/x*}, and \code{*} and \verb{/*} equal \code{/}), \code{$} is not, and empty values are
-left out. The message lists the missing \code{*} rules, ten at most. A crawler
-whose rules are all explicit allow-all (an empty \verb{Disallow:} or an
-every-path \code{Allow}, as above) is not reported; an empty \verb{Allow:} is ignored,
-and a crawler whose groups have no other rule is reported. A crawler whose
-merged groups disallow \code{/} (a \code{Disallow} of \code{/}, \verb{/*}, \code{*}, \verb{**} or \verb{/**},
-not one ending in \code{$}) and hold no non-empty \code{Allow} is in a full block:
-the \code{*} Disallows it lacks add nothing, so only its lost \code{*} Allow rules are
-listed, as rules that may be meant as exceptions. An empty \verb{Allow:} does not
-cancel a full block.
+what the crawler follows. Such an Allow is one \code{/}, with any \code{*}s before and
+after it, or a run of \code{*}s alone, and may end in a \code{$} after a \code{*} (\code{/},
+\verb{/*}, \code{*}, \verb{*/}, \verb{*/*}, \verb{/*$}, \verb{*$}; \verb{/$} is not one). A trailing \code{*} is
+ignored (\verb{/x} equals \verb{/x*}, and \code{*} and \verb{/*} equal \code{/}), \code{$} is not, and
+empty values are left out. The message lists the missing \code{*} rules, ten at
+most. A crawler whose rules are all explicit allow-all (an empty \verb{Disallow:}
+or an every-path \code{Allow}, as above) is not reported; an empty \verb{Allow:} is
+ignored, and a crawler whose groups have no other rule is reported. A crawler
+whose merged groups disallow every path (a \code{Disallow} of \code{/}, \verb{/*}, \code{*},
+\verb{*/*}, \verb{/*$} and the like, not \verb{/$}) and hold no non-empty \code{Allow} is in a
+full block: the \code{*} Disallows it lacks add nothing, so only its lost \code{*}
+Allow rules are listed, as rules that may be meant as exceptions. An empty
+\verb{Allow:} does not cancel a full block.
 
 The package's Bing matcher can give Bingbot or AdIdxBot a \code{*} rule that one
 of these three rows names, such as one below a misspelled \verb{UserAgent: *}
@@ -1566,13 +1661,14 @@ checks do.
 
 For \code{user_agent_repeated_group} and \code{empty_disallow_with_full_block}, every
 engine merges the groups that name one crawler (\code{design/engine-profiles.md}
-section 5e), each as it reads their lines: in a file with a line that only
-Bing's own crawlers obey, the message says where Bingbot or AdIdxBot
-does not follow every one of the groups, or is not blocked. Where Bing or
-Yandex, as it parses the file, does not give the crawler the rules of those
-groups, or the full block and the empty \verb{Disallow:}, the message leaves that
-engine out and gives no advice. An \code{empty_disallow_with_full_block} message
-gives none either where a matcher groups the file's User-agent lines
+section 5e), each as it reads their lines. In a file with a line that only
+Bing's own crawlers obey, \code{user_agent_repeated_group} says where Bingbot
+or AdIdxBot does not follow every one of the groups. Where Bing or Yandex
+does not give a crawler the rules of those groups, the message leaves that
+engine out and gives no advice. The \code{empty_disallow_with_full_block} row
+leaves out Bing where it gives a crawler a nonempty Allow or no full block,
+and Yandex where it gives a crawler no empty \verb{Disallow:}. It gives no advice
+in either case or where a matcher groups the file's User-agent lines
 otherwise than Google's. The advice on a full block and an empty
 \verb{Disallow:} says what to write in place of a line and never to delete it, as
 the User-agent lines of a group left without a rule join the next group (RFC
@@ -1590,8 +1686,8 @@ and read both lines as one rule, and also on a line that a
 every crawler of the \code{Disallow}'s group, \code{disallow_tied_by_allow} says it
 instead. The \code{empty_disallow_with_full_block} warning fires
 within one group too, where the engines split the same way, and beside an
-Allow of some paths, which Google and Bing then leave open. An every-path
-Allow beside \verb{Disallow: /} is no split (every engine allows) and draws
+Allow of some paths. An every-path Allow beside \verb{Disallow: /} is no split
+(every engine allows) and draws
 neither. A \code{user_agent_repeated_group} row never counts a User-agent on
 line 1 behind a full UTF-8 byte-order mark: Bing's tester does not read
 that line as User-agent (2026-11-13), so moving its group's rules would
@@ -1674,11 +1770,20 @@ as written here, \code{DisallowAITraining} and \code{Disaloww} as \code{Disallow
 \code{User-agents} as \code{User-agent}, and \code{Allow} followed by U+00BA as \code{Allow}. It
 also obeys a few lines with no colon: \code{Disallow} with one space, one tab or
 three spaces before a path led by \code{/}, \code{Disalow} or \code{Allow} with one space
-before such a path, and the line \verb{User-agent Other}. For any other crawler
-Bing's reading has none of them. They rest on Bing Webmaster Tools tester
-readings on two dates, not on crawler logs. Where such a line makes the two
-crawlers read a file otherwise, the rows about Bing read each in the groups
-it follows and name it.
+before such a path, and the line \verb{User-agent Other}. Where an access name
+is followed by a space or slash and then text with a colon, both crawlers
+take the value after the first colon. For example, \verb{Disallow /a:/b} blocks
+\verb{/b}. Only Bingbot reads \code{AllowAITraining} as \code{Allow}, in that case alone.
+Only Bingbot ends a group named solely by \code{*} at a bare \verb{User-agent:}
+directly after a rule with a value. Blank and comment lines between them
+do not count. A space or comment after the colon keeps the group open.
+Where a bare \verb{User-agent:} follows a \code{*} group, check Bingbot's reading
+before editing. The validator gives this reminder in place of advice to
+delete or replace lines.
+These readings follow tests in Bing Webmaster Tools and inferences from
+them. Other tokens use the ordinary field names. Where such a line makes
+the two crawlers read a file otherwise, the rows about Bing read each in
+the groups it follows and name it.
 
 For \code{disallow_tied_by_allow}, an Allow and a Disallow with the same
 pattern match the same paths with the same priority, and Allow wins the
@@ -1911,6 +2016,26 @@ Other search engines may differ. A body cut at \code{max_bytes} is checked on
 the bytes read: a line past the cut that would tie a Disallow, such as
 an identical Allow, is not seen.
 
+\code{rule_regular_expression} checks Allow and Disallow lines in groups that
+name a crawler. It looks for an escaped dot, a range in brackets such as
+\verb{[0-9]} or \verb{[a-z]}, or a choice such as \code{(a|b)} in the path. A dot before a
+star alone is not enough. In \verb{/name.*} and \verb{/search/.*}, the dot can be
+literal. The check skips ordinary query parameters such as \verb{filter[price]=}.
+
+It checks patterns of up to 500 printable ASCII bytes that start with \code{/}
+or \code{*}. It reports a rule only if the package's Google, Bing, Yandex and
+RFC 9309 matchers all miss a path that fits the apparent intent. The
+warning explains which text crawlers read literally. Changing the pattern
+can change which URLs crawlers may fetch.
+
+The following checks skip lines with these shapes to avoid giving advice
+that assumes an ordinary pattern. They are \code{rule_end_anchor_query},
+\code{allow_end_anchor_query}, \code{rule_slash_split}, \code{allow_opens_for_some},
+\code{query_slash_encoded}, \code{rule_query_parameter_position} and
+\code{rule_query_parameter_valueless}. A rule that gets \code{rule_cut_by_nul} gets
+no regular expression warning. For a body cut at \code{max_bytes}, the check
+covers the lines read.
+
 \code{rule_slash_pair} and \code{rule_slash_split} read only literal patterns: led
 by \code{/}, of printable ASCII other than space, with no \code{*}, \code{$}, \verb{?} or
 \verb{\%}, and no \code{.} or \code{..} segment anywhere, the end included (\verb{/a/.}),
@@ -1930,9 +2055,9 @@ merging with that crawler's name, and one its Yandex matcher ranks
 with \code{YandexAdditionalBot} (\code{YandexAdditionalBot/1}) with that, so a pair
 only Google's cut merge forms gets no row; \code{rule_slash_split} is
 reported only where the whole-value merge and Google's merge give the
-same decisions and deciding lines. A body cut at \code{max_bytes} gets
-\code{rule_slash_pair}, which a later line cannot undo, but not
-\code{rule_slash_split}, which a later Allow could change. Both checks read
+same decisions and, for an Allow, deciding lines. A body cut at
+\code{max_bytes} gets \code{rule_slash_pair}, which a later line cannot undo, but
+not \code{rule_slash_split}, which a later Allow could change. Both checks read
 their candidates in line order within a fixed amount of work, linear in
 the file's rules and candidates; when a check stops before the last one,
 one \code{rule_check_stopped} row says how many it found, checked and
@@ -2039,12 +2164,13 @@ the one without a query; the row says so where the group names it.
 
 \code{allow_index_opens_folder} reads an Allow whose last part starts with
 \code{index.htm}. Its folder is the value up to the last \code{/}, asked for as a path
-with each run of \code{*} written \code{x}. The row names Google's matcher where it
-opens the folder by this Allow for every name of the group it is asked for,
+with each run of \code{*} written \code{x}. The row names Google's matcher and the
+package's Bing matcher where each opens the folder by this Allow for
+every crawler of the group it is asked for (Bingbot or AdIdxBot on Bing),
 and the RFC 9309 matcher, asked for the same names but Google's own
 crawlers, and Yandex's where they block it for all of theirs. Claude-User is
 named where it follows the group, and ChatGPT-User only where the group
-names \code{OAI-SearchBot}. The row does not speak of Bing. It says what to add
+names \code{OAI-SearchBot}. The row says what to add
 to open the folder for every reader, \verb{Allow: /d/$}, only where the folder
 has at most 60 characters, each a letter, a digit, \code{-}, \verb{_}, \code{.} or \code{/}, and
 no part that starts with \code{index.htm}. The rule was tried first: with it,

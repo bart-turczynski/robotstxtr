@@ -25,6 +25,11 @@
 # run_group_rule_checks(), in the same place, and, if a cut body skips it, its
 # identifier to validation_cut_order.
 validation_checks <- list(
+  cloudflare_managed_text = list(
+    codes = "cloudflare_managed_text",
+    cut_safe = "both marker lines stand before the cut",
+    nul_sentence = FALSE, severity = "info"
+  ),
   user_agent_cut = list(
     codes = "user_agent_cut",
     cut_safe = "it is about how one line's value is read",
@@ -93,6 +98,12 @@ validation_checks <- list(
     stop = list(intro = wildcard_reopen_stop_intro,
                 problem = "be reopened for that crawler")
   ),
+  search_crawlers_blocked = list(
+    codes = "search_crawlers_blocked",
+    cut_skipped = "a search crawler that may crawl no page",
+    # Each crawler is read by its own reader, and no file with a NUL is.
+    nul_sentence = FALSE, severity = "info", directive = "disallow"
+  ),
   ai_reader_groups = list(
     codes = c("named_group_not_obeyed", "wildcard_group_not_obeyed",
               "agent_family_partial"),
@@ -100,6 +111,12 @@ validation_checks <- list(
                     "a `User-agent: *` group a crawler ignores",
                     "a vendor's robots.txt tokens named in part"),
     nul_sentence = TRUE, directive = "user-agent"
+  ),
+  ai_answers_blocked_training_open = list(
+    codes = "ai_answers_blocked_training_open",
+    cut_skipped = paste("an AI company whose crawler for answers is blocked",
+                        "and whose training crawler is not"),
+    nul_sentence = FALSE, severity = "info", directive = "disallow"
   ),
   query_slash_encoded = list(
     codes = "query_slash_encoded",
@@ -141,6 +158,12 @@ validation_checks <- list(
     # An Allow past the cut that would tie the Disallow is not seen.
     cut_safe = "it is one note, about the Disallow lines before the cut",
     nul_sentence = TRUE, severity = "info", directive = "disallow"
+  ),
+  rule_regular_expression = list(
+    codes = "rule_regular_expression",
+    cut_safe = "each line is read on its own",
+    # No row for a rule a NUL cuts, and the message speaks of every reader.
+    nul_sentence = FALSE, severity = "warning"
   ),
   rule_star_led_pattern = list(
     codes = "rule_star_led_pattern",
@@ -232,7 +255,8 @@ validation_checks <- list(
 # the order they run in.
 validation_cut_order <- c(
   "wildcard_inheritance", "user_agent_groups_same_rules",
-  "empty_disallow_with_full_block", "ai_reader_groups", "query_slash_encoded",
+  "empty_disallow_with_full_block", "search_crawlers_blocked",
+  "ai_reader_groups", "ai_answers_blocked_training_open", "query_slash_encoded",
   "allow_for_some_readers", "rule_query_parameter_position",
   "rule_wildcard_length_split", "rule_slash_split", "rule_end_anchor_query",
   "allow_end_anchor_query", "allow_index_opens_folder",
@@ -401,6 +425,10 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   claude_reads <- claude_reads_bytes(whole$bytes)
   claude_user <- claude_reads && !doc$claude_refuses
 
+  # The text that Cloudflare puts above the site's own (#281). What else the
+  # validator would say of how it is written is left out below.
+  run_check("cloudflare_managed_text", check_frame(cloudflare_row(doc)))
+  folded <- doc$folding$lines
   # Google's matcher reads a User-agent value only up to its first byte
   # outside [A-Za-z_-], so the group names another crawler than written,
   # or none (ROBO-zvhrayhx); the row states the effect and is a warning
@@ -415,7 +443,7 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
         whole$groups, truncated = body_truncated,
         read = whole$inside[whole$groups$agents$line]
       ),
-      size = if (body_truncated) Inf else size
+      size = if (body_truncated) Inf else size, bare = groups$bing_bare
     ),
     # The other way round: Google's matcher alone reads `* (all robots)` as
     # `*` (#133).
@@ -487,7 +515,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
                                      rule_readings(bytes, groups, views)
                                    }, truncated = body_truncated || over_window
                                  )
-                               })
+                               }, marked = doc$marked,
+                               effect = cloudflare_effect(doc))
   ))
   # A name repeated within one group (ROBO-wnuttuit).
   run_check("user_agent_duplicate_in_group", check_frame(
@@ -518,23 +547,44 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   run_check("user_agent_groups_same_rules", check_frame(if (!over_window) {
     same_rules_group_diagnostics(
       groups, doc$parsed, written, raw_lines,
-      skip = c(joined$line, agents$line[agents$cut], nul_lines)
+      skip = c(joined$line, agents$line[agents$cut], nul_lines,
+               agents$line[cloudflare_holds(folded, agents$line)])
     )
   }))
-  # An empty Disallow and a full block one crawler follows: Google and Bing
-  # block, Yandex allows (ROBO-vnhirero).
+  # An empty Disallow and a full block one crawler follows (ROBO-vnhirero).
   run_check("empty_disallow_with_full_block", check_frame(
-    empty_disallow_full_block_diagnostics(groups, bing_follows = bing_follows,
-                                          views = views)
+    empty_disallow_full_block_diagnostics(groups, views = views)
   ))
   run_check("wildcard_inheritance", check_list(inheritance))
+  # A search crawler that may crawl no page (#278), before the row on whom a `*`
+  # block does not stop, which is hard to follow without it. This one and the
+  # one on AI companies below say nothing of a file that readers end or refuse
+  # apart.
+  judged <- length(nul_lines) == 0L && !doc$claude_refuses
+  run_check("search_crawlers_blocked", check_frame(if (judged) {
+    search_blocked_diagnostics(doc)
+  }))
   # Groups an AI reader does not obey, and a vendor's tokens named in part
   # (ROBO-frmysrfv). Yandex's matcher can read a group past Google's window.
   run_check("ai_reader_groups", check_frame(
     ai_reader_group_diagnostics(groups, whole$views, function(tokens) {
       google_agent_literal(raw_lines[agents$line], agents, doc$parsed, tokens)
-    }, size = size, line_bytes = lengths(raw_lines))
+    }, size = size, line_bytes = lengths(raw_lines), folded = folded)
   ))
+  # An AI company that may train on the site and not open it for its users'
+  # questions (#280).
+  run_check("ai_answers_blocked_training_open", check_frame(if (judged) {
+    ai_answers_blocked_diagnostics(doc, claude_user = claude_user)
+  }))
+  # The rules a NUL cuts. Google's reading only: the package's Bing and
+  # Yandex matchers read another rule there.
+  delayedAssign("nul_cut", nul_cut_rule_lines(groups$rules, raw_lines,
+                                              doc$nul_counts))
+  # The rules that read like a regular expression (#282). The checks that say
+  # how to write a rule, or what it misses, leave their lines out, as they take
+  # each for the plain pattern that the writer meant to be something else.
+  delayedAssign("regular", regex_rule_diagnostics(groups, nul_cut))
+  delayedAssign("regular_lines", attr(regular, "lines"))
   # A Disallow query holding `/`, which Claude-User reads as `%2F`
   # (ROBO-zhoqyxnx). A Disallow an identical Allow ties does not count. The
   # row is Claude-User's alone, so a body Claude-User reads decoded, or
@@ -542,20 +592,23 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   run_check("query_slash_encoded", check_frame(if (claude_user) {
     query_slash_diagnostics(
       groups, skip = c(vapply(known$tied_canonical, `[[`, integer(1L), "line"),
-                       known$repeat_limit$lines)
+                       known$repeat_limit$lines,
+                       regular_lines)
     )
   }))
   # A Disallow an identical Allow ties never applies (ROBO-fdhmlvwm). A
   # prefix-key line's own row says so.
   tied_lines <- vapply(known$tied, `[[`, integer(1L), "line")
   run_check("disallow_tied_by_allow",
-            check_list(known$tied[!known$prefix_stated[tied_lines]]))
+            check_list(cloudflare_tied(
+              known$tied[!known$prefix_stated[tied_lines]], doc
+            )))
   # An Allow only some readers apply, so that they allow what a Disallow
   # blocks for others: one with its pattern (#70), or another (#60). A
   # prefix-key Disallow's own row speaks for a tie.
   run_check("allow_for_some_readers", check_frame(partial_allow_diagnostics(
     whole, function() rule_readings(whole$bytes, whole$groups, whole$views),
-    skip = which(whole_stated), budget = budget
+    skip = which(whole_stated), regular = regular_lines, budget = budget
   )))
   # A rule an earlier identical rule already gives the same crawlers has
   # no effect (ROBO-xexjgecr). Where the work limit left out patterns, one row
@@ -566,16 +619,13 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # A lower-case-escape twin's own row reports it (ROBO-nvzzjubl), so the
   # checks of query rules leave it out.
   twins <- which(!is.na(known$escape_twin))
-  # The rules a NUL cuts. Google's reading only: the package's Bing and
-  # Yandex matchers read another rule there.
-  delayedAssign("nul_cut", nul_cut_rule_lines(groups$rules, raw_lines,
-                                              doc$nul_counts))
   # A query-parameter rule that misses the parameter in a later position
   # (ROBO-fuhcwaom). An `&` twin silences it, but not one a NUL cuts, which
   # still misses the URL on Bing and Yandex.
   run_check("rule_query_parameter_position", check_frame(
-    query_parameter_position_diagnostics(groups, skip = twins,
-                                         nul_cut = nul_cut),
+    query_parameter_position_diagnostics(
+      groups, skip = c(twins, regular_lines), nul_cut = nul_cut
+    ),
     directive = "type"
   ))
   # Disallows whose pattern holds a query delimiter: robots.txt controls
@@ -585,6 +635,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
     query_index_note_diagnostics(groups, skip = c(twins, tied_lines,
                                                   known$repeat_limit$lines))
   ))
+  # A rule that reads like a regular expression (#282).
+  run_check("rule_regular_expression", check_frame(regular))
   # Allow and Disallow patterns led by `*`, outside RFC 9309's path-pattern
   # grammar (ROBO-ktmnbirm). One note for the file.
   run_check("rule_star_led_pattern",
@@ -607,19 +659,20 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # not on a body Claude-User reads decoded.
   run_check("rule_slash_split", check_frame(slash_split_diagnostics(
     groups, written = written, budget = budget, claude_user = claude_user,
-    own = own
+    own = own, skip = regular_lines
   )))
   # A `$`-anchored Disallow that the same path with a query added escapes
   # (ROBO-nzcvlsvk). A rule a NUL cuts is read as Google cuts it, and its
   # row names no line to add (ROBO-yhkaugan).
   run_check("rule_end_anchor_query", check_frame(end_anchor_diagnostics(
     groups, written = written, budget = budget, nul_cut = nul_cut,
-    own = own, size = size
+    own = own, size = size, skip = regular_lines, views = views
   )))
   # An Allow that ends in `$` under a full block, which opens its path without a
   # query only (#41).
   run_check("allow_end_anchor_query", check_frame(allow_anchor_diagnostics(
-    groups, written = written, budget = budget, own = own
+    groups, written = written, budget = budget, own = own,
+    skip = regular_lines
   )))
   # An Allow of an index page, which opens its folder on Google's matcher and
   # not on others (#207). Past Google's window and at a NUL the readers read
@@ -634,7 +687,8 @@ run_group_rule_checks <- function(doc, known, add_rows, fetched = FALSE,
   # from the groups; `written` is passed for parity with
   # end_anchor_diagnostics().
   run_check("rule_query_parameter_valueless", check_frame(
-    query_valueless_diagnostics(groups, written = written, skip = twins,
+    query_valueless_diagnostics(groups, written = written,
+                                skip = c(twins, regular_lines),
                                 budget = budget, own = own)
   ))
   # An Allow led by `*` or `/*` that names a path and so also matches
